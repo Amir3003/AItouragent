@@ -37,7 +37,7 @@ def test_sessions_are_isolated_between_browsers(client_factory):
     slots_a = a.get("/api/agent/session").json()["slots"]
     assert slots_a["destination_country"] == "Turkey" and slots_a["nights"] == 10
     slots_b = b.get("/api/agent/session").json()["slots"]
-    assert slots_b["destination_country"] is None and slots_b["nights"] is None
+    assert slots_b == {}   # another browser: no session at all
 
 
 def _cookie_value(response):
@@ -54,7 +54,7 @@ def test_forged_and_foreign_cookies_get_a_fresh_session(client_factory):
     for cookie in (forged, unsigned):
         attacker = TestClient(victim.app)
         data = attacker.get("/api/agent/session", headers={"Cookie": cookie}).json()
-        assert data["slots"]["destination_country"] is None and data["messages"] == []
+        assert data == {"exists": False, "messages": [], "hotels": [], "slots": {}}
 
     attacker = TestClient(victim.app)
     r = attacker.post("/api/agent/chat", json={"message": "Spain for 3 nights", "lang": "en"}, headers={"Cookie": forged})
@@ -93,11 +93,11 @@ def test_conversation_survives_reload_and_reset_clears_it(client):
     iso = future().isoformat()
     _chat(client, search_message(iso))
     restored = client.get("/api/agent/session").json()
-    assert restored["state"] == "COMPLETE" and restored["results"]
+    assert restored["exists"] is True and restored["state"] == "COMPLETE" and restored["hotels"]
     assert [m["role"] for m in restored["messages"]] == ["user", "assistant"]
     assert client.post("/api/agent/reset", json={}).status_code == 200
     after = client.get("/api/agent/session").json()
-    assert after["messages"] == [] and after["slots"]["destination_country"] is None
+    assert after == {"exists": False, "messages": [], "hotels": [], "slots": {}}
 
 
 def test_chat_rate_limit_returns_429(tmp_path):
@@ -124,3 +124,69 @@ def test_rate_limiter_window_slides():
     now[0] = 11
     assert limiter.check("ip")[0] is True
     time.sleep(0)
+
+
+# ── first visit & persisted hotel selection ──────────────────────────────────
+def test_first_visit_session_check_is_a_clean_200_without_side_effects(client):
+    r = client.get("/api/agent/session")
+    assert r.status_code == 200
+    assert r.json() == {"exists": False, "messages": [], "hotels": [], "slots": {}}
+    assert "set-cookie" not in r.headers                      # no cookie handed out by a read-only probe
+    assert client.app.state.db.count_sessions() == 0
+    assert client.get("/api/agent/session", params={"lang": "en"}).status_code == 200
+
+
+def test_expired_or_unknown_session_also_returns_exists_false(client):
+    from schemas import SessionState
+
+    r = _chat(client, "Turkey for 7 nights")
+    sid = _cookie_value(r).split(".")[0]
+    client.app.state.db.save_session(sid, SessionState(), ttl_s=1, now=1_000)     # long expired
+    assert client.get("/api/agent/session", headers={"Cookie": f"{SESSION_COOKIE}={_cookie_value(r)}"}).json() == {
+        "exists": False, "messages": [], "hotels": [], "slots": {}}
+
+
+def test_hotel_cards_are_stored_in_the_session_and_restored_after_reload(client):
+    iso = future().isoformat()
+    first = _chat(client, search_message(iso)).json()
+    assert first["state"] == "COMPLETE" and first["results"]
+    restored = client.get("/api/agent/session").json()
+    assert restored["exists"] is True and restored["state"] == "COMPLETE"
+    assert [h["id"] for h in restored["hotels"]] == [h["id"] for h in first["results"]]
+    assert [h["total_price_kzt"] for h in restored["hotels"]] == [h["total_price_kzt"] for h in first["results"]]
+    assert restored["hotels"][0]["rooms"] and restored["hotels"][0]["flight"] and restored["hotels"][0]["flexible_dates"]
+    assert restored["slots"]["destination_country"] == "UAE" and restored["slots"]["budget_kzt"] == 3_000_000
+
+
+def test_restored_hotels_come_from_storage_not_from_a_fresh_search(client):
+    iso = future().isoformat()
+    r = _chat(client, search_message(iso))
+    sid = _cookie_value(r).split(".")[0]
+    state = client.app.state.db.get_session(sid)
+    assert len(state.last_hotels) == len(r.json()["results"])
+    state.last_hotels[0] = state.last_hotels[0].model_copy(update={"hotel_name": "Stored Copy Marker"})
+    client.app.state.db.save_session(sid, state, ttl_s=3600)
+    served = client.get("/api/agent/session", headers={"Cookie": f"{SESSION_COOKIE}={_cookie_value(r)}"}).json()
+    assert served["hotels"][0]["hotel_name"] == "Stored Copy Marker"
+
+
+def test_hotels_are_cleared_when_the_next_answer_is_not_a_selection(client):
+    iso = future().isoformat()
+    assert _chat(client, search_message(iso)).json()["state"] == "COMPLETE"
+    assert client.get("/api/agent/session").json()["hotels"]
+    _chat(client, "Китай на 5 ночей")                                   # unsupported destination -> INCOMPLETE
+    after = client.get("/api/agent/session").json()
+    assert after["exists"] is True and after["hotels"] == [] and after["state"] == "INCOMPLETE"
+
+
+def test_hotels_with_a_past_trip_date_are_not_restored(client):
+    iso = future(5).isoformat()
+    _chat(client, search_message(iso))
+    assert client.get("/api/agent/session").json()["hotels"]
+    client.app.state.today = lambda: future(60)                          # the clock moved past the trip date
+    assert client.get("/api/agent/session").json()["hotels"] == []
+
+
+def test_favicon_ico_does_not_404(client):
+    r = client.get("/favicon.ico")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")

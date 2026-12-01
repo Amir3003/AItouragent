@@ -28,7 +28,7 @@ from agents.critic import PydanticCriticAndValidatorAgent
 from agents.extractor import IntentAndSlotExtractorAgent
 from agents.llm import LLMClient, providers_from_settings
 from agents.optimizer import RouteAndBudgetOptimizerAgent
-from agents.orchestrator import VoyagePipeline, criteria_from_context
+from agents.orchestrator import VoyagePipeline
 from catalog import build_catalog
 from config import Settings, get_settings
 from db import Database
@@ -209,6 +209,10 @@ def create_app(
     async def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def favicon() -> FileResponse:
+        return FileResponse(STATIC_DIR / "favicon.svg", media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
     @app.get("/health")
     async def health() -> dict[str, Any]:
         count = await run_in_threadpool(app.state.db.count_hotels)
@@ -229,26 +233,27 @@ def create_app(
 
     # ── chat ─────────────────────────────────────────────────────────────────
     @app.get("/api/agent/session")
-    async def get_session(request: Request, response: Response, lang: Lang = "ru") -> dict[str, Any]:
-        """Read-only restore of the current session (no DB write, no LLM call)."""
+    async def get_session(request: Request, lang: Lang = "ru") -> dict[str, Any]:
+        """Read-only restore of the current session (no DB write, no cookie, no LLM call).
+
+        A visitor without a (valid) session cookie, or whose session expired, gets a normal
+        200 with an empty payload — never a 404.
+        """
         _enforce(request, "api", _client_ip(request))
-        sid, is_new = session_id_for(request)
-        state = None if is_new else await run_in_threadpool(app.state.db.get_session, sid)
-        if is_new:
-            attach_cookie(response, sid)
-        state = state or SessionState()
-        results: list[Any] = []
-        if state.last_state == "COMPLETE" and not state.context.missing_fields():
-            criteria, _ = criteria_from_context(state)
-            if criteria.check_in >= today():
-                found = await run_in_threadpool(app.state.pipeline.optimizer.run, criteria, today())
-                results = [o.model_dump(mode="json") for o in found.options]
+        sid = app.state.signer.verify(request.cookies.get(SESSION_COOKIE))
+        state = await run_in_threadpool(app.state.db.get_session, sid) if sid else None
+        if state is None:
+            return {"exists": False, "messages": [], "hotels": [], "slots": {}}
+        hotels = state.last_hotels if state.last_state == "COMPLETE" else []
+        if any(h.check_in < today() for h in hotels):
+            hotels = []  # the trip date has passed: do not offer stale prices
         return {
+            "exists": True,
             "messages": [m.model_dump() for m in state.messages],
+            "hotels": [h.model_dump(mode="json") for h in hotels],
             "slots": state.context.model_dump(mode="json"),
             "state": state.last_state,
             "missing_fields": state.last_missing,
-            "results": results,
             "prompts": msg.seasonal_prompts(lang, today()),
         }
 

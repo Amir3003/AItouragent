@@ -107,11 +107,22 @@ def test_render_blueprint():
         assert env[secret]["sync"] is False and "value" not in env[secret]   # prompted in the dashboard, never committed
 
 
+def test_render_free_blueprint_has_no_disk_and_the_same_runtime_settings():
+    paid = yaml.safe_load((ROOT / "render.yaml").read_text())["services"][0]
+    free = yaml.safe_load((ROOT / "render.free.yaml").read_text())["services"][0]
+    assert free["plan"] == "free" and "disk" not in free          # free web services cannot mount disks
+    for key in ("type", "name", "runtime", "dockerfilePath", "healthCheckPath"):
+        assert free[key] == paid[key]
+    assert {e["key"]: e for e in free["envVars"]} == {e["key"]: e for e in paid["envVars"]}
+    assert "ephemeral" in (ROOT / "render.free.yaml").read_text()   # the trade-off is documented next to the config
+
+
 def test_single_readme_documents_both_deploy_paths():
     assert not (ROOT / "README_DEPLOY.md").exists()
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     for needle in ("docker compose up -d --build", "Render", "Railway", "Dockerfile", "Трёхагентный",
-                   "Pydantic v2", "SQLite", "WAL", "Telegram", "render.yaml", "/app/data", "SESSION_SECRET_KEY", "FORWARDED_ALLOW_IPS"):
+                   "Pydantic v2", "SQLite", "WAL", "Telegram", "render.yaml", "/app/data", "SESSION_SECRET_KEY", "FORWARDED_ALLOW_IPS", "render.free.yaml",
+                   "https://render.com/deploy?repo=https://github.com/Amir3003/AItouragent"):
         assert needle in readme, needle
     assert "gunicorn" not in readme.lower()
 
@@ -121,6 +132,12 @@ def run_entrypoint(tmp_path, *command, **env):
     base = {"PATH": os.environ["PATH"], "DATA_DIR": str(tmp_path / "data"), "APP_USER": "no-such-user-xyz"}
     base.update(env)
     return subprocess.run([str(ROOT / "docker-entrypoint.sh"), *command], capture_output=True, text=True, env=base)
+
+
+def test_entrypoint_uses_numeric_ids_so_group_names_do_not_matter():
+    script = (ROOT / "docker-entrypoint.sh").read_text()
+    assert 'APP_UID="$(id -u "$APP_USER")"' in script and 'APP_GID="$(id -g "$APP_USER")"' in script
+    assert 'setpriv --reuid="$APP_UID" --regid="$APP_GID"' in script and 'chown "$APP_UID:$APP_GID"' in script
 
 
 def test_entrypoint_syntax_is_valid():

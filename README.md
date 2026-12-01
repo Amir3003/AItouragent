@@ -78,11 +78,31 @@ voyage-ai.kz {
 
 ### Render — Blueprint
 
-1. Render Dashboard → **New → Blueprint** → выберите репозиторий. Render прочитает `render.yaml`.
-2. Заполните секреты, помеченные `sync: false`: `OPENROUTER_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (все необязательны).
+Кнопка: <https://render.com/deploy?repo=https://github.com/Amir3003/AItouragent> (Render прочитает `render.yaml` из корня репозитория).
+
+1. Render Dashboard → **New → Blueprint** → выберите репозиторий.
+2. Заполните секреты, помеченные `sync: false`: `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (все необязательны).
 3. Blueprint создаст сервис `voyage-ai` на `Dockerfile`, постоянный диск `voyage-ai-data` в `/app/data`, health check `/health` и сгенерирует `SESSION_SECRET_KEY`.
 
-Постоянный диск доступен только на платных тарифах, поэтому в blueprint указан `plan: starter`. Диск ограничивает сервис одним экземпляром — это совпадает с архитектурой.
+`render.yaml` использует `plan: starter`, потому что постоянные диски есть только на платных тарифах. Диск ограничивает сервис одним экземпляром — это совпадает с архитектурой (rate limiter и блокировки сессий живут в памяти процесса).
+
+**Бесплатный тариф (без диска).** Используйте `render.free.yaml`: в мастере Blueprint укажите путь к файлу `render.free.yaml` либо создайте Web Service вручную (Runtime: Docker, Health Check Path: `/health`) с переменными ниже. Приложение работает и без диска: `/app/data` есть в образе и принадлежит `appuser`. Ограничения бесплатного плана:
+- файловая система эфемерна: база `voyage_ai.db` создаётся заново при каждом деплое, рестарте и пробуждении, поэтому заявки и сессии чата в ней не переживают перезапуск — сохраняйте заявки через Telegram;
+- сервис засыпает после ~15 минут без трафика, первый запрос после этого идёт 30–60 секунд.
+
+**Переменные окружения для ручного создания сервиса на Render**
+
+| Переменная | Значение |
+|---|---|
+| `ENVIRONMENT` | `production` |
+| `DATABASE_URL` | `sqlite:////app/data/voyage_ai.db` |
+| `SESSION_SECRET_KEY` | любая случайная строка ≥ 32 символов (`python -c "import secrets; print(secrets.token_hex(32))"`) или кнопка *Generate* |
+| `FORWARDED_ALLOW_IPS` | `*` |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | токен бота и id чата менеджера (необязательно) |
+| `OPENROUTER_API_KEY` / `GEMINI_API_KEY` | ключ LLM (необязательно; без него работает локальный парсер) |
+| `KZT_PER_USD` | `500` (необязательно) |
+
+`PORT` задавать не нужно: Render подставляет его сам, образ слушает `${PORT:-8000}`. На платном плане добавьте **Disk**: mount path `/app/data`, размер от 1 ГБ.
 
 ### Railway — деплой из GitHub
 

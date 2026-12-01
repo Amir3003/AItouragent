@@ -547,6 +547,7 @@ class SessionState(BaseModel):
     messages: list[SessionMessage] = Field(default_factory=list, max_length=40)
     last_state: Optional[State] = None
     last_missing: list[str] = Field(default_factory=list)
+    last_hotels: list[HotelOption] = Field(default_factory=list, max_length=5)
 
 
 class RoomPrice(BaseModel):

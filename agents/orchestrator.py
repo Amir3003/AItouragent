@@ -138,5 +138,10 @@ class VoyagePipeline:
             SessionMessage(role="assistant", content=response.reply[:4000]),
         ][-MAX_STORED_MESSAGES:]
         return SessionState(
-            context=ctx, messages=messages, last_state=response.state, last_missing=list(response.missing_fields)
+            context=ctx,
+            messages=messages,
+            last_state=response.state,
+            last_missing=list(response.missing_fields),
+            # The card list shown to the user; kept so a page reload restores the same selection.
+            last_hotels=list(response.results) if response.state == "COMPLETE" else [],
         )

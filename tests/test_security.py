@@ -145,3 +145,36 @@ def test_room_cards_have_photo_column_and_selected_tariff_label():
     assert "room_selected: 'Выбранный тариф'" in i18n and "room_selected: 'Selected rate'" in i18n
     assert "Базовый тариф" not in i18n and "room_standard" not in i18n and "room_standard" not in js
     assert (ROOT / "static" / "photo-fallback.svg").is_file()
+
+
+# ── browser dark-mode protection, hero backdrop, lightbox ────────────────────
+def test_page_is_locked_to_the_light_color_scheme():
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    assert '<meta name="color-scheme" content="only light">' in html
+    css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+    root_block = css[css.index(":root {"):css.index("}", css.index(":root {"))]
+    assert "color-scheme: only light;" in root_block
+    assert "html, body { color-scheme: only light; background-color: #f1f5f9; }" in css
+
+
+def test_hero_uses_the_self_hosted_resort_photo_under_the_dark_veil(client):
+    css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+    hero = css[css.index(".hero-section {"):css.index("}", css.index(".hero-section {"))]
+    assert "linear-gradient(180deg, rgba(15, 23, 42, 0.50) 0%, rgba(15, 23, 42, 0.68) 100%)" in hero
+    assert "url('/static/hero-resort.jpg')" in hero
+    photo = client.get("/static/hero-resort.jpg")
+    assert photo.status_code == 200 and photo.content[:3] == b"\xff\xd8\xff" and len(photo.content) > 50_000
+    assert photo.headers["content-type"] == "image/jpeg"
+    assert "unsplash" not in hero                                    # no third-party hotlink for the hero
+    assert ".hero-section::after" in css and "#f1f5f9 100%" in css   # fades into the light interface
+
+
+def test_lightbox_markup_logic_and_styles():
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'id="lightbox"' in html and 'id="lightbox-img"' in html and 'id="lightbox-caption"' in html
+    assert 'data-close-modal="lightbox"' in html and 'role="dialog"' in html[html.index('id="lightbox"') - 80:html.index('id="lightbox"') + 120]
+    js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    assert "function openLightbox" in js and "Modals.open(lightbox)" in js and "zoom-icon" in js and "room-zoom" in js and "main-zoom" in js
+    assert js.count("addEventListener('keydown'") >= 2 and "closeTop()" in js            # one Escape handler, stack based
+    css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+    assert "cursor: zoom-in" in css and ".zoom-icon" in css and ".lightbox {" in css and "z-index: 10001" in css

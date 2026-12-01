@@ -168,6 +168,7 @@ document.addEventListener('click', (e) => {
 
 // Broken hotel photos must not leave empty boxes (error events do not bubble -> capture).
 const PHOTO_FALLBACK = '/static/photo-fallback.svg';
+const ZOOM_ICON = '<span class="zoom-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M11 8.5v5M8.5 11h5"/></svg></span>';
 document.addEventListener('error', (e) => {
   const el = e.target;
   if (!el || el.tagName !== 'IMG') return;
@@ -507,7 +508,7 @@ function roomHtml(room, h) {
     : { text: `${delta >= 0 ? '+' : '\u2212'}${kzt(Math.abs(delta))}`, cls: delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : '' };
   const photo = safeUrl((room.images || [])[0]) || PHOTO_FALLBACK;
   return `
-    <button type="button" class="room-option${selected ? ' selected' : ''}" data-room-id="${esc(room.id)}" aria-pressed="${selected}">
+    <div class="room-option${selected ? ' selected' : ''}" role="button" tabindex="0" data-room-id="${esc(room.id)}" aria-pressed="${selected}">
       <div class="room-option-main">
         <strong class="room-name">${esc(room.name)}</strong>
         <span class="room-meta">${esc(room.sqm)} m² · ${esc(formatBedType(room.bed_type, isRu))} · ${esc(formatCapacity(room.capacity, isRu))}</span>
@@ -516,9 +517,12 @@ function roomHtml(room, h) {
       </div>
       <div class="room-option-side">
         <span class="room-price ${status.cls}">${esc(status.text)}</span>
-        <img class="room-photo" src="${esc(photo)}" alt="${esc(room.name)}" loading="lazy" data-fallback="${PHOTO_FALLBACK}">
+        <button type="button" class="zoomable room-zoom" data-caption="${esc(room.name)} · ${esc(h.hotel_name)}" aria-label="${esc(t('zoom_photo'))}">
+          <img class="room-photo" src="${esc(photo)}" alt="${esc(room.name)}" loading="lazy" data-fallback="${PHOTO_FALLBACK}">
+          ${ZOOM_ICON}
+        </button>
       </div>
-    </button>`;
+    </div>`;
 }
 
 function renderHotelModal() {
@@ -543,7 +547,10 @@ function renderHotelModal() {
     <div class="detail-layout">
       <div>
         <div class="room-gallery">
-          <img id="hotel-main-image" src="${esc(gallery[0] || PHOTO_FALLBACK)}" alt="${esc(h.hotel_name)}" data-fallback="${PHOTO_FALLBACK}">
+          <button type="button" class="zoomable main-zoom" data-caption="${esc(h.hotel_name)}" aria-label="${esc(t('zoom_photo'))}">
+            <img id="hotel-main-image" src="${esc(gallery[0] || PHOTO_FALLBACK)}" alt="${esc(h.hotel_name)}" data-fallback="${PHOTO_FALLBACK}">
+            ${ZOOM_ICON}
+          </button>
           <div class="gallery-thumbs">
             ${gallery.map((img, i) => `<button type="button" class="gallery-thumb${i === 0 ? ' active' : ''}" data-gallery-img="${esc(img)}"><img src="${esc(img)}" alt="${esc(h.hotel_name)} ${i + 1}" data-fallback="${PHOTO_FALLBACK}"></button>`).join('')}
           </div>
@@ -601,6 +608,12 @@ function openHotelModal(h, opener) {
 hotelContent.addEventListener('click', (e) => {
   const h = findHotel(state.activeHotelId);
   if (!h) return;
+  const zoom = e.target.closest('.zoomable');
+  if (zoom) {  // never selects the room behind the photo
+    const img = zoom.querySelector('img');
+    openLightbox(img.currentSrc || img.src, zoom.dataset.caption || img.alt, zoom);
+    return;
+  }
   const thumb = e.target.closest('.gallery-thumb');
   if (thumb) {
     $('hotel-main-image').src = thumb.dataset.galleryImg;
@@ -613,6 +626,25 @@ hotelContent.addEventListener('click', (e) => {
   if (flex) { if (flex.dataset.checkIn !== h.check_in) reprice(h, { check_in: flex.dataset.checkIn }); return; }
   if (e.target.closest('[data-action="book"]')) openBooking(h);
 });
+
+hotelContent.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('room-option')) {
+    e.preventDefault();
+    e.target.click();
+  }
+});
+
+// ── lightbox ─────────────────────────────────────────────────────────────────
+const lightbox = $('lightbox');
+function openLightbox(src, caption, opener) {
+  const img = $('lightbox-img');
+  delete img.dataset.fellBack;
+  img.src = src || PHOTO_FALLBACK;
+  img.alt = caption || '';
+  $('lightbox-caption').textContent = caption || '';
+  Modals.open(lightbox);
+  if (opener) Modals.openers.set(lightbox, opener);
+}
 
 // ── booking ──────────────────────────────────────────────────────────────────
 const bookingModal = $('booking-modal');
@@ -740,20 +772,22 @@ async function init() {
   } catch (_) { /* decorative data; the chat still works */ }
   renderPrompts();
 
-  let restored = false;
-  if (store.get(SESSION_HINT_KEY)) {
-    try {
-      const session = await apiFetch(`/api/agent/session?lang=${state.lang}`);
+  addMessage('assistant', t('welcome_msg'));       // the greeting is not stored in the session; always first
+  try {
+    const session = await apiFetch(`/api/agent/session?lang=${state.lang}`);   // always 200, even without a cookie
+    if (session.exists) {
       (session.messages || []).forEach((m) => addMessage(m.role, m.content));
-      restored = (session.messages || []).length > 0;
       state.slots = session.slots;
-      if (session.state === 'COMPLETE' && session.results && session.results.length) {
+      if (session.state === 'COMPLETE' && session.hotels && session.hotels.length) {
         state.lastStatus = 'complete';
-        renderResults(session.results);
+        renderResults(session.hotels);
       }
-    } catch (_) { /* start fresh */ }
-  }
-  if (!restored) addMessage('assistant', t('welcome_msg'));
+      store.set(SESSION_HINT_KEY, '1');
+    } else if (store.get(SESSION_HINT_KEY)) {
+      store.remove(SESSION_HINT_KEY);                  // the old session expired on the server
+      addMessage('assistant', t('session_expired'));
+    }
+  } catch (_) { /* start fresh */ }
   renderStatus();
 }
 
