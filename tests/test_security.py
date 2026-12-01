@@ -178,3 +178,39 @@ def test_lightbox_markup_logic_and_styles():
     assert js.count("addEventListener('keydown'") >= 2 and "closeTop()" in js            # one Escape handler, stack based
     css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
     assert "cursor: zoom-in" in css and ".zoom-icon" in css and ".lightbox {" in css and "z-index: 10001" in css
+
+
+# ── configurable embedding (Hugging Face Space page iframe) ──────────────────
+HF_FRAMES = "https://huggingface.co https://*.huggingface.co"
+
+
+def test_framing_is_forbidden_by_default(client):
+    r = client.get("/")
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"] and r.headers["x-frame-options"] == "DENY"
+    assert client.app.state.settings.cookie_samesite == "lax"
+
+
+def test_frame_ancestors_allow_list_replaces_x_frame_options(client_factory):
+    c = client_factory(frame_ancestors=HF_FRAMES)
+    r = c.get("/")
+    assert f"frame-ancestors {HF_FRAMES};" in r.headers["content-security-policy"] + ";"
+    assert "x-frame-options" not in r.headers                         # cannot express an allow-list: omitted, CSP rules
+    assert "object-src 'none'" in r.headers["content-security-policy"]
+
+
+def test_frame_ancestors_rejects_header_injection(tmp_path):
+    with pytest.raises(ValueError):
+        make_settings(tmp_path, frame_ancestors="https://a.example; script-src *")
+    with pytest.raises(ValueError):
+        make_settings(tmp_path, frame_ancestors="x\r\nSet-Cookie: a=b")
+
+
+def test_cross_site_iframe_cookie_is_samesite_none_and_secure(client_factory):
+    c = client_factory(**PROD, frame_ancestors=HF_FRAMES, cookie_samesite="none")
+    cookie = c.post("/api/agent/chat", json={"message": "Turkey", "lang": "en"}).headers["set-cookie"]
+    assert "SameSite=none" in cookie and "Secure" in cookie and "HttpOnly" in cookie
+
+
+def test_frame_ancestors_accepts_self_plus_origins(tmp_path):
+    assert make_settings(tmp_path, frame_ancestors="'self' https://huggingface.co").frame_ancestors == "'self' https://huggingface.co"
+    assert make_settings(tmp_path, frame_ancestors="").frame_ancestors == "'none'"

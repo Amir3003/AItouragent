@@ -158,7 +158,7 @@ def create_app(
         allow_headers=["Content-Type"],
     )
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_body_bytes)
-    app.add_middleware(SecurityHeadersMiddleware, production=settings.is_production)
+    app.add_middleware(SecurityHeadersMiddleware, production=settings.is_production, frame_ancestors=settings.frame_ancestors)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     # ── error handling ───────────────────────────────────────────────────────
@@ -194,7 +194,8 @@ def create_app(
     def attach_cookie(response: Response, sid: str) -> None:
         response.set_cookie(
             SESSION_COOKIE, app.state.signer.sign(sid), max_age=settings.session_ttl_hours * 3600,
-            httponly=True, samesite="lax", secure=settings.is_production, path="/",
+            httponly=True, samesite=settings.cookie_samesite,
+            secure=settings.is_production or settings.cookie_samesite == "none", path="/",
         )
 
     def session_lock(sid: str) -> asyncio.Lock:

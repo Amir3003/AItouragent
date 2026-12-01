@@ -146,7 +146,7 @@ class BodySizeLimitMiddleware:
                 await _json_response(send, 413, too_large)
 
 
-def build_csp() -> str:
+def build_csp(frame_ancestors: str = "'none'") -> str:
     return "; ".join([
         "default-src 'self'",
         "script-src 'self' https://unpkg.com",
@@ -155,7 +155,7 @@ def build_csp() -> str:
         "font-src 'self' https://fonts.gstatic.com data:",
         "img-src 'self' data: blob: https://images.unsplash.com",
         "connect-src 'self' https://prod.spline.design https://unpkg.com",
-        "frame-ancestors 'none'",
+        f"frame-ancestors {frame_ancestors}",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
@@ -163,16 +163,18 @@ def build_csp() -> str:
 
 
 class SecurityHeadersMiddleware:
-    def __init__(self, app, *, production: bool) -> None:
+    def __init__(self, app, *, production: bool, frame_ancestors: str = "'none'") -> None:
         self.app = app
         self.headers: list[tuple[bytes, bytes]] = [
-            (b"content-security-policy", build_csp().encode()),
+            (b"content-security-policy", build_csp(frame_ancestors).encode()),
             (b"x-content-type-options", b"nosniff"),
-            (b"x-frame-options", b"DENY"),
             (b"referrer-policy", b"strict-origin-when-cross-origin"),
             (b"permissions-policy", b"geolocation=(), microphone=(), camera=()"),
             (b"cross-origin-opener-policy", b"same-origin"),
         ]
+        if frame_ancestors == "'none'":
+            # X-Frame-Options cannot express an allow-list, so it is sent only when framing is fully forbidden.
+            self.headers.append((b"x-frame-options", b"DENY"))
         if production:
             self.headers.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
 

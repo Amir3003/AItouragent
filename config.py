@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from dotenv import load_dotenv
 from pydantic import Field, field_validator
@@ -44,6 +46,10 @@ class Settings(BaseSettings):
     kzt_per_usd: int = Field(default=500, ge=1, le=100_000)
     allowed_origins: str = "http://localhost:8000,http://127.0.0.1:8000"
 
+    # Embedding (e.g. the Hugging Face Space page shows the app in an iframe). Strict by default.
+    frame_ancestors: str = "'none'"
+    cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+
     # Operational limits (not exposed in .env.example on purpose).
     session_ttl_hours: int = Field(default=24, ge=1, le=24 * 30)
     session_cleanup_interval_s: int = Field(default=600, ge=1)
@@ -61,6 +67,15 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_env(cls, value: str) -> str:
         return value.strip().lower() or "development"
+
+    @field_validator("frame_ancestors")
+    @classmethod
+    def _safe_frame_ancestors(cls, value: str) -> str:
+        value = value.strip() or "'none'"
+        source = r"(?:'none'|'self'|[A-Za-z0-9:/*.\-]+)"
+        if not re.fullmatch(rf"{source}(?: {source})*", value):
+            raise ValueError("FRAME_ANCESTORS may contain only 'none', 'self' or space-separated origins")
+        return value
 
     @property
     def is_production(self) -> bool:
