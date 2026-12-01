@@ -37,16 +37,16 @@ def test_dockerfile_is_a_production_python_311_slim_image():
 
 def test_dockerfile_command_uses_dynamic_port_and_a_single_worker():
     cmd = " ".join(of("CMD"))
-    assert "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}" in cmd
+    assert "uvicorn main:app --host 0.0.0.0 --port ${PORT:-7860}" in cmd
     assert "--workers" not in cmd and "gunicorn" not in cmd          # in-process limiter/locks: exactly one worker
-    assert cmd.startswith('["sh", "-c"') and "exec uvicorn" in cmd    # shell form so ${PORT:-8000} expands; exec keeps signals
+    assert cmd.startswith('["sh", "-c"') and "exec uvicorn" in cmd    # shell form so ${PORT:-7860} expands; exec keeps signals
 
 
 def test_dockerfile_healthcheck_hits_health_on_the_app_port():
     assert of("HEALTHCHECK") and "healthcheck.py" in of("HEALTHCHECK")[0]
     script = (ROOT / "healthcheck.py").read_text()
     assert '"/health"' in script or "/health" in script
-    assert 'os.environ.get("PORT", "8000")' in script
+    assert 'os.environ.get("PORT", "7860")' in script
 
 
 def test_dockerfile_never_bakes_in_secrets_or_runtime_state():
@@ -169,3 +169,28 @@ def test_entrypoint_keeps_an_explicit_secret_and_creates_no_file(tmp_path):
 def test_entrypoint_passes_the_command_through_with_its_exit_code(tmp_path):
     result = run_entrypoint(tmp_path, "sh", "-c", "echo started; exit 3", SESSION_SECRET_KEY="y" * 40)
     assert result.returncode == 3 and result.stdout.strip() == "started"
+
+
+# ── Hugging Face Spaces (Docker SDK) ─────────────────────────────────────────
+def test_readme_starts_with_valid_hugging_face_frontmatter():
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert text.startswith("---\n")
+    block, _, rest = text[4:].partition("\n---\n")
+    meta = yaml.safe_load(block)
+    assert meta == {"title": "Voyage AI", "emoji": "✈️", "colorFrom": "blue", "colorTo": "indigo",
+                    "sdk": "docker", "app_port": 7860, "pinned": False}
+    assert rest.lstrip().startswith("# Voyage AI")
+
+
+def test_container_defaults_to_port_7860_and_user_1000():
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    assert "EXPOSE 7860" in dockerfile and "--uid 1000" in dockerfile and "--gid 1000" in dockerfile
+    assert "10001" not in dockerfile
+    assert yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["voyage-ai"]["environment"]["PORT"] == "8000"
+
+
+def test_entrypoint_defaults_port_but_respects_platform_values(tmp_path):
+    default = run_entrypoint(tmp_path, "sh", "-c", 'printf %s "$PORT"', SESSION_SECRET_KEY="z" * 40)
+    assert default.stdout == "7860"
+    render = run_entrypoint(tmp_path, "sh", "-c", 'printf %s "$PORT"', SESSION_SECRET_KEY="z" * 40, PORT="10000")
+    assert render.stdout == "10000"

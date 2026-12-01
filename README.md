@@ -1,3 +1,13 @@
+---
+title: Voyage AI
+emoji: ✈️
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Voyage AI
 
 Ассистент подбора туров: пользователь описывает поездку обычным текстом («Дубай из Астаны с 20 января на 7 ночей, двое взрослых, бюджет 3 млн ₸»), а **Voyage AI** извлекает параметры, считает пакет «перелёт + отель + питание» и показывает только варианты, которые укладываются в бюджет. Цены **индикативные**: итоговый тариф подтверждает менеджер, поэтому заявка сначала уходит ему в Telegram.
@@ -47,7 +57,7 @@ SQLite (WAL, версия схемы в PRAGMA user_version): hotels, sessions, 
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | необязательно: уведомления о заявках |
 | `KZT_PER_USD` | индикативный курс |
 | `ALLOWED_ORIGINS` | origin'ы для CORS (интерфейс на том же домене в них не нуждается) |
-| `PORT` | порт приложения; Render и Railway задают его сами, по умолчанию 8000 |
+| `PORT` | порт приложения; Render и Railway задают его сами, по умолчанию 7860 (порт Hugging Face Spaces); в `docker-compose.yml` закреплён 8000 |
 | `FORWARDED_ALLOW_IPS` | чьим заголовкам `X-Forwarded-For` доверять. За прокси облака — `*`; на VPS с nginx/Caddy — IP прокси |
 
 ## Способ 1. Docker Compose (локально или VPS)
@@ -102,7 +112,7 @@ voyage-ai.kz {
 | `OPENROUTER_API_KEY` / `GEMINI_API_KEY` | ключ LLM (необязательно; без него работает локальный парсер) |
 | `KZT_PER_USD` | `500` (необязательно) |
 
-`PORT` задавать не нужно: Render подставляет его сам, образ слушает `${PORT:-8000}`. На платном плане добавьте **Disk**: mount path `/app/data`, размер от 1 ГБ.
+`PORT` задавать не нужно: Render подставляет его сам, образ слушает `${PORT:-7860}`. На платном плане добавьте **Disk**: mount path `/app/data`, размер от 1 ГБ.
 
 ### Railway — деплой из GitHub
 
@@ -113,9 +123,9 @@ voyage-ai.kz {
 
 ## Что делает образ
 
-- `python:3.11-slim`, процесс приложения работает от пользователя `appuser` (UID 10001), рабочая директория `/app`.
+- `python:3.11-slim`, процесс приложения работает от пользователя `appuser` (UID 1000 — так он совпадает с пользователем Hugging Face Spaces), рабочая директория `/app`.
 - `docker-entrypoint.sh` стартует от root только чтобы выдать `appuser` права на смонтированный `/app/data` (диски Render и bind-mount Docker создаются от root), при необходимости генерирует `SESSION_SECRET_KEY`, затем понижает привилегии через `setpriv`.
-- Запуск: `uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}`, один воркер.
+- Запуск: `uvicorn main:app --host 0.0.0.0 --port ${PORT:-7860}`, один воркер.
 - `HEALTHCHECK` опрашивает `/health` на порту приложения.
 
 ## Разработка и тесты

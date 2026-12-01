@@ -12,8 +12,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Unprivileged runtime user (the app process never runs as root).
-RUN groupadd --system --gid 10001 appuser \
- && useradd --system --uid 10001 --gid appuser --home-dir /app --shell /usr/sbin/nologin appuser
+# UID/GID 1000 on purpose: Hugging Face Spaces starts containers as user 1000, so /app/data is writable there too.
+RUN groupadd --system --gid 1000 appuser \
+ && useradd --system --uid 1000 --gid appuser --home-dir /app --shell /usr/sbin/nologin appuser
 
 COPY requirements.txt .
 RUN pip install -r requirements.txt
@@ -24,7 +25,8 @@ COPY --chown=appuser:appuser . .
 RUN mkdir -p /app/data && chown -R appuser:appuser /app/data \
  && chmod 0755 /app/docker-entrypoint.sh
 
-EXPOSE 8000
+# 7860 is the Hugging Face Spaces default (app_port in README.md); Render/Railway inject PORT themselves.
+EXPOSE 7860
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD ["python", "/app/healthcheck.py"]
@@ -34,5 +36,5 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
 
 # ONE worker on purpose: the rate limiter and per-session locks are in-process state.
-# ${PORT:-8000}: Render/Railway inject PORT; on a VPS it falls back to 8000.
-CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# ${PORT:-7860}: Hugging Face default; Render/Railway inject PORT; docker-compose pins PORT=8000.
+CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-7860}"]

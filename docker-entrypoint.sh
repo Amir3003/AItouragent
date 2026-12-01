@@ -2,6 +2,9 @@
 # Container entrypoint: prepare the data dir, make sure a session secret exists, drop privileges.
 set -eu
 
+# Default listening port: Hugging Face Spaces expects 7860 (Render/Railway set PORT, compose pins 8000).
+: "${PORT:=7860}"
+export PORT
 DATA_DIR="${DATA_DIR:-/app/data}"
 APP_USER="${APP_USER:-appuser}"
 PLACEHOLDER="change-me-to-random-32-bytes-hex"
