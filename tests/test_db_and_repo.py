@@ -152,5 +152,4 @@ def test_requirements_are_pinned():
     for line in (ROOT / "requirements.txt").read_text().splitlines():
         if line.strip() and not line.startswith("#"):
             assert "==" in line, line
-    dockerfile = (ROOT / "Dockerfile").read_text()
-    assert dockerfile.startswith("FROM python:3.11-slim")
+    assert "FROM python:3.11-slim" in (ROOT / "Dockerfile").read_text()

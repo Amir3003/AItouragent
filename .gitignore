@@ -9,6 +9,9 @@
 *.db-shm
 *.sqlite*
 
+# Docker bind-mount data (SQLite + generated secret)
+data/
+
 # Archives
 *.zip
 
