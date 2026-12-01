@@ -1,0 +1,142 @@
+"""Pipeline: Extractor -> Optimizer -> Critic, linear, bounded and time-boxed.
+
+There is no agent-to-agent loop: at most `MAX_LLM_CALLS` model calls happen per
+request, and the whole run is capped by `pipeline_deadline_s`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from datetime import date
+from typing import Optional, Sequence
+
+from starlette.concurrency import run_in_threadpool
+
+import geo
+from agents.context import apply_extraction
+from agents.critic import PydanticCriticAndValidatorAgent
+from agents.extractor import IntentAndSlotExtractorAgent
+from agents.llm import Deadline
+from agents.optimizer import RouteAndBudgetOptimizerAgent, SearchCriteria
+from schemas import (
+    ChatTurn,
+    Lang,
+    PipelineMeta,
+    SessionMessage,
+    SessionState,
+    VoyageItineraryResponse,
+)
+
+logger = logging.getLogger("voyage_ai.pipeline")
+
+_GREETINGS = {"hi", "hello", "hey", "привет", "здравствуйте", "здравствуй", "салам", "сәлем", "сәлеметсіз", "добрый", "доброе"}
+MAX_STORED_MESSAGES = 40
+
+
+def _is_greeting(message: str) -> bool:
+    tokens = geo.tokenize(message)
+    return 0 < len(tokens) <= 3 and tokens[0] in _GREETINGS and not any(t.isdigit() for t in tokens)
+
+
+def criteria_from_context(state: SessionState) -> tuple[SearchCriteria, bool]:
+    ctx = state.context
+    assumed = ctx.departure_city is None
+    return SearchCriteria(
+        country=ctx.destination_country or "",
+        city=ctx.destination_city,
+        origin=ctx.departure_city or "Astana",
+        check_in=ctx.check_in,  # type: ignore[arg-type]
+        nights=ctx.nights or 0,
+        adults=ctx.adults or 0,
+        children_ages=tuple(ctx.children_ages),
+        budget_kzt=ctx.budget_kzt or 0,
+        meal_plan=ctx.meal_plan,
+        stars_min=ctx.stars_min,
+        preferences=tuple(ctx.preferences),
+    ), assumed
+
+
+class VoyagePipeline:
+    def __init__(
+        self,
+        extractor: IntentAndSlotExtractorAgent,
+        optimizer: RouteAndBudgetOptimizerAgent,
+        critic: PydanticCriticAndValidatorAgent,
+        *,
+        deadline_s: float = 8.0,
+    ) -> None:
+        self.extractor = extractor
+        self.optimizer = optimizer
+        self.critic = critic
+        self.deadline_s = deadline_s
+
+    async def handle(
+        self,
+        state: SessionState,
+        message: str,
+        *,
+        lang: Lang,
+        client_history: Sequence[ChatTurn] = (),
+        today: Optional[date] = None,
+    ) -> tuple[VoyageItineraryResponse, SessionState]:
+        today = today or date.today()
+        started = time.monotonic()
+        try:
+            response, new_state = await asyncio.wait_for(
+                self._run(state, message, lang, client_history, today), timeout=self.deadline_s + 1.0
+            )
+        except asyncio.TimeoutError:
+            logger.error("pipeline_timeout deadline_s=%s", self.deadline_s)
+            meta = PipelineMeta(fallback_reason="pipeline_timeout")
+            return self.critic.error_response(lang, state.context, meta, today), state
+        response.meta.elapsed_ms = int((time.monotonic() - started) * 1000)
+        return response, new_state
+
+    async def _run(
+        self, state: SessionState, message: str, lang: Lang, client_history: Sequence[ChatTurn], today: date
+    ) -> tuple[VoyageItineraryResponse, SessionState]:
+        meta = PipelineMeta()
+
+        if _is_greeting(message):
+            response = self.critic.greeting(lang, state.context, meta, today)
+            return response, self._remember(state, state.context, message, response)
+
+        deadline = Deadline(self.deadline_s)
+        history: Sequence[ChatTurn | SessionMessage] = state.messages[-6:] or list(client_history)[-6:]
+        known = state.context.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
+
+        extraction = await self.extractor.run(
+            message, history=history, known=known, expecting=state.last_missing, today=today, deadline=deadline
+        )
+        meta.extraction_source = extraction.source  # type: ignore[assignment]
+        meta.fallback_reason = extraction.fallback_reason
+        meta.llm_calls = extraction.llm_calls
+
+        merged = apply_extraction(state.context, extraction.slots, today=today)
+        issues = [*extraction.issues, *merged.issues]
+        ctx = merged.context
+
+        result = None
+        assumed = False
+        probe = state.model_copy(update={"context": ctx})
+        if not ctx.missing_fields():
+            criteria, assumed = criteria_from_context(probe)
+            result = await run_in_threadpool(self.optimizer.run, criteria, today)
+
+        response = self.critic.review(
+            lang=lang, context=ctx, issues=issues, result=result, meta=meta, today=today, departure_assumed=assumed
+        )
+        return response, self._remember(state, ctx, message, response)
+
+    @staticmethod
+    def _remember(state: SessionState, ctx, message: str, response: VoyageItineraryResponse) -> SessionState:
+        messages = [
+            *state.messages,
+            SessionMessage(role="user", content=message[:1000]),
+            SessionMessage(role="assistant", content=response.reply[:4000]),
+        ][-MAX_STORED_MESSAGES:]
+        return SessionState(
+            context=ctx, messages=messages, last_state=response.state, last_missing=list(response.missing_fields)
+        )

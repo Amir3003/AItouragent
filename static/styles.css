@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Zari Travel: Autonomous Travel Concierge
+   Voyage AI: travel package assistant
    Modern Dark Glassmorphism Design System
    ========================================================================== */
 
@@ -1833,4 +1833,47 @@ h3 {
   background: var(--cyan-bright);
   transform: translateY(-1px);
   box-shadow: 0 6px 20px rgba(45, 212, 191, 0.35);
+}
+
+/* ── Voyage AI additions ─────────────────────────────────────────────────── */
+.hidden { display: none !important; }
+body.modal-open { overflow: hidden; }
+.noscript-note { margin: 0; padding: 12px 16px; background: #7f1d1d; color: #fff; text-align: center; }
+.pre-line { white-space: pre-line; overflow-wrap: anywhere; }
+.agent-message.typing .bubble { opacity: 0.7; font-style: italic; }
+.agent-message.error .bubble { border-color: #f87171; color: #fecaca; }
+.quick-prompts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 12px; }
+.reset-btn { padding: 8px 14px; font-size: 0.8rem; }
+.indicative-note { margin: -8px 0 18px; color: var(--muted); font-size: 0.85rem; }
+.toast { position: fixed; z-index: 10000; right: 16px; bottom: 16px; max-width: min(420px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 12px; background: #7f1d1d; color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
+.booking-error { margin: 4px 0 0; color: #f87171; font-size: 0.85rem; }
+.primary-cta.full { width: 100%; justify-content: center; margin-top: 8px; }
+.primary-cta:disabled, .send-button:disabled { opacity: 0.6; cursor: not-allowed; }
+.booking-success-text { color: var(--muted-light); margin: 12px 0 20px; }
+.booking-total { color: var(--cyan); font-weight: 700; }
+.price-box.is-loading { opacity: 0.65; }
+.price-label { display: block; color: var(--muted); font-size: 0.75rem; }
+.price-updating { color: var(--muted); }
+.img-broken { visibility: hidden; }
+.mfb-row { display: flex; justify-content: space-between; gap: 8px; color: var(--white); font-weight: 600; margin-bottom: 6px; font-size: 0.88rem; flex-wrap: wrap; }
+.mfb-accent { color: var(--cyan); }
+.mfb-sub { font-size: 0.8rem; color: var(--muted-light); margin-top: 4px; }
+.modal-flight-box + .modal-flight-box { margin-top: 10px; }
+.info-box { background: rgba(15, 23, 42, 0.5); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 14px; }
+.info-box strong { display: block; margin-bottom: 6px; font-size: 0.88rem; color: var(--white); }
+.info-box ul { margin: 0; padding-left: 18px; font-size: 0.8rem; color: var(--muted-light); line-height: 1.5; }
+.detail-summary { margin-top: 16px; }
+.room-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.room-list-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.room-list-head h3 { font-size: 1.2rem; margin: 0; }
+.room-list-head span { font-size: 0.75rem; color: var(--cyan); }
+.hotel-spec-wide { grid-column: 1 / -1; }
+.detail-footer small { color: var(--muted); display: block; }
+.booking-modal h2 { margin-top: 6px; }
+
+@media (max-width: 640px) {
+  .site-header { flex-wrap: wrap; row-gap: 8px; }
+  .header-badges { flex-wrap: wrap; gap: 8px; justify-content: flex-end; min-width: 0; }
+  .reset-btn { padding: 6px 10px; font-size: 0.72rem; }
+  .lang-btn { min-width: 0; padding-inline: 10px; }
 }

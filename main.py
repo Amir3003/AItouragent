@@ -1,325 +1,401 @@
-"""FastAPI server and API for Zari Travel: Autonomous Travel Concierge."""
+"""Voyage AI — FastAPI application (app factory, lifespan, routes)."""
 
-import dataclasses
-import json
-import sqlite3
-import traceback
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+import weakref
+from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Optional
 
-from fastapi import FastAPI, Request, Response
+import httpx
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Response
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from ai_agent import (
-    TravelAgentContext,
-    TravelAgentSession,
-    build_seasonal_prompts,
-    curate_top_five,
-    process_chat_message,
+import notifications
+import pricing_engine as pe
+from agents import messages as msg
+from agents.critic import PydanticCriticAndValidatorAgent
+from agents.extractor import IntentAndSlotExtractorAgent
+from agents.llm import LLMClient, providers_from_settings
+from agents.optimizer import RouteAndBudgetOptimizerAgent
+from agents.orchestrator import VoyagePipeline, criteria_from_context
+from catalog import build_catalog
+from config import Settings, get_settings
+from db import Database
+from flight_service import FlightSearchError, FlightService
+from schemas import (
+    DEPARTURE_CITIES,
+    SUPPORTED_COUNTRIES,
+    ChatRequest,
+    FlightSearchParams,
+    Lang,
+    LeadCreateRequest,
+    PipelineMeta,
+    RepriceRequest,
+    RepriceResponse,
+    RoomPrice,
+    SessionState,
+    VoyageItineraryResponse,
 )
-from hotel_database import count_hotels, countries_counts, db_session, save_lead
-from hotel_search import (
-    COUNTRIES,
-    Amenity,
-    HotelRecommendation,
-    HotelSearchRequest,
-    MealType,
-    mock_search_tourvisor_api,
+from security import (
+    SESSION_COOKIE,
+    BodySizeLimitMiddleware,
+    RateLimiter,
+    SecurityHeadersMiddleware,
+    SessionSigner,
+    mask_name,
+    mask_phone,
 )
-from flight_service import get_flight_service
 
-app = FastAPI(title="Zari Travel API", version="2.0.0")
+logger = logging.getLogger("voyage_ai.api")
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
-FRONTEND_FILE = STATIC_DIR / "index.html"
 
 
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    """Enforces strict security headers, CSP for Spline 3D/Fonts, and iframe protection."""
+def configure_logging() -> None:
+    if not logging.getLogger().handlers:
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    # httpx logs full request URLs at INFO; the Telegram URL embeds the bot token.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
 
-    async def dispatch(self, request: Request, call_next) -> Response:
-        response: Response = await call_next(request)
-        csp_policy = (
-            "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' https://unpkg.com; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com data:; "
-            "img-src 'self' data: https://images.unsplash.com https://*.tourvisor.ru; "
-            "connect-src 'self' https://api.openai.com https://openrouter.ai https://prod.spline.design; "
-            "frame-ancestors 'none'; "
-            "object-src 'none';"
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def _enforce(request: Request, limiter: str, key: str) -> None:
+    allowed, retry_after = request.app.state.limiters[limiter].check(key)
+    if not allowed:
+        raise HTTPException(status_code=429, detail="Too many requests. Please slow down.",
+                            headers={"Retry-After": str(retry_after)})
+
+
+def create_app(
+    settings: Optional[Settings] = None,
+    *,
+    http_client: Optional[httpx.AsyncClient] = None,
+    llm_client: Optional[LLMClient] = None,
+) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging()
+    secret = settings.resolve_secret()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        db = Database(settings.database_path)
+        await run_in_threadpool(db.migrate)
+        seeded = await run_in_threadpool(db.seed_hotels, build_catalog())
+        if seeded:
+            logger.info("catalog_seeded hotels=%d", seeded)
+        hotels = await run_in_threadpool(db.load_hotels)
+        http = http_client or httpx.AsyncClient()
+        llm = llm_client or LLMClient(providers_from_settings(settings), http=http, timeout_s=settings.llm_timeout_s)
+        app.state.db = db
+        app.state.http = http
+        app.state.flights = FlightService(settings, http)
+        app.state.pipeline = VoyagePipeline(
+            IntentAndSlotExtractorAgent(llm, kzt_per_usd=settings.kzt_per_usd),
+            RouteAndBudgetOptimizerAgent(hotels, settings.kzt_per_usd),
+            PydanticCriticAndValidatorAgent(settings.kzt_per_usd),
+            deadline_s=settings.pipeline_deadline_s,
         )
-        response.headers["Content-Security-Policy"] = csp_policy
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        return response
+        logger.info("startup environment=%s hotels=%d llm=%s", settings.environment, len(hotels),
+                    [p.name for p in llm.providers] or "rules-only")
 
+        async def cleanup_loop() -> None:
+            while True:
+                try:
+                    removed = await run_in_threadpool(db.purge_expired_sessions)
+                    for limiter in app.state.limiters.values():
+                        limiter.prune()
+                    if removed:
+                        logger.info("sessions_purged count=%d", removed)
+                except Exception as exc:  # keep the janitor alive
+                    logger.warning("cleanup_failed error=%s", type(exc).__name__)
+                await asyncio.sleep(settings.session_cleanup_interval_s)
 
-app.add_middleware(SecurityHeadersMiddleware)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:8000",
-        "http://127.0.0.1:8000",
-        "https://zaritravel.com",
-        "https://www.zaritravel.com",
-    ],
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["*"],
-)
-
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-
-
-@app.exception_handler(RequestValidationError)
-async def validation_exception_handler(
-    request: Request,
-    exc: RequestValidationError,
-) -> JSONResponse:
-    """Returns elegant user-facing prompts for validation errors."""
-    field_messages = {
-        "city_from": "Please specify a valid departure city (minimum 2 characters).",
-        "date_start": "Please provide a valid date in YYYY-MM-DD format.",
-        "budget_kzt": "Please specify a realistic travel budget greater than 0.",
-        "country": "Please select a destination from our curated portfolio.",
-        "nights": "Trip duration must be between 1 and 30 nights.",
-        "adults": "Number of adult guests must be between 1 and 6.",
-        "children": "Number of children must be between 0 and 4.",
-        "children_ages": "Please indicate the age of each child (0 to 17 years).",
-        "stars": "Star category must be 3, 4, or 5 stars.",
-        "meal_type": "Please select a supported board type.",
-        "amenities": "Please select amenities from the catalog.",
-    }
-    errors: list[dict[str, str]] = []
-    for error in exc.errors():
-        field = str(error["loc"][-1])
-        if field == "body":
-            errors.append({
-                "field": "children_ages",
-                "message": "Number of ages specified must match the number of children.",
-            })
-            continue
-        errors.append({
-            "field": field,
-            "message": field_messages.get(field, "Please verify this field."),
-        })
-    return JSONResponse(
-        status_code=422,
-        content={
-            "status": "error",
-            "message": "Please review your search criteria.",
-            "errors": errors,
-        },
-    )
-
-
-@app.get("/")
-def frontend() -> FileResponse:
-    """Delivers the Zari Travel luxury concierge web interface."""
-    return FileResponse(FRONTEND_FILE)
-
-
-@app.get("/health")
-def health_check() -> dict[str, object]:
-    """Health check endpoint verifying DB integrity and property counts."""
-    return {
-        "status": "ok",
-        "message": "Zari Travel Autonomous Travel Concierge is operational",
-        "hotels_total": count_hotels(),
-        "hotels_by_country": countries_counts(),
-    }
-
-
-@app.get("/api/v1/meta")
-def search_meta() -> dict[str, object]:
-    """Provides frontend filter options (countries, board types, amenities)."""
-    return {
-        "countries": COUNTRIES,
-        "meal_types": [{"value": meal.value, "label": meal.value} for meal in MealType],
-        "amenities": [{"value": amenity.value, "label": amenity.value} for amenity in Amenity if amenity != Amenity.ALL_INCLUSIVE],
-        "star_options": [3, 4, 5],
-        "hotels_total": count_hotels(),
-    }
-
-
-@app.post("/api/v1/search", response_model=list[HotelRecommendation])
-def search_hotels(request: HotelSearchRequest) -> list[HotelRecommendation]:
-    """Direct search endpoint for filtered luxury hotel packages."""
-    return curate_top_five(mock_search_tourvisor_api(request), request)
-
-
-@app.get("/api/flights/search")
-async def search_flights(
-    origin: str = "Astana",
-    destination: str = "DXB",
-    country: str = "UAE",
-    depart_date: str = "",
-    return_date: str = "",
-    adults: int = 1,
-    children: int = 0,
-) -> dict:
-    """
-    GDS flight search endpoint.
-
-    Tries Amadeus Self-Service API (if AMADEUS_CLIENT_ID / AMADEUS_CLIENT_SECRET are set),
-    otherwise returns a verified Kazakhstan-routes GDS simulation.
-
-    Query parameters:
-    - origin        : Departure city or IATA code (Astana, Almaty, NQZ, ALA)
-    - destination   : Destination IATA code or city (DXB, AYT, HKT …)
-    - country       : Destination country name for route selection (UAE, Turkey …)
-    - depart_date   : Outbound date in YYYY-MM-DD format
-    - return_date   : Return date in YYYY-MM-DD format
-    - adults        : Number of adult passengers (default 1)
-    - children      : Number of child passengers with 20 % discount (default 0)
-    """
-    from datetime import datetime, timedelta
-
-    # Defaults if dates not provided
-    if not depart_date:
-        depart_date = (datetime.now() + timedelta(days=21)).strftime("%Y-%m-%d")
-    if not return_date:
+        task = asyncio.create_task(cleanup_loop())
         try:
-            dt = datetime.strptime(depart_date, "%Y-%m-%d")
-        except ValueError:
-            dt = datetime.now() + timedelta(days=21)
-        return_date = (dt + timedelta(days=7)).strftime("%Y-%m-%d")
+            yield
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            await llm.aclose()
+            await app.state.flights.aclose()
+            if http_client is None:
+                await http.aclose()
 
-    service = get_flight_service()
-    result = await service.search_flights(
-        origin=origin,
-        destination=destination,
-        depart_date=depart_date,
-        return_date=return_date,
-        country=country,
-        adults=max(1, adults),
-        children=max(0, children),
+    docs = {} if not settings.is_production else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    app = FastAPI(title=settings.app_name, version="3.0.0", lifespan=lifespan, **docs)
+    app.state.settings = settings
+    app.state.signer = SessionSigner(secret)
+    app.state.today = date.today  # overridable in tests
+    app.state.session_locks = weakref.WeakValueDictionary()
+    app.state.limiters = {
+        "chat": RateLimiter(settings.chat_rate_limit, settings.chat_rate_window_s),
+        "chat_session": RateLimiter(settings.chat_rate_limit, settings.chat_rate_window_s),
+        "leads": RateLimiter(settings.lead_rate_limit, settings.lead_rate_window_s),
+        "api": RateLimiter(settings.api_rate_limit, settings.api_rate_window_s),
+    }
+
+    # Middleware: last added = outermost.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type"],
     )
-    return result
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_body_bytes)
+    app.add_middleware(SecurityHeadersMiddleware, production=settings.is_production)
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+    # ── error handling ───────────────────────────────────────────────────────
+    @app.exception_handler(RequestValidationError)
+    async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = [
+            {"field": ".".join(str(p) for p in err["loc"][1:]) or str(err["loc"][-1]), "message": str(err["msg"])}
+            for err in exc.errors()
+        ]
+        return JSONResponse(status_code=422, content={"status": "error", "message": "Please review your input.", "errors": errors})
 
-def get_session_from_db(session_id: str) -> TravelAgentSession:
-    """Loads session state from SQLite with WAL concurrency or creates a new session."""
-    with db_session() as conn:
-        cursor = conn.cursor()
-        cursor.execute("SELECT data FROM sessions WHERE session_id = ?", (session_id,))
-        row = cursor.fetchone()
-        if row:
-            try:
-                raw = json.loads(row[0])
-                context_raw = raw.get("context", {})
-                context = TravelAgentContext(**context_raw) if isinstance(context_raw, dict) else TravelAgentContext()
-                return TravelAgentSession(session_id=raw.get("session_id", session_id), context=context)
-            except Exception as e:
-                print(f"[DB] Session restore warning for {session_id}: {repr(e)}", flush=True)
-    return TravelAgentSession(session_id=session_id)
+    @app.exception_handler(StarletteHTTPException)
+    async def http_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content={"status": "error", "message": str(exc.detail)},
+                            headers=getattr(exc, "headers", None))
 
+    @app.exception_handler(Exception)
+    async def unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("unhandled_error path=%s", request.url.path)
+        return JSONResponse(status_code=500, content={"status": "error", "message": "Internal server error."})
 
-def save_session_to_db(session: TravelAgentSession) -> None:
-    """Persists session state into SQLite safely using db_session."""
-    data = dataclasses.asdict(session)
-    with db_session() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            """
-            INSERT INTO sessions (session_id, data) VALUES (?, ?)
-            ON CONFLICT(session_id) DO UPDATE SET data=excluded.data, updated_at=CURRENT_TIMESTAMP
-            """,
-            (session.session_id, json.dumps(data)),
+    # ── helpers ──────────────────────────────────────────────────────────────
+    def today() -> date:
+        return app.state.today()
+
+    def session_id_for(request: Request) -> tuple[str, bool]:
+        """Return (session_id, is_new). Invalid / foreign cookies yield a brand-new isolated session."""
+        sid = app.state.signer.verify(request.cookies.get(SESSION_COOKIE))
+        if sid:
+            return sid, False
+        return SessionSigner.new_session_id(), True
+
+    def attach_cookie(response: Response, sid: str) -> None:
+        response.set_cookie(
+            SESSION_COOKIE, app.state.signer.sign(sid), max_age=settings.session_ttl_hours * 3600,
+            httponly=True, samesite="lax", secure=settings.is_production, path="/",
         )
 
+    def session_lock(sid: str) -> asyncio.Lock:
+        lock = app.state.session_locks.get(sid)
+        if lock is None:
+            lock = asyncio.Lock()
+            app.state.session_locks[sid] = lock
+        return lock
 
-@app.post("/api/agent/chat")
-async def agent_chat(request: Request) -> dict[str, object]:
-    """Conversational AI agent endpoint with state persistence and graceful fallback."""
-    try:
-        try:
-            payload = await request.json()
-        except Exception:
-            payload = {}
+    # ── pages & meta ─────────────────────────────────────────────────────────
+    @app.get("/", include_in_schema=False)
+    async def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
-        if not isinstance(payload, dict):
-            payload = {}
+    @app.get("/health")
+    async def health() -> dict[str, Any]:
+        count = await run_in_threadpool(app.state.db.count_hotels)
+        return {"status": "ok", "app": settings.app_name, "hotels_total": count}
 
-        message = str(payload.get("message", "")).strip()
-        session_id = str(payload.get("session_id") or "default")
-        history = payload.get("history") if isinstance(payload.get("history"), list) else []
-        lang = str(payload.get("lang") or "").lower().strip()
-        if lang not in ("ru", "en"):
-            lang = None
-
-        # Load session from SQLite database
-        session = get_session_from_db(session_id)
-        sessions: dict[str, TravelAgentSession] = {session_id: session}
-
-        result = await process_chat_message(
-            session_id=session_id,
-            message=message,
-            history=history,
-            sessions=sessions,
-            lang=lang,
-        )
-
-        # Save mutated session back to DB
-        updated_session = sessions.get(session_id, session)
-        save_session_to_db(updated_session)
-
-        return result
-
-    except Exception as e:
-        print(f"[Agent Error]: {repr(e)}", flush=True)
-        traceback.print_exc()
-        fallback_msg = (
-            "Не удалось обработать запрос в данный момент. Пожалуйста, уточните направление, даты или ориентировочный бюджет."
-            if (locals().get("lang") == "ru")
-            else "Unable to process the request at this moment. Please clarify your destination, preferred dates, or total budget."
-        )
+    @app.get("/api/v1/meta")
+    async def meta(request: Request) -> dict[str, Any]:
+        _enforce(request, "api", _client_ip(request))
+        count = await run_in_threadpool(app.state.db.count_hotels)
         return {
-            "reply": fallback_msg,
-            "state": "INCOMPLETE",
-            "status": "INCOMPLETE",
-            "missing_fields": ["country", "date_start", "budget_kzt"],
-            "results": [],
-            "prompts": build_seasonal_prompts(is_russian=(locals().get("lang") == "ru")),
-            "slots": {},
+            "app_name": settings.app_name,
+            "countries": list(SUPPORTED_COUNTRIES),
+            "departure_cities": list(DEPARTURE_CITIES),
+            "meal_plans": list(pe.ALL_MEAL_PLANS),
+            "hotels_total": count,
+            "prompts": {lang: msg.seasonal_prompts(lang, today()) for lang in ("ru", "en", "kk")},
         }
 
+    # ── chat ─────────────────────────────────────────────────────────────────
+    @app.get("/api/agent/session")
+    async def get_session(request: Request, response: Response, lang: Lang = "ru") -> dict[str, Any]:
+        """Read-only restore of the current session (no DB write, no LLM call)."""
+        _enforce(request, "api", _client_ip(request))
+        sid, is_new = session_id_for(request)
+        state = None if is_new else await run_in_threadpool(app.state.db.get_session, sid)
+        if is_new:
+            attach_cookie(response, sid)
+        state = state or SessionState()
+        results: list[Any] = []
+        if state.last_state == "COMPLETE" and not state.context.missing_fields():
+            criteria, _ = criteria_from_context(state)
+            if criteria.check_in >= today():
+                found = await run_in_threadpool(app.state.pipeline.optimizer.run, criteria, today())
+                results = [o.model_dump(mode="json") for o in found.options]
+        return {
+            "messages": [m.model_dump() for m in state.messages],
+            "slots": state.context.model_dump(mode="json"),
+            "state": state.last_state,
+            "missing_fields": state.last_missing,
+            "results": results,
+            "prompts": msg.seasonal_prompts(lang, today()),
+        }
 
-@app.post("/api/leads")
-async def create_lead(request: Request) -> dict[str, Any]:
-    """Saves guest booking inquiry and handles concierge notification dispatch."""
-    try:
-        payload = await request.json()
-    except Exception:
-        payload = {}
+    @app.post("/api/agent/chat", response_model=VoyageItineraryResponse)
+    async def chat(body: ChatRequest, request: Request, response: Response) -> VoyageItineraryResponse:
+        ip = _client_ip(request)
+        _enforce(request, "chat", ip)
+        sid, is_new = session_id_for(request)
+        _enforce(request, "chat_session", sid)
+        async with session_lock(sid):
+            state = None if is_new else await run_in_threadpool(app.state.db.get_session, sid)
+            state = state or SessionState()
+            try:
+                result, new_state = await app.state.pipeline.handle(
+                    state, body.message, lang=body.lang, client_history=body.history, today=today()
+                )
+            except Exception:
+                logger.exception("pipeline_failed")
+                critic: PydanticCriticAndValidatorAgent = app.state.pipeline.critic
+                result = critic.error_response(body.lang, state.context, PipelineMeta(fallback_reason="pipeline_error"), today())
+                new_state = state
+            if new_state is not state or is_new:
+                await run_in_threadpool(app.state.db.save_session, sid, new_state, settings.session_ttl_hours * 3600)
+        attach_cookie(response, sid)
+        return result
 
-    if not isinstance(payload, dict):
-        payload = {}
-
-    client_name = str(payload.get("client_name") or "").strip()
-    client_phone = str(payload.get("client_phone") or "").strip()
-
-    if not client_name or not client_phone:
-        return JSONResponse(
-            status_code=422,
-            content={"status": "error", "message": "Client name and phone number are required."},
+    # ── pricing ──────────────────────────────────────────────────────────────
+    def _quote(body: RepriceRequest | LeadCreateRequest):
+        optimizer: RouteAndBudgetOptimizerAgent = app.state.pipeline.optimizer
+        hotel = optimizer.hotel_by_id(body.hotel_id)
+        if hotel is None:
+            raise HTTPException(status_code=404, detail="Unknown hotel_id.")
+        if body.room_id is not None and body.room_id not in {r.id for r in hotel.rooms}:
+            raise HTTPException(status_code=422, detail="Unknown room_id for this hotel.")
+        if body.adults + body.children > hotel.max_guests:
+            raise HTTPException(status_code=422, detail=f"This hotel accepts at most {hotel.max_guests} guests.")
+        price = pe.price_package(
+            hotel, origin=body.departure_city, check_in=body.check_in, nights=body.nights, adults=body.adults,
+            children_ages=body.children_ages, meal_plan=body.meal_plan, room_id=body.room_id,
+            kzt_per_usd=settings.kzt_per_usd,
         )
+        return hotel, price
 
-    lead_id = save_lead(payload)
+    @app.post("/api/v1/reprice", response_model=RepriceResponse)
+    async def reprice(body: RepriceRequest, request: Request) -> RepriceResponse:
+        """Exact server-side re-quote after the user changes meal plan, room or date."""
+        _enforce(request, "api", _client_ip(request))
 
-    # Simulated/Real Concierge dispatch message
-    print(
-        f"\n[WHATSAPP DISPATCH TO CONCIERGE]\n"
-        f"Booking Lead #{lead_id} received for {client_name} ({client_phone})\n"
-        f"Hotel: {payload.get('hotel_name')} | Total: {payload.get('total_price_kzt')} KZT\n",
-        flush=True,
-    )
+        def work() -> RepriceResponse:
+            hotel, price = _quote(body)
+            flight = pe.build_flight(body.departure_city, hotel.country, price.check_in, price.check_out,
+                                     body.adults, body.children_ages, settings.kzt_per_usd)
+            rooms = []
+            for room in hotel.rooms:
+                rq = pe.price_package(
+                    hotel, origin=body.departure_city, check_in=body.check_in, nights=body.nights, adults=body.adults,
+                    children_ages=body.children_ages, meal_plan=body.meal_plan, room_id=room.id,
+                    kzt_per_usd=settings.kzt_per_usd,
+                )
+                rooms.append(RoomPrice(id=room.id, price_delta_kzt=rq.total_price_kzt - price.total_price_kzt,
+                                       total_price_kzt=rq.total_price_kzt))
+            flex = pe.flexible_dates(hotel, price, origin=body.departure_city, kzt_per_usd=settings.kzt_per_usd, today=today())
+            return RepriceResponse(price=price, flight=flight, flexible_dates=flex, rooms=rooms,
+                                   meal_totals=pe.meal_totals(hotel, price))
 
-    return {"status": "success", "lead_id": lead_id}
+        return await run_in_threadpool(work)
 
+    # ── flights ──────────────────────────────────────────────────────────────
+    @app.get("/api/flights/search")
+    async def flights(params: Annotated[FlightSearchParams, Query()], request: Request) -> dict[str, Any]:
+        _enforce(request, "api", _client_ip(request))
+        try:
+            result = await app.state.flights.search(params)
+        except FlightSearchError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return jsonable_encoder(result)
+
+    # ── leads ────────────────────────────────────────────────────────────────
+    async def _notify(lead_id: int, lead: dict[str, Any]) -> None:
+        if not settings.telegram_enabled:
+            logger.info("lead_notification status=%s lead_id=%s", notifications.PENDING, lead_id)
+            return
+        ok = await notifications.send_telegram(
+            app.state.http, settings.telegram_bot_token, settings.telegram_chat_id, notifications.format_lead_message(lead)
+        )
+        await run_in_threadpool(app.state.db.set_lead_notification, lead_id, notifications.SENT if ok else notifications.FAILED)
+        logger.info("lead_notification status=%s lead_id=%s", "sent" if ok else "failed", lead_id)
+
+    @app.post("/api/leads")
+    async def create_lead(body: LeadCreateRequest, request: Request, response: Response, background: BackgroundTasks) -> dict[str, Any]:
+        _enforce(request, "leads", _client_ip(request))
+        sid = app.state.signer.verify(request.cookies.get(SESSION_COOKIE))
+
+        def work() -> tuple[int, dict[str, Any], bool]:
+            hotel, price = _quote(body)
+            flight = pe.build_flight(body.departure_city, hotel.country, price.check_in, price.check_out,
+                                     body.adults, body.children_ages, settings.kzt_per_usd)
+            room = next(r for r in hotel.rooms if r.id == price.room_id)
+            digits = "".join(ch for ch in body.phone if ch.isdigit())
+            now = int(time.time())
+            existing = app.state.db.find_recent_duplicate_lead(digits, hotel.id, body.check_in.isoformat(), now - 600)
+            if existing is not None:
+                return int(existing["id"]), {"total_price_kzt": existing["total_price_kzt"],
+                                             "total_price_usd": existing["total_price_usd"],
+                                             "hotel_name": existing["hotel_name"]}, True
+            flight_info = (f"{flight.airline} {flight.flight_number_outbound} {flight.departure_airport}->{flight.arrival_airport} "
+                           f"{flight.departure_date} {flight.departure_time}; return {flight.return_date} {flight.return_departure_time}")
+            values = {
+                "created_ts": now, "client_name": body.client_name, "phone": body.phone, "phone_digits": digits,
+                "hotel_id": hotel.id, "hotel_name": hotel.name, "destination": hotel.country_city,
+                "departure_city": body.departure_city, "check_in": price.check_in.isoformat(),
+                "check_out": price.check_out.isoformat(), "nights": price.nights, "adults": price.adults,
+                "children": price.children, "children_ages": price.children_ages, "meal_plan": price.meal_plan,
+                "room_id": room.id, "room_name": room.name, "flight_info": flight_info,
+                "hotel_price_kzt": price.hotel_price_kzt, "meal_price_kzt": price.meal_price_kzt,
+                "flight_price_kzt": price.flight_price_kzt, "total_price_kzt": price.total_price_kzt,
+                "total_price_usd": price.total_price_usd, "comment": body.comment, "session_id": sid,
+            }
+            lead_id = app.state.db.insert_lead(values)
+            return lead_id, {**values, "id": lead_id}, False
+
+        lead_id, data, duplicate = await run_in_threadpool(work)
+        logger.info("lead_created id=%s duplicate=%s name=%s phone=%s hotel=%s total_kzt=%s", lead_id, duplicate,
+                    mask_name(body.client_name), mask_phone(body.phone), data.get("hotel_name"), data.get("total_price_kzt"))
+        if not duplicate:
+            background.add_task(_notify, lead_id, data)
+        return {
+            "status": "success",
+            "lead_id": lead_id,
+            "hotel_name": data["hotel_name"],
+            "total_price_kzt": data["total_price_kzt"],
+            "total_price_usd": data["total_price_usd"],
+            "duplicate": duplicate,
+            "notification": "queued" if (settings.telegram_enabled and not duplicate) else notifications.PENDING,
+        }
+
+    @app.post("/api/agent/reset")
+    async def reset_session(request: Request, response: Response) -> dict[str, str]:
+        """Forget the current conversation and start an isolated new session."""
+        _enforce(request, "api", _client_ip(request))
+        old = app.state.signer.verify(request.cookies.get(SESSION_COOKIE))
+        if old:
+            await run_in_threadpool(app.state.db.delete_session, old)
+        attach_cookie(response, SessionSigner.new_session_id())
+        return {"status": "ok"}
+
+    return app
+
+
+app = create_app()

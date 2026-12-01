@@ -1,0 +1,100 @@
+"""Application settings for Voyage AI (pydantic-settings + python-dotenv)."""
+
+from __future__ import annotations
+
+import logging
+import secrets
+from functools import lru_cache
+from pathlib import Path
+
+from dotenv import load_dotenv
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+load_dotenv()  # populate os.environ from `.env` (never overrides real env vars)
+
+logger = logging.getLogger("voyage_ai.config")
+
+BASE_DIR = Path(__file__).resolve().parent
+SESSION_SECRET_PLACEHOLDER = "change-me-to-random-32-bytes-hex"
+
+
+class Settings(BaseSettings):
+    """Typed runtime configuration, read from environment variables / `.env`."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
+
+    app_name: str = "Voyage AI"
+    environment: str = "development"
+    database_url: str = "sqlite:///./voyage_ai.db"
+    session_secret_key: str = SESSION_SECRET_PLACEHOLDER
+
+    openrouter_api_key: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    openrouter_model: str = "google/gemini-2.0-flash-001"
+
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+
+    amadeus_client_id: str = ""
+    amadeus_client_secret: str = ""
+    amadeus_base_url: str = "https://test.api.amadeus.com"
+
+    kzt_per_usd: int = Field(default=500, ge=1, le=100_000)
+    allowed_origins: str = "http://localhost:8000,http://127.0.0.1:8000"
+
+    # Operational limits (not exposed in .env.example on purpose).
+    session_ttl_hours: int = Field(default=24, ge=1, le=24 * 30)
+    session_cleanup_interval_s: int = Field(default=600, ge=1)
+    max_body_bytes: int = Field(default=64 * 1024, ge=1024)
+    chat_rate_limit: int = 30
+    chat_rate_window_s: int = 60
+    lead_rate_limit: int = 5
+    lead_rate_window_s: int = 600
+    api_rate_limit: int = 60
+    api_rate_window_s: int = 60
+    llm_timeout_s: float = 5.0
+    pipeline_deadline_s: float = 8.0
+
+    @field_validator("environment")
+    @classmethod
+    def _normalize_env(cls, value: str) -> str:
+        return value.strip().lower() or "development"
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
+
+    @property
+    def origins(self) -> list[str]:
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip() and o.strip() != "*"]
+
+    @property
+    def database_path(self) -> Path:
+        prefix = "sqlite:///"
+        if not self.database_url.startswith(prefix):
+            raise ValueError("Only sqlite:/// DATABASE_URL values are supported")
+        raw = self.database_url[len(prefix):]
+        path = Path(raw)
+        return path if path.is_absolute() else (BASE_DIR / path).resolve()
+
+    @property
+    def telegram_enabled(self) -> bool:
+        return bool(self.telegram_bot_token and self.telegram_chat_id)
+
+    def resolve_secret(self) -> str:
+        """Return the HMAC secret; refuse weak secrets in production."""
+        secret = self.session_secret_key
+        weak = secret == SESSION_SECRET_PLACEHOLDER or len(secret) < 32
+        if weak and self.is_production:
+            raise RuntimeError("SESSION_SECRET_KEY must be a random value of >= 32 characters in production")
+        if weak:
+            logger.warning("SESSION_SECRET_KEY is not set; using an ephemeral key (sessions reset on restart)")
+            return secrets.token_hex(32)
+        return secret
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

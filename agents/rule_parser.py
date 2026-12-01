@@ -1,0 +1,518 @@
+"""Deterministic, ReDoS-safe slot extractor (RU / EN / KK).
+
+Design rules that keep it fast and predictable:
+  * input is truncated to 1000 characters and whitespace-normalized first;
+  * words are matched as whole tokens (no substring hits, see `geo.py`);
+  * every regular expression uses bounded quantifiers and no nested
+    repetition (digit groups are `\\d{1,12}` / `(?: \\d{3}){1,3}`).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from functools import lru_cache
+from datetime import date, timedelta
+from typing import Any, Optional, Sequence, get_args
+
+from pydantic import ValidationError
+
+import geo
+from schemas import ExtractedTravelSlots, Issue, SlotName
+
+MAX_LEN = 1000
+
+# ── numbers & money ──────────────────────────────────────────────────────────
+_N = r"(?<![\d.,])(\d{1,3}(?:[ ,]\d{3}){1,3}|\d{1,12})(?:[.,](\d{1,2}))?(?!\d)"
+_USD_PRE = re.compile(r"\$ ?" + _N)
+_USD_POST = re.compile(_N + r" ?(?:\$|usd\b|dollars?\b|долл\w{0,8}|бакс\w{0,4}|доллар\w{0,4})")
+_MLN = re.compile(_N + r" ?(?:млн|миллион\w{0,4}|mln\b|million\b|m(?![a-z]))")
+_THOUSAND = re.compile(_N + r"(?:к|k)(?![a-zа-яё])")
+_THOUSAND_WORD = re.compile(_N + r" ?(?:тыс\w{0,6}|thousand\b)")
+_KZT = re.compile(_N + r" ?(?:₸|тг\b|тенге|kzt\b|tenge\b)")
+_CUE = re.compile(
+    r"(?:бюджет\w{0,3}|budget|до|up to|under|within|around|about|около|порядка|ориентировочно|на сумму)[ :=\-–]{0,3}" + _N
+)
+_BARE = re.compile(_N)
+_PLUS = re.compile(r"(?<!\d)(\d)\+(\d)(?!\d)")
+_DOT_YEAR = re.compile(r"(?<![\d.,/])(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})(?!\d)")
+_DOT_SHORT = re.compile(r"(?<![\d.,/])(\d{1,2})[./](\d{1,2})(?![./,]?\d)")
+_ISO = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
+_STARS = re.compile(r"(?<!\d)([345]) ?-?(?:★|\*|звезд\w{0,6}|star\w{0,2}|жұлдыз\w{0,4})")
+_PAREN_AGE = re.compile(r"\((\d{1,2})\)")
+_AGE_CUE = re.compile(
+    r"(?:\bages?\b|\baged\b|возраст\w{0,4}|жас\w{0,4}) ?:? ?(\d{1,2})(?!\d| \d{3})(?: ?(?:,|и|and|&) ?(\d{1,2})(?!\d| \d{3}))?(?: ?(?:,|и|and|&) ?(\d{1,2})(?!\d| \d{3}))?"
+)
+_UNIT_AFTER_SHORT_DATE = re.compile(
+    r"^ ?(?:млн|mln|million|тыс|k\b|к\b|%|\$|usd|₸|тг|тенге|kzt|ноч|night|взросл|adult|дет|реб|child)"
+)
+_DATE_CUES = ("вылет", "выезд", "заезд", "числа", "дата", "date", "depart", "from", "starting", "check", "с ", "on ", "от ")
+
+_NIGHT_UNITS = ("ноч", "night", "сут", "дн", "день", "day", "түн", "тәулік", "күн")
+_WEEK_UNITS = ("недел", "week", "апта")
+_ADULT_UNITS = ("взросл", "adult", "ересек", "человек", "чел", "person", "people", "guest", "пассажир", "travel")
+_CHILD_UNITS = ("дет", "ребён", "ребен", "child", "kid", "бала")
+_AGE_UNITS = ("лет", "года", "год", "yo", "year", "yrs", "жас")
+_MONTH_UNITS = ("мес", "month")
+_NOT_A_DAY_AFTER = _NIGHT_UNITS + _ADULT_UNITS + _CHILD_UNITS + ("star", "звезд", "year", "лет", "год", "гост")
+
+_WORDNUM = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "fourteen": 14,
+    "один": 1, "одна": 1, "одну": 1, "два": 2, "две": 2, "двух": 2, "двое": 2, "двумя": 2, "три": 3, "трех": 3,
+    "трёх": 3, "трое": 3, "тремя": 3, "четыре": 4, "четырех": 4, "четырёх": 4, "пять": 5, "пяти": 5, "шесть": 6,
+    "шести": 6, "семь": 7, "семи": 7, "восемь": 8, "восьми": 8, "девять": 9, "девяти": 9, "десять": 10,
+    "десяти": 10, "одиннадцать": 11, "двенадцать": 12, "четырнадцать": 14,
+}
+_PARTY_WORDS = {
+    "двоих": 2, "вдвоем": 2, "вдвоём": 2, "couple": 2, "пара": 2, "паре": 2, "двоем": 2,
+    "втроем": 3, "втроём": 3, "троих": 3, "вчетвером": 4, "четверо": 4, "четверых": 4,
+}
+_SOLO_PHRASES = (
+    "соло", "solo", "alone", "just me", "я один", "я одна", "один взрослый", "для одного", "на одного",
+    "только я", "тек өзім", "single traveler", "single traveller", "for one person",
+)
+_NO_KIDS = (
+    "без детей", "без ребенка", "без ребёнка", "no children", "no kids", "without kids", "without children",
+    "балаларсыз", "детей нет", "нет детей", "we have no kids",
+)
+_RESET_ALL = ("заново", "новый поиск", "start over", "reset", "сначала", "жаңадан бастау")
+
+_MEALS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("UAI", ("ultra all inclusive", "ультра все включено", "ультра всё включено", "ультра")),
+    ("AI", ("all inclusive", "все включено", "всё включено", "олл инклюзив", "барлығы қосылған")),
+    ("FB", ("full board", "полный пансион")),
+    ("HB", ("half board", "полупансион", "завтрак и ужин", "завтрак ужин")),
+    ("BB", ("bed and breakfast", "bed & breakfast", "breakfast", "завтраки", "завтрак", "таңғы ас")),
+    ("RO", ("room only", "без питания", "тамақсыз")),
+)
+_MEAL_TOKENS = {"uai": "UAI", "ai": "AI", "fb": "FB", "hb": "HB", "bb": "BB", "ro": "RO"}
+_PREFS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("beachfront", ("первая линия", "первой линии", "1 линия", "1 линии", "beachfront", "first line", "у моря", "on the beach")),
+    ("private_beach", ("private beach", "собственный пляж", "свой пляж", "жеке жағажай")),
+    ("sandy_beach", ("песчаный пляж", "песчаным пляжем", "sandy beach")),
+    ("kids_club", ("детский клуб", "kids club", "kid's club", "мини клуб", "мини-клуб", "балалар клубы")),
+    ("aqua_park", ("аквапарк", "aqua park", "aquapark", "water park", "waterpark", "водные горки")),
+)
+
+# ── months ───────────────────────────────────────────────────────────────────
+_RU_STEMS = {
+    "январ": 1, "феврал": 2, "март": 3, "апрел": 4, "июн": 6, "июл": 7, "август": 8,
+    "сентябр": 9, "октябр": 10, "ноябр": 11, "декабр": 12,
+}
+_RU_ENDINGS = {"", "а", "я", "е", "ь", "у", "ом", "ю", "ем"}
+_MONTH_EXACT = {
+    "май": 5, "мая": 5, "мае": 5, "маю": 5,
+    "янв": 1, "фев": 2, "мар": 3, "апр": 4, "авг": 8, "сен": 9, "сент": 9, "окт": 10, "ноя": 11, "нояб": 11, "дек": 12,
+    "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6, "july": 7, "august": 8,
+    "september": 9, "october": 10, "november": 11, "december": 12,
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "sept": 9, "oct": 10,
+    "nov": 11, "dec": 12,
+}
+_KK_STEMS = {
+    "қаңтар": 1, "ақпан": 2, "наурыз": 3, "сәуір": 4, "мамыр": 5, "маусым": 6, "шілде": 7, "тамыз": 8,
+    "қыркүйек": 9, "қазан": 10, "қараша": 11, "желтоқсан": 12,
+}
+_MONTH_PREPS = {"в", "во", "на", "in", "during", "for", "next", "this", "для", "within"}
+_SUFFIX_TOKENS = {"th", "st", "nd", "rd", "of", "числа", "го", "ое"}
+
+
+_RU_HEADS = frozenset(stem[:3] for stem in _RU_STEMS)
+_KK_HEADS = frozenset(stem[:3] for stem in _KK_STEMS)
+
+
+@lru_cache(maxsize=8192)
+def month_of(token: str) -> Optional[int]:
+    if len(token) < 3 or token.isdigit():
+        return None
+    if token in _MONTH_EXACT:
+        return _MONTH_EXACT[token]
+    head = token[:3]
+    if head in _RU_HEADS:
+        for stem, num in _RU_STEMS.items():
+            if token.startswith(stem) and token[len(stem):] in _RU_ENDINGS:
+                return num
+    if head in _KK_HEADS:
+        for stem, num in _KK_STEMS.items():
+            if token.startswith(stem) and len(token) <= len(stem) + 3:
+                return num
+    return None
+
+
+def _starts(token: str, prefixes: Sequence[str]) -> bool:
+    return token.startswith(tuple(prefixes))
+
+
+def _safe_date(y: int, m: int, d: int) -> Optional[date]:
+    try:
+        return date(y, m, d)
+    except ValueError:
+        return None
+
+
+def _roll_year(month: int, day: int, today: date) -> Optional[date]:
+    """Day+month without a year: this year, or next year when already past."""
+    for year in (today.year, today.year + 1, today.year + 2):  # +2 only matters for Feb 29
+        candidate = _safe_date(year, month, day)
+        if candidate is not None and candidate >= today:
+            return candidate
+    return None
+
+
+def _num(int_part: str, dec_part: Optional[str]) -> float:
+    value = float(int_part.replace(" ", "").replace(",", ""))
+    if dec_part:
+        value += int(dec_part) / (10 ** len(dec_part))
+    return value
+
+
+# ── result containers ────────────────────────────────────────────────────────
+
+
+@dataclass
+class ParseResult:
+    slots: ExtractedTravelSlots
+    issues: list[Issue] = field(default_factory=list)
+    raw: dict[str, Any] = field(default_factory=dict)
+
+
+def build_slots_tolerant(raw: dict[str, Any]) -> tuple[ExtractedTravelSlots, list[Issue]]:
+    """Validate field by field so one bad value never discards the others."""
+    data = dict(raw)
+    issues: list[Issue] = []
+    for _ in range(len(raw) + 1):
+        try:
+            return ExtractedTravelSlots.model_validate(data), issues
+        except ValidationError as exc:
+            bad = {str(err["loc"][0]) for err in exc.errors() if err["loc"]} & set(data)
+            if not bad:  # model-level error: drop the child-related fields and retry once
+                bad = {k for k in ("children", "children_ages") if k in data}
+                if not bad:
+                    break
+            for key in bad:
+                issues.append(Issue(code=f"invalid_{key}", field=key, params={"value": str(data[key])[:40]}))
+                data.pop(key)
+    return ExtractedTravelSlots(), issues
+
+
+# ── extractors ───────────────────────────────────────────────────────────────
+
+
+def _extract_budget(text: str, kzt_per_usd: int) -> Optional[int]:
+    m = _USD_PRE.search(text) or _USD_POST.search(text)
+    if m:
+        return int(_num(m.group(1), m.group(2)) * kzt_per_usd) or None
+    m = _MLN.search(text)
+    if m:
+        return int(_num(m.group(1), m.group(2)) * 1_000_000) or None
+    m = _THOUSAND.search(text) or _THOUSAND_WORD.search(text)
+    if m:
+        value = int(_num(m.group(1), m.group(2)) * 1000)
+        if value >= 30_000:
+            return value
+    m = _KZT.search(text)
+    if m:
+        return int(_num(m.group(1), m.group(2))) or None
+    m = _CUE.search(text)
+    if m:
+        value = int(_num(m.group(1), m.group(2)))
+        if value >= 30_000:
+            return value
+    for m in _BARE.finditer(text):
+        value = int(_num(m.group(1), m.group(2)))
+        if 100_000 <= value <= 10**10:
+            return value
+    return None
+
+
+def _short_date_has_cue(text: str, start: int) -> bool:
+    before = text[max(0, start - 25):start]
+    return any(cue in before for cue in _DATE_CUES)
+
+
+def _extract_date(text: str, tokens: list[str], today: date) -> tuple[Optional[date], Optional[int], list[Issue]]:
+    """Return (check_in, nights_from_range, issues)."""
+    issues: list[Issue] = []
+
+    m = _ISO.search(text)
+    if m:
+        d = _safe_date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        if d is None:
+            issues.append(Issue(code="invalid_date", field="check_in", params={"value": m.group(0)}))
+            return None, None, issues
+        return d, None, issues
+
+    m = _DOT_YEAR.search(text)
+    if m:
+        year = int(m.group(3))
+        year = year + 2000 if year < 100 else year
+        d = _safe_date(year, int(m.group(2)), int(m.group(1)))
+        if d is None:
+            issues.append(Issue(code="invalid_date", field="check_in", params={"value": m.group(0)}))
+            return None, None, issues
+        return d, None, issues
+
+    # "с 10 по 17 июня" -> check-in + nights
+    for i in range(len(tokens) - 4):
+        if tokens[i] == "с" and tokens[i + 1].isdigit() and tokens[i + 2] == "по" and tokens[i + 3].isdigit():
+            month = month_of(tokens[i + 4])
+            d1, d2 = int(tokens[i + 1]), int(tokens[i + 3])
+            if month and 1 <= d1 < d2 <= 31:
+                start = _roll_year(month, d1, today)
+                if start is None:
+                    issues.append(Issue(code="invalid_date", field="check_in", params={"value": f"{d1}.{month:02d}"}))
+                    return None, None, issues
+                return start, d2 - d1, issues
+
+    # day + month name ("20 октября", "14th of October 2027")
+    for i, tok in enumerate(tokens):
+        if tok.isdigit() and 1 <= len(tok) <= 2:
+            j = i + 1
+            while j < len(tokens) and tokens[j] in _SUFFIX_TOKENS:
+                j += 1
+            month = month_of(tokens[j]) if j < len(tokens) else None
+            if month:
+                day = int(tok)
+                year_tok = tokens[j + 1] if j + 1 < len(tokens) else ""
+                if year_tok.isdigit() and len(year_tok) == 4 and year_tok.startswith("20"):
+                    d = _safe_date(int(year_tok), month, day)
+                else:
+                    d = _roll_year(month, day, today)
+                if d is None:
+                    issues.append(Issue(code="invalid_date", field="check_in", params={"value": f"{day} {tokens[j]}"}))
+                    return None, None, issues
+                return d, None, issues
+
+    # month name + day ("oct 20", "october 14th")
+    for i, tok in enumerate(tokens[:-1]):
+        month = month_of(tok)
+        nxt = tokens[i + 1]
+        if month and nxt.isdigit() and 1 <= len(nxt) <= 2:
+            after = tokens[i + 2] if i + 2 < len(tokens) else ""
+            if after and _starts(after, _NOT_A_DAY_AFTER):
+                continue  # "may 7 nights"
+            day = int(nxt)
+            d = _roll_year(month, day, today)
+            if d is None:
+                issues.append(Issue(code="invalid_date", field="check_in", params={"value": f"{tok} {day}"}))
+                return None, None, issues
+            return d, None, issues
+
+    # DD.MM without year: only with a date cue and never next to money/guest units
+    for m in _DOT_SHORT.finditer(text):
+        if _UNIT_AFTER_SHORT_DATE.match(text[m.end():m.end() + 12]):
+            continue
+        if not _short_date_has_cue(text, m.start()):
+            continue
+        d = _roll_year(int(m.group(2)), int(m.group(1)), today)
+        if d is None:
+            issues.append(Issue(code="invalid_date", field="check_in", params={"value": m.group(0)}))
+            return None, None, issues
+        return d, None, issues
+
+    # month only ("в октябре", "in october")
+    for i, tok in enumerate(tokens):
+        month = month_of(tok)
+        if month and i > 0 and tokens[i - 1] in _MONTH_PREPS:
+            d = _roll_year(month, 15, today)
+            if d is not None:
+                return d, None, issues
+
+    # relative
+    if "послезавтра" in tokens:
+        return today + timedelta(days=2), None, issues
+    if "завтра" in tokens or "tomorrow" in tokens:
+        return today + timedelta(days=1), None, issues
+    for i, tok in enumerate(tokens[:-1]):
+        if tok in {"через", "in"}:
+            nxt = tokens[i + 1]
+            if _starts(nxt, _WEEK_UNITS):
+                return today + timedelta(days=7), None, issues
+            if nxt.isdigit() and i + 2 < len(tokens):
+                unit = tokens[i + 2]
+                if _starts(unit, ("дн", "day")):
+                    return today + timedelta(days=min(int(nxt), 400)), None, issues
+                if _starts(unit, _WEEK_UNITS):
+                    return today + timedelta(days=min(int(nxt), 50) * 7), None, issues
+    if "next" in tokens and "week" in tokens:
+        return today + timedelta(days=7), None, issues
+    flexible = ("ближайш", "гибк", "любая", "любые", "любую", "asap", "flexible", "anytime", "any date", "any dates")
+    if any(_starts(t, flexible) for t in tokens) or "без разницы" in text or "не важно" in text:
+        return today + timedelta(days=21), None, issues
+    return None, None, issues
+
+
+def _number_before_unit(tokens: list[str], i: int) -> Optional[int]:
+    tok = tokens[i]
+    if tok.isdigit() and len(tok) <= 3:
+        return int(tok)
+    return _WORDNUM.get(tok)
+
+
+def parse_message(
+    message: str,
+    *,
+    today: Optional[date] = None,
+    kzt_per_usd: int = 500,
+    expecting: Sequence[str] = (),
+) -> ParseResult:
+    today = today or date.today()
+    text = " ".join(message[:MAX_LEN].lower().split())
+    tokens = geo.tokenize(text)
+    raw: dict[str, Any] = {}
+    issues: list[Issue] = []
+    consumed: set[int] = set()
+    resets: list[str] = []
+
+    # geography
+    country, city, unsupported = geo.find_destination(tokens)
+    if country:
+        raw["destination_country"] = country
+        if city:
+            raw["destination_city"] = city
+    elif unsupported:
+        raw["destination_country"] = unsupported
+    dep = geo.find_departure(tokens)
+    if dep:
+        raw["departure_city"] = dep
+
+    # explicit resets
+    if any(p in text for p in _RESET_ALL):
+        resets.extend(["destination_country", "destination_city", "check_in", "nights", "adults",
+                       "children", "children_ages", "budget_kzt", "meal_plan", "stars_min", "preferences"])
+    no_kids = any(p in text for p in _NO_KIDS)
+    if no_kids:
+        raw["children"] = 0
+        resets.append("children_ages")
+
+    # "2+1" party shorthand
+    m = _PLUS.search(text)
+    if m:
+        raw["adults"], raw["children"] = int(m.group(1)), int(m.group(2))
+
+    # children / ages
+    ages: list[int] = []
+    for i, tok in enumerate(tokens[:-1]):
+        nxt = tokens[i + 1]
+        value = _number_before_unit(tokens, i)
+        if value is not None and _starts(nxt, _CHILD_UNITS) and "children" not in raw:
+            raw["children"] = value
+            consumed.update({i, i + 1})
+        elif value is not None and tok.isdigit() and _starts(nxt, _MONTH_UNITS) and value <= 24:
+            ages.append(0)
+            consumed.update({i, i + 1})
+        elif value is not None and tok.isdigit() and _starts(nxt, _AGE_UNITS) and value <= 17:
+            ages.append(value)
+            consumed.update({i, i + 1})
+    for group in _AGE_CUE.findall(text):
+        ages.extend(int(a) for a in group if a and int(a) <= 17)
+    if not ages and ("children" in raw and raw["children"] not in (None, 0) or "ребен" in text or "ребён" in text or "child" in text):
+        ages = [int(a) for a in _PAREN_AGE.findall(text) if int(a) <= 17]
+    if ages:
+        raw["children_ages"] = ages
+        raw.setdefault("children", len(ages))
+    if "children" not in raw:
+        if re.search(r"\bс (?:ребенком|ребёнком)\b|\bwith a child\b|\bwith my child\b", text):
+            raw["children"] = 1
+
+    # nights
+    nights: Optional[int] = None
+    for i, tok in enumerate(tokens[:-1]):
+        if i in consumed:
+            continue
+        value = _number_before_unit(tokens, i)
+        nxt = tokens[i + 1]
+        if value is None:
+            continue
+        if i > 0 and tokens[i - 1] in {"через", "in", "за"} and _starts(nxt, _NIGHT_UNITS + _WEEK_UNITS):
+            continue  # relative date, not a stay length
+        if _starts(nxt, _NIGHT_UNITS):
+            nights = value
+            consumed.update({i, i + 1})
+            break
+        if _starts(nxt, _WEEK_UNITS):
+            nights = value * 7
+            consumed.update({i, i + 1})
+            break
+    if nights is None:
+        for i, tok in enumerate(tokens):
+            if _starts(tok, _WEEK_UNITS) and i not in consumed and not (i > 0 and tokens[i - 1] in {"через", "next", "in"}):
+                if i > 0 and tokens[i - 1] in {"на", "a", "one", "одну", "for"} or tok.startswith("недел") and tok.endswith(("ю", "я")):
+                    nights = 7
+                    break
+
+    # dates
+    check_in, range_nights, date_issues = _extract_date(text, tokens, today)
+    issues.extend(date_issues)
+    if check_in is not None:
+        raw["check_in"] = check_in
+    if nights is None and range_nights:
+        nights = range_nights
+    if nights is not None:
+        raw["nights"] = nights
+
+    # adults
+    if "adults" not in raw:
+        adults: Optional[int] = None
+        for i, tok in enumerate(tokens[:-1]):
+            if i in consumed:
+                continue
+            value = _number_before_unit(tokens, i)
+            if value is not None and _starts(tokens[i + 1], _ADULT_UNITS):
+                adults = value
+                consumed.update({i, i + 1})
+                break
+        if adults is None:
+            if any(p in text for p in _SOLO_PHRASES):
+                adults = 1
+            else:
+                for tok in tokens:
+                    if tok in _PARTY_WORDS:
+                        adults = _PARTY_WORDS[tok]
+                        break
+                if adults is None and "for two" in text or "two adults" in text:
+                    adults = 2
+        if adults is not None:
+            raw["adults"] = adults
+
+    # budget
+    budget = _extract_budget(text, kzt_per_usd)
+    if budget is not None:
+        raw["budget_kzt"] = budget
+
+    # meal plan, stars, preferences
+    for plan, phrases in _MEALS:
+        if any(p in text for p in phrases):
+            raw["meal_plan"] = plan
+            break
+    else:
+        for tok in tokens:
+            if tok in _MEAL_TOKENS:
+                raw["meal_plan"] = _MEAL_TOKENS[tok]
+                break
+    m = _STARS.search(text)
+    if m:
+        raw["stars_min"] = int(m.group(1))
+    prefs = [tag for tag, phrases in _PREFS if any(p in text for p in phrases)]
+    if prefs:
+        raw["preferences"] = prefs
+
+    # bare-number replies ("7", "6 и 8") answered to a single pending question
+    numeric_only = tokens and all(t.isdigit() or t in {"и", "and"} for t in tokens)
+    if numeric_only and not any(k in raw for k in ("nights", "adults", "budget_kzt", "children_ages", "check_in")):
+        pending = [s for s in expecting if s in ("nights", "adults", "children_ages", "budget_kzt")]
+        numbers = [int(t) for t in tokens if t.isdigit()]
+        if len(pending) == 1:
+            slot = pending[0]
+            if slot == "children_ages" and all(0 <= n <= 17 for n in numbers):
+                raw["children_ages"] = numbers
+            elif slot in ("nights", "adults") and len(numbers) == 1:
+                raw[slot] = numbers[0]
+            elif slot == "budget_kzt" and len(numbers) == 1:
+                raw[slot] = numbers[0] * (1_000_000 if numbers[0] < 1000 else 1)
+
+    if resets:
+        raw["reset_slots"] = [r for r in dict.fromkeys(resets) if r in get_args(SlotName)]
+
+    slots, build_issues = build_slots_tolerant(raw)
+    return ParseResult(slots=slots, issues=issues + build_issues, raw=raw)

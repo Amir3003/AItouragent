@@ -1,64 +1,65 @@
-# Zari Travel - Production Deployment Guide
+# Voyage AI — руководство по развёртыванию
 
-Руководство по развертыванию автономной тревел-платформы **Zari Travel** на выделенном сервере (Ubuntu 22.04 / 24.04 LTS) с кастомным доменом `zaritravel.com` и SSL-сертификатом.
+**Voyage AI** — ассистент подбора туров: FastAPI-бэкенд, трёхагентный конвейер (извлечение слотов → подбор и расчёт → проверка и ответ), SQLite и лёгкий фронтенд без сборки. Цены в интерфейсе — **индикативные**; итоговый тариф подтверждает менеджер.
 
----
+## 1. Требования
 
-## 1. Системные требования и окружение
+- Python 3.11+ (или Docker)
+- Nginx + Let's Encrypt для публичного домена `voyage-ai.kz`
 
-- **ОС**: Linux Ubuntu 22.04 LTS или новее
-- **Python**: 3.11+
-- **Веб-сервер / Reverse Proxy**: Nginx 1.20+
-- **Сертификаты**: Let's Encrypt Certbot
-- **Менеджер процессов**: Systemd / Gunicorn + Uvicorn Workers
-
----
-
-## 2. Клонирование и настройка проекта
+## 2. Локальный запуск
 
 ```bash
-# Переход в рабочую директорию
-cd /var/www/
-git clone <your-repo-url> zaritravel
-cd zaritravel
-
-# Создание виртуального окружения
-python3 -m venv .venv
-source .venv/bin/activate
-
-# Установка зависимостей
-pip install --upgrade pip
-pip install -r requirements.txt
-pip install gunicorn uvicorn
-
-# Настройка переменных окружения
-cp .env.example .env
-nano .env
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env          # заполните значения; .env в git не попадает
+uvicorn main:app --reload --port 8000
 ```
 
----
+Без `OPENROUTER_API_KEY` / `GEMINI_API_KEY` работает локальный детерминированный парсер (RU/EN/KK). Ключи включают LLM-извлечение слотов (JSON-режим, строгая Pydantic-валидация, один self-correction retry, circuit breaker).
 
-## 3. Systemd служба (Gunicorn + Uvicorn)
+Тесты: `pytest -v` (используют временную БД, боевая не затрагивается).
 
-Создайте файл службы: `/etc/systemd/system/zaritravel.service`
+## 3. Переменные окружения
+
+| Переменная | Назначение |
+|---|---|
+| `ENVIRONMENT` | `development` / `production` (в production отключаются `/docs`, `/redoc`, `/openapi.json`, включается HSTS и `Secure`-cookie) |
+| `SESSION_SECRET_KEY` | HMAC-ключ cookie сессий, **≥ 32 символов**, обязателен в production: `python -c "import secrets; print(secrets.token_hex(32))"` |
+| `DATABASE_URL` | `sqlite:///./voyage_ai.db` (путь вне git; для Docker — `sqlite:////data/voyage_ai.db`) |
+| `OPENROUTER_API_KEY`, `GEMINI_API_KEY` | необязательно — LLM-провайдеры |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | уведомления о заявках; без них заявка сохраняется со статусом `pending_notification` |
+| `KZT_PER_USD` | индикативный курс |
+| `ALLOWED_ORIGINS` | список origin через запятую (CORS) |
+
+## 4. Docker
+
+```bash
+docker build -t voyage-ai .
+docker run -d --name voyage-ai -p 127.0.0.1:8000:8000 \
+  --env-file .env -e ENVIRONMENT=production -v voyage_data:/data voyage-ai
+```
+
+Контейнер запускает **один** gunicorn-воркер: rate limiter и блокировки сессий живут в памяти процесса. Масштабируйте количеством контейнеров и добавьте `limit_req` в nginx (см. ниже).
+
+## 5. Systemd + Gunicorn (без Docker)
+
+`/etc/systemd/system/voyage-ai.service`:
 
 ```ini
 [Unit]
-Description=Zari Travel Autonomous Concierge Platform
+Description=Voyage AI
 After=network.target
 
 [Service]
 User=www-data
 Group=www-data
-WorkingDirectory=/var/www/zaritravel
-EnvironmentFile=/var/www/zaritravel/.env
-ExecStart=/var/www/zaritravel/.venv/bin/gunicorn main:app \
-    --workers 4 \
-    --worker-class uvicorn.workers.UvicornWorker \
-    --bind 127.0.0.1:8000 \
-    --access-logfile /var/log/zaritravel/access.log \
-    --error-logfile /var/log/zaritravel/error.log
-
+WorkingDirectory=/var/www/voyage-ai
+EnvironmentFile=/var/www/voyage-ai/.env
+Environment=FORWARDED_ALLOW_IPS=127.0.0.1
+ExecStart=/var/www/voyage-ai/.venv/bin/gunicorn main:app \
+    --worker-class uvicorn.workers.UvicornWorker --workers 1 \
+    --bind 127.0.0.1:8000 --timeout 30 --graceful-timeout 20
 Restart=always
 RestartSec=3
 
@@ -66,83 +67,56 @@ RestartSec=3
 WantedBy=multi-user.target
 ```
 
-Активация и запуск службы:
 ```bash
-sudo mkdir -p /var/log/zaritravel
-sudo chown -R www-data:www-data /var/log/zaritravel /var/www/zaritravel
-sudo systemctl daemon-reload
-sudo systemctl enable zaritravel
-sudo systemctl start zaritravel
-sudo systemctl status zaritravel
+sudo systemctl daemon-reload && sudo systemctl enable --now voyage-ai
 ```
 
----
-
-## 4. Конфигурация Nginx и подключение домена `zaritravel.com`
-
-Создайте конфигурационный файл: `/etc/nginx/sites-available/zaritravel.conf`
+## 6. Nginx
 
 ```nginx
-server {
-    server_name zaritravel.com www.zaritravel.com;
+limit_req_zone $binary_remote_addr zone=voyage_api:10m rate=30r/m;
 
-    # Gzip сжатие статики
-    gzip on;
-    gzip_types text/plain text/css application/json application/javascript text/xml image/svg+xml;
+server {
+    server_name voyage-ai.kz www.voyage-ai.kz;
+    client_max_body_size 64k;
 
     location /static/ {
-        alias /var/www/zaritravel/static/;
-        expires 30d;
-        add_header Cache-Control "public, no-transform";
+        alias /var/www/voyage-ai/static/;
+        expires 7d;
+        add_header Cache-Control "public";
     }
 
-    location / {
+    location /api/ {
+        limit_req zone=voyage_api burst=20 nodelay;
         proxy_pass http://127.0.0.1:8000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 60s;
-        proxy_connect_timeout 60s;
+        proxy_read_timeout 30s;
     }
 
-    client_max_body_size 10M;
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
 }
 ```
 
-Активация сайта в Nginx:
-```bash
-sudo ln -s /etc/nginx/sites-available/zaritravel.conf /etc/nginx/sites-enabled/
-sudo nginx -t
-sudo systemctl reload nginx
-```
+Затем `sudo certbot --nginx -d voyage-ai.kz -d www.voyage-ai.kz`.
 
----
-
-## 5. Выпуск бесплатного SSL-сертификата (Let's Encrypt)
+## 7. Проверка
 
 ```bash
-sudo apt update
-sudo apt install certbot python3-certbot-nginx -y
-sudo certbot --nginx -d zaritravel.com -d www.zaritravel.com
+curl -s https://voyage-ai.kz/health
 ```
 
-Certbot автоматически настроит HTTPS, редирект с HTTP и автопродление сертификата.
+Ожидаемо: `{"status":"ok","app":"Voyage AI","hotels_total":50}`.
 
----
+## 8. Эксплуатация
 
-## 6. Проверка работоспособности (Healthcheck)
-
-```bash
-curl -I https://zaritravel.com/health
-```
-
-Ожидаемый ответ:
-```http
-HTTP/2 200 
-content-type: application/json
-```
-
+- Каталог отелей заливается в БД один раз (пустая таблица) при старте; схема версионируется через `PRAGMA user_version`.
+- Просроченные сессии (TTL 24 ч) удаляются фоновой задачей.
+- Заявки: таблица `leads` (`status='new'`, `notification_status` = `pending_notification` / `sent` / `failed`).
+- Токен Telegram не попадает в логи; имя и телефон в логах маскируются.

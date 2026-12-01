@@ -1,0 +1,286 @@
+"""Single source of truth for Voyage AI package prices and flight schedules.
+
+    total_price_kzt = hotel_price + meal_supplement + flight_cost
+
+    hotel_price     = base_price(7 nights, 2 adults) * nights / 7
+                      * guest_multiplier(adults, children_ages) * (1 + room_multiplier)
+    meal_supplement = (meal_rate[plan] - meal_rate[hotel base meal]) * nights * guests
+    flight_cost     = per-passenger fare (child/infant discounts) * origin factor * weekday factor
+
+All figures are *indicative*: a manager confirms the tariff when the booking is
+accepted. Every price shown in the UI or stored with a lead comes from here.
+"""
+
+from __future__ import annotations
+
+import zlib
+from datetime import date, timedelta
+from typing import Iterable, Optional
+
+from schemas import (
+    DEPARTURE_CITIES,
+    FlexDate,
+    FlightInfo,
+    Hotel,
+    MealPlan,
+    PriceBreakdown,
+)
+
+ORIGIN_IATA: dict[str, str] = {"Astana": "NQZ", "Almaty": "ALA", "Shymkent": "CIT"}
+ORIGIN_FACTOR: dict[str, float] = {"Astana": 1.00, "Almaty": 1.03, "Shymkent": 1.06}
+ORIGIN_TZ_HOURS = 5.0
+
+# Per person per night, KZT, relative to room-only.
+MEAL_RATE: dict[str, int] = {"RO": 0, "BB": 6_000, "HB": 12_000, "FB": 18_000, "AI": 27_000, "UAI": 40_000}
+ALL_MEAL_PLANS: tuple[str, ...] = ("RO", "BB", "HB", "FB", "AI", "UAI")
+
+# Weekday of departure (Mon=0) -> flight price factor.
+WEEKDAY_FACTOR: dict[int, float] = {0: 0.97, 1: 0.93, 2: 0.94, 3: 1.00, 4: 1.10, 5: 1.05, 6: 1.12}
+
+# country -> (city, iata, airline, code, aircraft, minutes, base fare per adult KZT, UTC offset)
+FLIGHT_ROUTES: dict[str, tuple[str, str, str, str, str, int, int, float]] = {
+    "Turkey":    ("Antalya",         "AYT", "Turkish Airlines", "TK", "Airbus A321neo",          290, 195_000, 3.0),
+    "Egypt":     ("Sharm El Sheikh", "SSH", "Air Astana",       "KC", "Airbus A321LR",           315, 210_000, 2.0),
+    "UAE":       ("Dubai",           "DXB", "Flydubai",         "FZ", "Boeing 737 MAX 8",        265, 185_000, 4.0),
+    "Thailand":  ("Phuket",          "HKT", "Air Astana",       "KC", "Boeing 767-300ER",        430, 290_000, 7.0),
+    "Maldives":  ("Malé",            "MLE", "Qatar Airways",    "QR", "Boeing 787-9 Dreamliner", 405, 360_000, 5.0),
+    "Vietnam":   ("Da Nang",         "DAD", "VietJet Air",      "VJ", "Airbus A321neo",          450, 240_000, 7.0),
+    "Georgia":   ("Batumi",          "BUS", "Air Astana",       "KC", "Embraer E190-E2",         220, 160_000, 4.0),
+    "Sri Lanka": ("Colombo",         "CMB", "Air Arabia",       "G9", "Airbus A320",             380, 230_000, 5.5),
+    "Indonesia": ("Bali (Denpasar)", "DPS", "Qatar Airways",    "QR", "Airbus A350-900",         570, 390_000, 8.0),
+    "Spain":     ("Barcelona",       "BCN", "Turkish Airlines", "TK", "Airbus A330-300",         465, 310_000, 1.0),
+}
+# (origin, country) -> route override
+ROUTE_OVERRIDES: dict[tuple[str, str], tuple[str, str, str, str, str, int, int, float]] = {
+    ("Almaty", "UAE"): ("Dubai", "DXB", "Emirates", "EK", "Boeing 777-300ER", 270, 190_000, 4.0),
+}
+
+OUTBOUND_SLOTS = ("06:20", "08:35", "10:10", "14:45", "22:00")
+INBOUND_SLOTS = ("01:30", "09:15", "12:40", "15:20", "19:55")
+BAGGAGE = "23 kg check-in + 8 kg cabin baggage per person"
+
+
+def round100(value: float) -> int:
+    return int(round(value / 100.0)) * 100
+
+
+# ── guests ───────────────────────────────────────────────────────────────────
+
+
+def guest_multiplier(adults: int, children_ages: Iterable[int]) -> float:
+    """Share of the base (2 adults, double room) hotel price for this party."""
+    if adults <= 1:
+        share = 0.70  # single-occupancy supplement
+    else:
+        share = 1.0 + 0.5 * (adults - 2)
+    for age in children_ages:
+        if age < 2:
+            share += 0.05
+        elif age < 12:
+            share += 0.30
+        else:
+            share += 0.45
+    return share
+
+
+def meal_supplement(meal_plan: str, nights: int, total_guests: int, base_meal: str = "BB") -> int:
+    """Difference to the hotel's base board; negative when a lighter plan is chosen."""
+    delta = MEAL_RATE[meal_plan] - MEAL_RATE[base_meal]
+    return round100(delta * nights * total_guests)
+
+
+def _child_fare_factor(age: int) -> float:
+    if age < 2:
+        return 0.10
+    if age < 12:
+        return 0.75
+    return 1.0
+
+
+# ── flights ──────────────────────────────────────────────────────────────────
+
+
+def _route(origin: str, country: str) -> tuple[str, str, str, str, str, int, int, float]:
+    return ROUTE_OVERRIDES.get((origin, country)) or FLIGHT_ROUTES[country]
+
+
+def flight_cost(
+    origin: str,
+    country: str,
+    adults: int,
+    children_ages: Iterable[int],
+    depart_date: Optional[date] = None,
+    fare_multiplier: float = 1.0,
+) -> int:
+    base = _route(origin, country)[6]
+    persons = adults + sum(_child_fare_factor(a) for a in children_ages)
+    weekday = WEEKDAY_FACTOR[depart_date.weekday()] if depart_date else 1.0
+    return round100(base * persons * ORIGIN_FACTOR.get(origin, 1.0) * weekday * fare_multiplier)
+
+
+def _clock(minutes: float) -> str:
+    minutes = int(round(minutes)) % (24 * 60)
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def _to_minutes(hhmm: str) -> int:
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def _duration(minutes: int) -> str:
+    return f"{minutes // 60}h {minutes % 60:02d}m"
+
+
+def build_flight(
+    origin: str,
+    country: str,
+    depart: date,
+    ret: date,
+    adults: int,
+    children_ages: Iterable[int],
+    kzt_per_usd: int,
+    variant: int = 0,
+) -> FlightInfo:
+    """Deterministic indicative round-trip flight for the party."""
+    ages = list(children_ages)
+    city, iata, airline, code, aircraft, minutes, _base, tz = _route(origin, country)
+    fare_mult = 1.0
+    cabin = "Economy"
+    if variant == 1:
+        fare_mult, cabin = 1.12, "Economy Premium"
+    elif variant == 2:
+        fare_mult = 0.92
+        minutes += 5
+        if origin == "Astana" and country in ("Turkey", "UAE"):
+            airline, code, aircraft = "SCAT Airlines", "DV", "Boeing 737-800"
+
+    seed = zlib.crc32(f"{origin}|{country}".encode()) + variant
+    dep_t = OUTBOUND_SLOTS[seed % len(OUTBOUND_SLOTS)]
+    ret_t = INBOUND_SLOTS[seed % len(INBOUND_SLOTS)]
+    shift = (tz - ORIGIN_TZ_HOURS) * 60
+    price = flight_cost(origin, country, adults, ages, depart, fare_mult)
+    number = 300 + seed % 600
+    return FlightInfo(
+        offer_id=f"IND-{variant + 1:03d}",
+        airline=airline,
+        airline_code=code,
+        flight_number_outbound=f"{code}-{number}",
+        flight_number_inbound=f"{code}-{number + 1}",
+        departure_city=origin,
+        departure_airport=ORIGIN_IATA[origin],
+        arrival_city=city,
+        arrival_airport=iata,
+        departure_date=depart,
+        departure_time=dep_t,
+        arrival_time=_clock(_to_minutes(dep_t) + minutes + shift),
+        return_date=ret,
+        return_departure_time=ret_t,
+        return_arrival_time=_clock(_to_minutes(ret_t) + minutes - shift),
+        duration=_duration(minutes),
+        stops=0,
+        cabin_class=cabin,
+        baggage=BAGGAGE,
+        aircraft=aircraft,
+        flight_price_kzt=price,
+        flight_price_usd=round(price / kzt_per_usd),
+        source="INDICATIVE",
+    )
+
+
+def simulate_offers(
+    origin: str, country: str, depart: date, ret: date, adults: int, children_ages: Iterable[int], kzt_per_usd: int
+) -> list[FlightInfo]:
+    ages = list(children_ages)
+    return [build_flight(origin, country, depart, ret, adults, ages, kzt_per_usd, variant=v) for v in range(3)]
+
+
+# ── package ──────────────────────────────────────────────────────────────────
+
+
+def price_package(
+    hotel: Hotel,
+    *,
+    origin: str,
+    check_in: date,
+    nights: int,
+    adults: int,
+    children_ages: list[int],
+    meal_plan: MealPlan,
+    room_id: Optional[str],
+    kzt_per_usd: int,
+) -> PriceBreakdown:
+    if origin not in DEPARTURE_CITIES:
+        raise ValueError(f"unsupported departure city: {origin}")
+    room = next((r for r in hotel.rooms if r.id == room_id), hotel.rooms[0])
+    children = len(children_ages)
+    guests = adults + children
+
+    hotel_price = round100(
+        hotel.base_price_kzt * nights / 7.0 * guest_multiplier(adults, children_ages) * (1.0 + room.price_multiplier)
+    )
+    meal_price = meal_supplement(meal_plan, nights, guests, hotel.base_meal)
+    flight_price = flight_cost(origin, hotel.country, adults, children_ages, check_in)
+    total = hotel_price + meal_price + flight_price
+    return PriceBreakdown(
+        hotel_id=hotel.id,
+        check_in=check_in,
+        check_out=check_in + timedelta(days=nights),
+        nights=nights,
+        adults=adults,
+        children=children,
+        children_ages=list(children_ages),
+        meal_plan=meal_plan,
+        room_id=room.id,
+        hotel_price_kzt=hotel_price,
+        meal_price_kzt=meal_price,
+        flight_price_kzt=flight_price,
+        total_price_kzt=total,
+        total_price_usd=round(total / kzt_per_usd),
+        indicative=True,
+    )
+
+
+def meal_totals(hotel: Hotel, quote: PriceBreakdown) -> dict[str, int]:
+    """Total package price for every meal plan (same date, room and party)."""
+    guests = quote.adults + quote.children
+    without_meal = quote.total_price_kzt - quote.meal_price_kzt
+    return {plan: without_meal + meal_supplement(plan, quote.nights, guests, hotel.base_meal) for plan in ALL_MEAL_PLANS}
+
+
+def flexible_dates(
+    hotel: Hotel,
+    selected: PriceBreakdown,
+    *,
+    origin: str,
+    kzt_per_usd: int,
+    today: date,
+    spread: int = 3,
+) -> list[FlexDate]:
+    """±`spread` days around the selected check-in, priced by the same engine."""
+    out: list[FlexDate] = []
+    for offset in range(-spread, spread + 1):
+        start = selected.check_in + timedelta(days=offset)
+        if start < today:
+            continue
+        quote = selected if offset == 0 else price_package(
+            hotel,
+            origin=origin,
+            check_in=start,
+            nights=selected.nights,
+            adults=selected.adults,
+            children_ages=selected.children_ages,
+            meal_plan=selected.meal_plan,
+            room_id=selected.room_id,
+            kzt_per_usd=kzt_per_usd,
+        )
+        out.append(FlexDate(
+            check_in=start,
+            check_out=quote.check_out,
+            offset_days=offset,
+            total_price_kzt=quote.total_price_kzt,
+            total_price_usd=quote.total_price_usd,
+            delta_kzt=quote.total_price_kzt - selected.total_price_kzt,
+            is_selected=(offset == 0),
+        ))
+    return out
