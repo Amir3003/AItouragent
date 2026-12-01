@@ -101,3 +101,47 @@ def test_index_is_served_and_static_dir_is_not_listable(client):
     assert client.get("/").status_code == 200 and "Voyage AI" in client.get("/").text
     assert client.get("/static/").status_code == 404
     assert client.get("/static/../main.py").status_code in (400, 404)
+
+
+# ── UI redesign contracts ────────────────────────────────────────────────────
+ARROWS = "→↓↑↗↘←➔➜➝"
+
+
+def test_no_arrow_glyphs_in_ui_sources():
+    for name in ("static/index.html", "static/app.js", "static/i18n.js"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert not any(ch in text for ch in ARROWS), name
+        assert "&rarr;" not in text and "cta-arrow" not in text
+
+
+def test_hero_stats_are_three_cards_plus_banner():
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    grid = html[html.index('class="stat-grid"'):html.index('class="stat-banner"')]
+    assert grid.count('class="stat-card"') == 3
+    assert html.index('class="stat-banner"') > html.index('class="stat-grid"')
+    assert html.count('class="stat-banner"') == 1 and "stat_manager" in html
+    css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+    assert "grid-template-columns: repeat(3, 1fr)" in css
+    mobile = css[css.index("@media (max-width: 640px)"):]
+    assert ".stat-grid { grid-template-columns: 1fr; }" in mobile
+
+
+def test_palette_is_light_and_chat_is_wide():
+    css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+    assert "--bg: #f1f5f9" in css and "--ink: #0f172a" in css and "--surface: #ffffff" in css
+    for dark in ("#070d18", "#060b14", "#0b1528", "rgba(7, 13, 24"):
+        assert dark not in css
+    chat = css[css.index(".ai-workspace {"):css.index("}", css.index(".ai-workspace {"))]
+    assert "max-width: 1200px" in chat
+
+
+def test_room_cards_have_photo_column_and_selected_tariff_label():
+    css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+    assert "grid-template-columns: minmax(0, 2fr) minmax(0, 1fr)" in css       # 66.7% / 33.3%
+    assert "object-fit: cover" in css and "aspect-ratio" in css
+    js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    assert "room-photo" in js and "PHOTO_FALLBACK" in js and "data-fallback" in js and "room_selected" in js
+    i18n = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    assert "room_selected: 'Выбранный тариф'" in i18n and "room_selected: 'Selected rate'" in i18n
+    assert "Базовый тариф" not in i18n and "room_standard" not in i18n and "room_standard" not in js
+    assert (ROOT / "static" / "photo-fallback.svg").is_file()

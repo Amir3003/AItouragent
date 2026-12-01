@@ -366,6 +366,11 @@ def create_app(
                 "hotel_price_kzt": price.hotel_price_kzt, "meal_price_kzt": price.meal_price_kzt,
                 "flight_price_kzt": price.flight_price_kzt, "total_price_kzt": price.total_price_kzt,
                 "total_price_usd": price.total_price_usd, "comment": body.comment, "session_id": sid,
+                # notification-only extras (not stored as columns)
+                "country": hotel.country, "resort": hotel.resort, "airline": flight.airline,
+                "flight_number": flight.flight_number_outbound, "dep_iata": flight.departure_airport,
+                "arr_iata": flight.arrival_airport, "dep_time": flight.departure_time,
+                "ret_time": flight.return_departure_time,
             }
             lead_id = app.state.db.insert_lead(values)
             return lead_id, {**values, "id": lead_id}, False

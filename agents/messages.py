@@ -20,6 +20,9 @@ CITY_NAMES: dict[str, dict[str, str]] = {
     "kk": {"Astana": "Астана", "Almaty": "Алматы", "Shymkent": "Шымкент"},
 }
 
+# Genitive forms for "вылет из ..." in Russian sentences.
+CITY_FROM_RU = {"Astana": "Астаны", "Almaty": "Алматы", "Shymkent": "Шымкента"}
+
 FIELD_LABELS: dict[str, dict[str, str]] = {
     "ru": {"destination_country": "направление", "check_in": "дату вылета", "nights": "количество ночей",
            "adults": "количество взрослых", "children_ages": "возраст каждого ребёнка", "budget_kzt": "бюджет"},

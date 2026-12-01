@@ -49,6 +49,12 @@ const fmtNum = new Intl.NumberFormat('en-US');
 const kzt = (n) => `${fmtNum.format(Math.round(n)).replace(/,/g, ' ')} ₸`;
 const usd = (n) => `$${fmtNum.format(Math.round(n))}`;
 const shortDate = (iso) => { const p = String(iso || '').split('-'); return p.length === 3 ? `${p[2]}.${p[1]}` : String(iso || ''); };
+const fmtDuration = (d) => {
+  const m = /^(\d+)h (\d+)m$/.exec(d || '');
+  return m && state.lang !== 'en' ? `${m[1]} ч ${m[2]} мин` : (d || '');
+};
+const fmtBaggage = (b) => (state.lang !== 'en' && /^23 kg check-in \+ 8 kg cabin baggage/.test(b || '')
+  ? 'Багаж 23 кг + ручная кладь 8 кг на человека' : (b || ''));
 const pickLang = (hotel, base) => (state.lang === 'en' ? hotel[`${base}_en`] : hotel[`${base}_ru`]);
 
 // ── API ──────────────────────────────────────────────────────────────────────
@@ -161,8 +167,12 @@ document.addEventListener('click', (e) => {
 });
 
 // Broken hotel photos must not leave empty boxes (error events do not bubble -> capture).
+const PHOTO_FALLBACK = '/static/photo-fallback.svg';
 document.addEventListener('error', (e) => {
-  if (e.target && e.target.tagName === 'IMG') e.target.classList.add('img-broken');
+  const el = e.target;
+  if (!el || el.tagName !== 'IMG') return;
+  if (el.dataset.fallback && !el.dataset.fellBack) { el.dataset.fellBack = '1'; el.src = el.dataset.fallback; return; }
+  el.classList.add('img-broken');
 }, true);
 
 // ── i18n / language ──────────────────────────────────────────────────────────
@@ -348,12 +358,12 @@ function flexPills(h, scope) {
 
 function cardHtml(h, index) {
   const f = h.flight;
-  const route = `${t('flight_direct')}: <b>${esc(f.departure_airport)}</b> ➔ <b>${esc(f.arrival_airport)}</b> (${esc(shortDate(h.check_in))} – ${esc(shortDate(h.check_out))}), ${esc(t('flight_nonstop'))}`;
+  const route = `${t('flight_direct')}: <b>${esc(f.departure_airport)}</b> – <b>${esc(f.arrival_airport)}</b> (${esc(shortDate(h.check_in))} – ${esc(shortDate(h.check_out))}), ${esc(t('flight_nonstop'))}`;
   const beach = h.distance_beach_m === 0 ? t('beach_front') : t('beach_dist', h.distance_beach_m);
   const badge = t(`badge_${h.badge}`) === `badge_${h.badge}` ? t('badge_recommended') : t(`badge_${h.badge}`);
   return `
     <div class="hotel-card-image">
-      <img src="${esc(safeUrl(h.image_url))}" alt="${esc(h.hotel_name)}" loading="lazy">
+      <img src="${esc(safeUrl(h.image_url) || PHOTO_FALLBACK)}" alt="${esc(h.hotel_name)}" loading="lazy" data-fallback="${PHOTO_FALLBACK}">
       <span class="hotel-badge">${esc(badge)}</span>
       <span class="guest-badge">${esc(guestsText(h))}</span>
     </div>
@@ -373,8 +383,8 @@ function cardHtml(h, index) {
           </div>
           <span class="hfc-badge">${esc(t('flight_indicative'))}</span>
         </div>
-        <div class="hfc-route"><span class="hfc-route-text">${route}</span><span class="hfc-duration">${esc(f.duration)}</span></div>
-        <div class="hfc-meta"><span>${esc(f.departure_time)} ➔ ${esc(f.arrival_time)}</span><span>${esc(f.baggage)}</span></div>
+        <div class="hfc-route"><span class="hfc-route-text">${route}</span><span class="hfc-duration">${esc(fmtDuration(f.duration))}</span></div>
+        <div class="hfc-meta"><span>${esc(f.departure_time)} – ${esc(f.arrival_time)}</span><span>${esc(fmtBaggage(f.baggage))}</span></div>
       </div>
       <div class="card-flex-dates">
         <span class="cfd-label">${esc(t('flex_dates_label'))}</span>
@@ -401,7 +411,7 @@ function cardHtml(h, index) {
       </div>
       <div class="card-actions">
         <button class="room-button btn-explore-details" type="button" data-action="explore" data-hotel-id="${esc(h.id)}">
-          <span>${esc(t('explore_suites'))}</span><span>→</span>
+          <span>${esc(t('explore_suites'))}</span>
         </button>
       </div>
     </div>`;
@@ -486,17 +496,27 @@ const hotelModal = $('hotel-modal');
 const hotelContent = $('hotel-modal-content');
 
 function roomHtml(room, h) {
-  const inc = (room.amenities_included || []).map((a) => `<li class="room-amenity included"><span class="amenity-icon">✓</span>${esc(translateAmenity(a, state.lang !== 'en'))}</li>`).join('');
-  const exc = (room.amenities_excluded || []).map((a) => `<li class="room-amenity excluded"><span class="amenity-icon">✗</span>${esc(translateAmenity(a, state.lang !== 'en'))}</li>`).join('');
-  const delta = room.price_delta_kzt === 0 ? t('room_standard') : `${room.price_delta_kzt > 0 ? '+' : '−'}${kzt(Math.abs(room.price_delta_kzt))}`;
   const isRu = state.lang !== 'en';
+  const selected = room.id === h.room_id;
+  const chips = [
+    ...(room.amenities_included || []).map((a) => `<li class="room-amenity included"><span class="amenity-icon">✓</span>${esc(translateAmenity(a, isRu))}</li>`),
+    ...(room.amenities_excluded || []).map((a) => `<li class="room-amenity excluded">${esc(translateAmenity(a, isRu))}</li>`),
+  ].join('');
+  const delta = room.price_delta_kzt;
+  const status = selected ? { text: t('room_selected'), cls: 'is-selected' }
+    : { text: `${delta >= 0 ? '+' : '\u2212'}${kzt(Math.abs(delta))}`, cls: delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : '' };
+  const photo = safeUrl((room.images || [])[0]) || PHOTO_FALLBACK;
   return `
-    <button type="button" class="room-option${room.id === h.room_id ? ' selected' : ''}" data-room-id="${esc(room.id)}">
+    <button type="button" class="room-option${selected ? ' selected' : ''}" data-room-id="${esc(room.id)}" aria-pressed="${selected}">
       <div class="room-option-main">
-        <div class="room-head"><strong class="room-name">${esc(room.name)}</strong><span class="room-price">${esc(delta)}</span></div>
+        <strong class="room-name">${esc(room.name)}</strong>
         <span class="room-meta">${esc(room.sqm)} m² · ${esc(formatBedType(room.bed_type, isRu))} · ${esc(formatCapacity(room.capacity, isRu))}</span>
         <span class="room-desc">${esc(getRoomDescription(room, isRu))}</span>
-        <ul class="room-amenity-list">${inc}${exc}</ul>
+        <ul class="room-amenity-list">${chips}</ul>
+      </div>
+      <div class="room-option-side">
+        <span class="room-price ${status.cls}">${esc(status.text)}</span>
+        <img class="room-photo" src="${esc(photo)}" alt="${esc(room.name)}" loading="lazy" data-fallback="${PHOTO_FALLBACK}">
       </div>
     </button>`;
 }
@@ -523,17 +543,17 @@ function renderHotelModal() {
     <div class="detail-layout">
       <div>
         <div class="room-gallery">
-          <img id="hotel-main-image" src="${esc(gallery[0] || '')}" alt="${esc(h.hotel_name)}">
+          <img id="hotel-main-image" src="${esc(gallery[0] || PHOTO_FALLBACK)}" alt="${esc(h.hotel_name)}" data-fallback="${PHOTO_FALLBACK}">
           <div class="gallery-thumbs">
-            ${gallery.map((img, i) => `<button type="button" class="gallery-thumb${i === 0 ? ' active' : ''}" data-gallery-img="${esc(img)}"><img src="${esc(img)}" alt="${esc(h.hotel_name)} ${i + 1}"></button>`).join('')}
+            ${gallery.map((img, i) => `<button type="button" class="gallery-thumb${i === 0 ? ' active' : ''}" data-gallery-img="${esc(img)}"><img src="${esc(img)}" alt="${esc(h.hotel_name)} ${i + 1}" data-fallback="${PHOTO_FALLBACK}"></button>`).join('')}
           </div>
         </div>
         <div class="modal-flight-box">
           <div class="modal-flight-box-title"><span>${esc(t('modal_flight_title'))}</span><span class="hfc-badge">${esc(t('flight_indicative'))}</span></div>
-          <div class="mfb-row"><span>${esc(f.airline)} (${esc(f.airline_code)}) · ${esc(f.aircraft)}</span><span class="mfb-accent">${esc(f.duration)} (${esc(t('flight_nonstop'))})</span></div>
-          <div class="mfb-sub">${esc(f.departure_city)} (${esc(f.departure_airport)}) ${esc(f.departure_time)} ➔ ${esc(f.arrival_city)} (${esc(f.arrival_airport)}) ${esc(f.arrival_time)} · ${esc(f.departure_date)}</div>
-          <div class="mfb-sub">${esc(t('return_flight'))}: ${esc(f.arrival_airport)} ➔ ${esc(f.departure_airport)} · ${esc(f.return_date)} (${esc(f.return_departure_time)} ➔ ${esc(f.return_arrival_time)})</div>
-          <div class="mfb-sub">${esc(f.baggage)}</div>
+          <div class="mfb-row"><span>${esc(f.airline)} (${esc(f.airline_code)}) · ${esc(f.aircraft)}</span><span class="mfb-accent">${esc(fmtDuration(f.duration))} (${esc(t('flight_nonstop'))})</span></div>
+          <div class="mfb-sub">${esc(f.departure_city)} (${esc(f.departure_airport)}) ${esc(f.departure_time)} – ${esc(f.arrival_city)} (${esc(f.arrival_airport)}) ${esc(f.arrival_time)} · ${esc(f.departure_date)}</div>
+          <div class="mfb-sub">${esc(t('return_flight'))}: ${esc(f.arrival_airport)} – ${esc(f.departure_airport)} · ${esc(f.return_date)} (${esc(f.return_departure_time)} – ${esc(f.return_arrival_time)})</div>
+          <div class="mfb-sub">${esc(fmtBaggage(f.baggage))}</div>
         </div>
         <div class="modal-flight-box">
           <div class="modal-flight-box-title"><span>${esc(t('modal_flex_title'))}</span><small>${esc(t('modal_flex_sub'))}</small></div>
@@ -566,7 +586,7 @@ function renderHotelModal() {
         <small>${esc(t('modal_total_label'))}</small>
         <strong>${h._loading ? esc(t('price_updating')) : `${esc(kzt(h.total_price_kzt))} (${esc(usd(h.total_price_usd))})`}</strong>
       </div>
-      <button class="primary-cta" type="button" data-action="book" ${h._loading ? 'disabled' : ''}>${esc(t('modal_reserve_btn'))} <span>→</span></button>
+      <button class="primary-cta" type="button" data-action="book" ${h._loading ? 'disabled' : ''}>${esc(t('modal_reserve_btn'))}</button>
     </div>`;
   hotelContent.scrollTop = scrollTop;
 }
@@ -613,7 +633,7 @@ function renderBookingSummary() {
   $('booking-summary').innerHTML = `
     <strong>${esc(h.hotel_name)}</strong> · ${esc(h.country_city)}<br>
     ${esc(t('booking_summary_room'))}: <em>${esc(room.name)}</em> · ${esc(h.meal_plan)}<br>
-    ${esc(t('booking_summary_flight'))}: ${esc(f.airline)} ${esc(f.departure_airport)} ➔ ${esc(f.arrival_airport)} · ${esc(h.check_in)} – ${esc(h.check_out)}<br>
+    ${esc(t('booking_summary_flight'))}: ${esc(f.airline)} ${esc(f.departure_airport)} – ${esc(f.arrival_airport)} · ${esc(h.check_in)} – ${esc(h.check_out)}<br>
     ${esc(guestsText(h))}<br>
     ${esc(t('booking_summary_total'))}: <span class="booking-total">${esc(kzt(h.total_price_kzt))} (${esc(usd(h.total_price_usd))})</span>`;
 }

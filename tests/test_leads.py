@@ -150,3 +150,71 @@ def test_telegram_network_error_is_survived(client_factory):
     c = _tg_client(client_factory, handler)
     r = c.post("/api/leads", json=lead())
     assert r.status_code == 200 and row(c, r.json()["lead_id"])["notification_status"] == "failed"
+
+
+# ── Russian Telegram template ────────────────────────────────────────────────
+def _full_lead(**over):
+    data = dict(id=7, client_name="Алия Нурова", phone="+7 701 999 88 77", hotel_name="Atlantis The Royal Dubai",
+                country="UAE", resort="Dubai", room_name="Superior City View", meal_plan="AI", check_in="2027-01-20",
+                check_out="2027-01-27", nights=7, adults=2, children=2, children_ages=[6, 9], airline="Flydubai",
+                flight_number="FZ-312", dep_iata="NQZ", arr_iata="DXB", dep_time="08:35", ret_time="15:20",
+                total_price_kzt=3786000, total_price_usd=7572, hotel_price_kzt=3000000, meal_price_kzt=300000,
+                flight_price_kzt=486000, comment=None)
+    data.update(over)
+    return data
+
+
+def test_telegram_template_is_fully_russian_and_matches_spec():
+    from notifications import format_lead_message
+
+    text = format_lead_message(_full_lead())
+    nb = " "
+    assert text.split("\n") == [
+        "🆕 <b>Новая заявка Voyage AI #7</b>",
+        "",
+        "👤 <b>Клиент:</b> Алия Нурова",
+        "📞 <b>Телефон:</b> +7 701 999 88 77",
+        "",
+        "🏨 <b>Отель:</b> Atlantis The Royal Dubai — ОАЭ, Дубай",
+        "🛏 <b>Номер и питание:</b> Superior City View · 🍽 Всё включено (AI)",
+        "📅 <b>Даты:</b> 20.01.2027 → 27.01.2027 (7 ноч.)",
+        "👥 <b>Гости:</b> Взрослых: 2, детей: 2 (возраст: 6, 9)",
+        "✈️ <b>Перелёт:</b> Flydubai FZ-312 (NQZ → DXB), вылет 08:35, обратно 15:20",
+        "",
+        f"💰 <b>Итого: 3{nb}786{nb}000 ₸</b> (~$7{nb}572)",
+        "<i>Расчёт индикативный — требуется подтверждение тарифа менеджером</i>",
+        f"📊 Детализация: отель 3{nb}000{nb}000 ₸ + питание 300{nb}000 ₸ + перелёт 486{nb}000 ₸",
+    ]
+    for english in ("New", "lead", "Adults", "nights", "Total", "Hotel:", "indicative"):
+        assert english not in text
+
+
+def test_telegram_template_escapes_html_and_handles_edge_cases():
+    from notifications import format_lead_message
+
+    evil = format_lead_message(_full_lead(client_name="<script>x</script> & \"q\"", room_name="<b>Suite</b>",
+                                          comment="<a href='x'>click</a>", children=0, children_ages=[]))
+    assert "<script>" not in evil and "&lt;script&gt;x&lt;/script&gt; &amp; &quot;q&quot;" in evil
+    assert "&lt;b&gt;Suite&lt;/b&gt;" in evil and "&lt;a href=&#x27;x&#x27;&gt;" in evil
+    assert "Взрослых: 2, детей: 0\n" in evil and "возраст" not in evil
+    assert "💬 <b>Комментарий:</b>" in evil
+    assert "Всё включено" in format_lead_message(_full_lead(meal_plan="AI")) and "Завтраки (BB)" in format_lead_message(_full_lead(meal_plan="BB"))
+
+
+def test_telegram_receives_russian_message_for_a_real_lead(client_factory):
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content)["text"])
+        return httpx.Response(200, json={"ok": True})
+
+    c = _tg_client(client_factory, handler)
+    r = c.post("/api/leads", json=lead(comment="окно у прохода"))
+    assert r.status_code == 200
+    text = seen[0]
+    q = expected_quote()
+    assert f"Новая заявка Voyage AI #{r.json()['lead_id']}" in text
+    assert "<b>Отель:</b> Atlantis The Royal Dubai — ОАЭ, Дубай" in text
+    assert "Взрослых: 2, детей: 0" in text and "Завтраки (BB)" in text and "(7 ноч.)" in text
+    assert "(NQZ → DXB)" in text and "окно у прохода" in text
+    assert f"{q.total_price_kzt:,}".replace(",", " ") in text

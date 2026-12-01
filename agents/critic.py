@@ -173,7 +173,8 @@ class PydanticCriticAndValidatorAgent:
         ))
         notes: list[str] = []
         if departure_assumed:
-            notes.append(msg.render(lang, "note_departure", city=msg.CITY_NAMES[lang][top.flight.departure_city]))
+            city = (msg.CITY_FROM_RU if lang == "ru" else msg.CITY_NAMES[lang])[top.flight.departure_city]
+            notes.append(msg.render(lang, "note_departure", city=city))
         if context.meal_plan is None:
             notes.append(msg.T[lang]["note_meal"])
         if "stars_min" in result.relaxed and context.stars_min:

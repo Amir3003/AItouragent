@@ -27,6 +27,12 @@ MEAL_LABELS: dict[str, tuple[str, str]] = {
     "UAI": ("Ultra all inclusive", "Ультра всё включено"),
 }
 
+RESORT_RU: dict[str, str] = {
+    "Antalya / Belek": "Анталья / Белек", "Sharm El Sheikh": "Шарм-эль-Шейх", "Dubai": "Дубай", "Phuket": "Пхукет",
+    "North Malé Atoll": "Северный атолл Мале", "Da Nang": "Дананг", "Batumi & Black Sea": "Батуми и Чёрное море",
+    "Bentota & Galle": "Бентота и Галле", "Bali": "Бали", "Barcelona Coast": "Побережье Барселоны",
+}
+
 _PRIVATE_BEACH_MAX_M = 300
 
 
