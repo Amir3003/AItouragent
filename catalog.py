@@ -1,4 +1,4 @@
-"""Builds the Voyage AI demo catalog and derives honest, data-driven hotel copy."""
+"""Builds the Altolite AI demo catalog and derives honest, data-driven hotel copy."""
 
 from __future__ import annotations
 
@@ -155,8 +155,8 @@ def pros(hotel: Hotel) -> tuple[list[str], list[str]]:
         en.append(kids)
         ru.append(kids_ru)
     else:
-        en.append(f"{hotel.stars}★ category in {hotel.resort}")
-        ru.append(f"Категория {hotel.stars}★, {hotel.resort}")
+        en.append(f"{hotel.stars}-star category in {hotel.resort}")
+        ru.append(f"Категория {hotel.stars} зв., {hotel.resort}")
     return en[:3], ru[:3]
 
 
@@ -181,6 +181,6 @@ def cons(hotel: Hotel) -> tuple[list[str], list[str]]:
 def summary(hotel: Hotel) -> tuple[str, str]:
     meal_en, meal_ru = MEAL_LABELS[hotel.base_meal]
     return (
-        f"{hotel.name} is a {hotel.stars}★ property in {hotel.resort}; base rate: {meal_en.lower()}.",
-        f"{hotel.name} — {hotel.stars}★, {hotel.resort}; базовый тариф: {meal_ru.lower()}.",
+        f"{hotel.name} is a {hotel.stars}-star property in {hotel.resort}; base rate: {meal_en.lower()}.",
+        f"{hotel.name} — {hotel.stars} зв., {hotel.resort}; базовый тариф: {meal_ru.lower()}.",
     )

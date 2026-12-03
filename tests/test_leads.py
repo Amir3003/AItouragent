@@ -167,10 +167,11 @@ def _full_lead(**over):
 def test_telegram_template_is_fully_russian_and_matches_spec():
     from notifications import format_lead_message
 
-    text = format_lead_message(_full_lead())
-    nb = " "
-    assert text.split("\n") == [
-        "🆕 <b>Новая заявка Voyage AI #7</b>",
+    text = format_lead_message(_full_lead(has_valid_passports=1, lead_grade="hot"))
+    nb = "\u00a0"
+    lines = text.split("\n")
+    assert lines[:12] == [
+        "🆕 <b>Новая заявка Altolite AI #7</b> · 🔥 Горячий лид",
         "",
         "👤 <b>Клиент:</b> Алия Нурова",
         "📞 <b>Телефон:</b> +7 701 999 88 77",
@@ -179,14 +180,53 @@ def test_telegram_template_is_fully_russian_and_matches_spec():
         "🛏 <b>Номер и питание:</b> Superior City View · 🍽 Всё включено (AI)",
         "📅 <b>Даты:</b> 20.01.2027 → 27.01.2027 (7 ноч.)",
         "👥 <b>Гости:</b> Взрослых: 2, детей: 2 (возраст: 6, 9)",
-        "✈️ <b>Перелёт:</b> Flydubai FZ-312 (NQZ → DXB), вылет 08:35, обратно 15:20",
-        "",
+        "✈️ <b>Перелёт:</b> Flydubai FZ-312 (NQZ — DXB), вылет 08:35, обратно 15:20",
+        "🛂 <b>Загранпаспорта:</b> есть у всех (срок ≥ 6 мес.)",
         f"💰 <b>Итого: 3{nb}786{nb}000 ₸</b> (~$7{nb}572)",
-        "<i>Расчёт индикативный — требуется подтверждение тарифа менеджером</i>",
-        f"📊 Детализация: отель 3{nb}000{nb}000 ₸ + питание 300{nb}000 ₸ + перелёт 486{nb}000 ₸",
     ]
+    assert lines[12:16] == [
+        "<i>Расчёт индикативный — требуется подтверждение тарифа менеджером</i>",
+        "",
+        "📋 <b>Готовый текст для отправки клиенту в WhatsApp</b> <i>(нажмите на текст ниже, чтобы скопировать)</i>:",
+        "<pre>Здравствуйте, Алия Нурова! Это Altolite AI.",
+    ]
+    assert lines[-1] == "Как только тариф подтвердится, пришлём точную стоимость и условия оплаты.</pre>"
+    assert lines[16] == (
+        "Получили вашу заявку: Atlantis The Royal Dubai (ОАЭ, Дубай), 20.01.2027 – 27.01.2027, 7 ноч., "
+        "2 взр. + 2 дет., питание: Всё включено (AI)."
+    )
+    assert f"Ориентировочная стоимость пакета: 3{nb}786{nb}000 ₸ (с перелётом)." in lines[17]
+    assert "срок действия — не менее 6 месяцев после даты возвращения, 27.01.2027" in lines[18]
     for english in ("New", "lead", "Adults", "nights", "Total", "Hotel:", "indicative"):
         assert english not in text
+
+
+def test_whatsapp_text_is_plain_business_text_without_emoji():
+    from notifications import whatsapp_message
+
+    body = whatsapp_message(_full_lead())
+    assert not any(ord(ch) > 0x2000 and ch not in "–—₸«»" for ch in body)
+    assert "<" not in body and "*" not in body
+
+
+def test_telegram_passport_status_and_grade_badges():
+    from notifications import format_lead_message
+
+    cold = format_lead_message(_full_lead(has_valid_passports=0, passport_notes="ребёнку <оформляем>", lead_grade="cold"))
+    assert "🧊 Требует подготовки документов" in cold
+    assert "🛂 <b>Загранпаспорта:</b> не у всех / нужно проверить — ребёнку &lt;оформляем&gt;" in cold
+    warm = format_lead_message(_full_lead(has_valid_passports=None, lead_grade="warm"))
+    assert "🟡 Тёплый лид" in warm and "Загранпаспорта:</b> не уточнено" in warm
+    assert "🟡 Тёплый лид" in format_lead_message(_full_lead())  # legacy rows without a grade read as warm
+
+
+def test_telegram_message_always_fits_the_limit_and_keeps_pre_block_closed():
+    from notifications import TELEGRAM_LIMIT, format_lead_message
+
+    text = format_lead_message(_full_lead(client_name="<" * 100, comment="<" * 500, passport_notes="<" * 300,
+                                          has_valid_passports=0, lead_grade="cold"))
+    assert len(text) <= TELEGRAM_LIMIT
+    assert text.count("<pre>") == 1 and text.endswith("</pre>")
 
 
 def test_telegram_template_escapes_html_and_handles_edge_cases():
@@ -213,8 +253,9 @@ def test_telegram_receives_russian_message_for_a_real_lead(client_factory):
     assert r.status_code == 200
     text = seen[0]
     q = expected_quote()
-    assert f"Новая заявка Voyage AI #{r.json()['lead_id']}" in text
+    assert f"Новая заявка Altolite AI #{r.json()['lead_id']}" in text
     assert "<b>Отель:</b> Atlantis The Royal Dubai — ОАЭ, Дубай" in text
     assert "Взрослых: 2, детей: 0" in text and "Завтраки (BB)" in text and "(7 ноч.)" in text
-    assert "(NQZ → DXB)" in text and "окно у прохода" in text
+    assert "(NQZ — DXB)" in text and "окно у прохода" in text
+    assert "<pre>Здравствуйте, Aliya Nurova! Это Altolite AI." in text and "🟡 Тёплый лид" in text
     assert f"{q.total_price_kzt:,}".replace(",", " ") in text

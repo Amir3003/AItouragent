@@ -1,4 +1,4 @@
-"""Application settings for Voyage AI (pydantic-settings + python-dotenv)."""
+"""Application settings for Altolite AI (pydantic-settings + python-dotenv)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 load_dotenv()  # populate os.environ from `.env` (never overrides real env vars)
 
-logger = logging.getLogger("voyage_ai.config")
+logger = logging.getLogger("altolite_ai.config")
 
 BASE_DIR = Path(__file__).resolve().parent
 SESSION_SECRET_PLACEHOLDER = "change-me-to-random-32-bytes-hex"
@@ -26,9 +26,9 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
-    app_name: str = "Voyage AI"
+    app_name: str = "Altolite AI"
     environment: str = "development"
-    database_url: str = "sqlite:///./voyage_ai.db"
+    database_url: str = "sqlite:///./altolite_ai.db"
     session_secret_key: str = SESSION_SECRET_PLACEHOLDER
 
     openrouter_api_key: str = ""

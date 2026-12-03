@@ -9,7 +9,7 @@ from agents.critic import PydanticCriticAndValidatorAgent
 from agents.extractor import IntentAndSlotExtractorAgent
 from agents.llm import Deadline, LLMClient, Provider
 from agents.optimizer import RouteAndBudgetOptimizerAgent
-from agents.orchestrator import VoyagePipeline
+from agents.orchestrator import AltolitePipeline
 from catalog import build_catalog
 from schemas import SessionState
 from tests.conftest import future, run
@@ -39,7 +39,7 @@ class Harness:
 
         self.http = httpx.AsyncClient(transport=httpx.MockTransport(transport_handler))
         self.llm = LLMClient([PROVIDER], http=self.http, sleep=fake_sleep, jitter=lambda: 0.5, **llm_kw)
-        self.pipeline = VoyagePipeline(
+        self.pipeline = AltolitePipeline(
             IntentAndSlotExtractorAgent(self.llm), RouteAndBudgetOptimizerAgent(CATALOG), PydanticCriticAndValidatorAgent())
 
     async def say(self, text, state=None, lang="en"):
@@ -237,7 +237,7 @@ def test_prompt_injection_is_treated_as_data():
 
 
 def test_no_api_keys_use_the_local_engine():
-    pipeline = VoyagePipeline(IntentAndSlotExtractorAgent(None), RouteAndBudgetOptimizerAgent(CATALOG), PydanticCriticAndValidatorAgent())
+    pipeline = AltolitePipeline(IntentAndSlotExtractorAgent(None), RouteAndBudgetOptimizerAgent(CATALOG), PydanticCriticAndValidatorAgent())
     text = f"Dubai for 7 nights, 2 adults, check in {future().isoformat()}, budget 3 million tenge"
     response, _ = run(pipeline.handle(SessionState(), text, lang="en", today=TODAY))
     assert response.state == "COMPLETE" and response.meta.extraction_source == "rules" and response.meta.llm_calls == 0
@@ -249,7 +249,7 @@ def test_pipeline_deadline_returns_graceful_error():
             import asyncio
             await asyncio.sleep(5)
 
-    pipeline = VoyagePipeline(Slow(None), RouteAndBudgetOptimizerAgent(CATALOG), PydanticCriticAndValidatorAgent(), deadline_s=0.05)
+    pipeline = AltolitePipeline(Slow(None), RouteAndBudgetOptimizerAgent(CATALOG), PydanticCriticAndValidatorAgent(), deadline_s=0.05)
     state = SessionState()
     response, same = run(pipeline.handle(state, "Dubai", lang="ru", today=TODAY))
     assert response.state == "INCOMPLETE" and response.meta.fallback_reason == "pipeline_timeout"

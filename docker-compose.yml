@@ -1,18 +1,18 @@
 # Quick start on a VPS:  cp .env.example .env  &&  docker compose up -d --build
 services:
-  voyage-ai:
+  altolite-ai:
     build:
       context: .
       dockerfile: Dockerfile
-    image: voyage-ai:latest
-    container_name: voyage-ai
+    image: altolite-ai:latest
+    container_name: altolite-ai
     restart: unless-stopped
     env_file: .env
     environment:
       # Pinned here so a PORT value in .env cannot desynchronize the published port mapping.
       PORT: "8000"
       # The database must live on the mounted volume, whatever .env says.
-      DATABASE_URL: sqlite:////app/data/voyage_ai.db
+      DATABASE_URL: sqlite:////app/data/altolite_ai.db
     ports:
       - "${PORT:-8000}:8000"
     volumes:

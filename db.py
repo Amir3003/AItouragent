@@ -1,4 +1,4 @@
-"""SQLite persistence for Voyage AI: versioned schema, catalog, sessions and leads.
+"""SQLite persistence for Altolite AI: versioned schema, catalog, sessions and leads.
 
 All functions here are synchronous and must be called from async code through
 `starlette.concurrency.run_in_threadpool` so the event loop is never blocked.
@@ -16,7 +16,7 @@ from typing import Any, Iterable, Iterator, Optional
 
 from schemas import Hotel, SessionState
 
-logger = logging.getLogger("voyage_ai.db")
+logger = logging.getLogger("altolite_ai.db")
 
 # Each entry upgrades the schema by one `PRAGMA user_version` step.
 MIGRATIONS: list[str] = [
@@ -75,6 +75,12 @@ MIGRATIONS: list[str] = [
     CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_leads_created ON leads(created_ts);
     CREATE INDEX IF NOT EXISTS idx_leads_dedupe ON leads(phone_digits, hotel_id, check_in);
+    """,
+    # v3 — passport qualification and lead readiness grade (all nullable: old rows stay valid)
+    """
+    ALTER TABLE leads ADD COLUMN has_valid_passports INTEGER NULL;
+    ALTER TABLE leads ADD COLUMN passport_notes TEXT NULL;
+    ALTER TABLE leads ADD COLUMN lead_grade TEXT NULL;
     """,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)
@@ -204,6 +210,7 @@ class Database:
             "departure_city", "check_in", "check_out", "nights", "adults", "children", "children_ages",
             "meal_plan", "room_id", "room_name", "flight_info", "hotel_price_kzt", "meal_price_kzt",
             "flight_price_kzt", "total_price_kzt", "total_price_usd", "comment", "session_id",
+            "has_valid_passports", "passport_notes", "lead_grade",
         ]
         payload = {**values, "children_ages": json.dumps(values["children_ages"])}
         with self.session() as conn:

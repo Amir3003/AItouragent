@@ -12,7 +12,7 @@ import time
 from collections import deque
 from typing import Callable, Optional
 
-SESSION_COOKIE = "voyage_session"
+SESSION_COOKIE = "altolite_session"
 _SID_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
 

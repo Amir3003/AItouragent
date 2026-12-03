@@ -17,7 +17,7 @@ from typing import Any, Awaitable, Callable, Optional
 
 import httpx
 
-logger = logging.getLogger("voyage_ai.llm")
+logger = logging.getLogger("altolite_ai.llm")
 
 RETRYABLE_STATUS = {408, 425, 429, 500, 502, 503, 504}
 

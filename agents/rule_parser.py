@@ -195,6 +195,48 @@ def build_slots_tolerant(raw: dict[str, Any]) -> tuple[ExtractedTravelSlots, lis
     return ExtractedTravelSlots(), issues
 
 
+# ── passport answers ─────────────────────────────────────────────────────────
+
+PASSPORT_KEY = "has_valid_passports"
+_PASSPORT_WORDS = ("паспорт", "загран", "passport", "төлқұжат", "паспорт")
+_PASSPORT_UNSURE = ("не знаю", "не уверен", "не уверена", "пока не знаю", "не проверял", "не проверяла", "not sure",
+                    "don't know", "dont know", "unsure", "білмеймін", "белгісіз")
+_PASSPORT_NO_PHRASES = ("не у всех", "не все", "оформля", "оформим", "оформит", "оформлен", "истека", "истёк", "просроч",
+                        "обменя", "замен", "not all", "don't have", "dont have", "do not have", "doesn't have",
+                        "expire", "expir", "applying", "renew", "no passport", "жоқ", "бәрінде емес", "рәсімде", "мерзімі өт")
+_PASSPORT_NO_TOKENS = {"нет", "нету", "no", "nope", "нет,"}
+_PASSPORT_YES_PHRASES = ("у всех есть", "у всех", "действующ", "в порядке", "всё есть", "все есть", "всё готово",
+                         "все готово", "есть паспорта", "all have", "everyone has", "everybody has", "all valid",
+                         "all of us", "барлығында бар", "бәрінде бар", "дайын", "жарамды")
+_PASSPORT_YES_TOKENS = {"да", "есть", "yes", "yep", "yeah", "иә", "ия", "бар", "ок", "ok", "конечно"}
+_PASSPORT_MAX_REPLY_TOKENS = 12
+
+
+def _extract_passports(message: str, text: str, tokens: list[str], expecting: Sequence[str]) -> dict[str, Any]:
+    """Recognise the answer to the passport question (RU / EN / KK).
+
+    A passport word in the message always counts; without one, only a short reply to the
+    pending question does, so an unrelated "нет" elsewhere can never flip the flag.
+    """
+    mentions = any(w in text for w in _PASSPORT_WORDS)
+    awaited = PASSPORT_KEY in expecting
+    if not mentions and not (awaited and 0 < len(tokens) <= _PASSPORT_MAX_REPLY_TOKENS):
+        return {}
+    if any(p in text for p in _PASSPORT_UNSURE):
+        return {}
+    token_set = set(tokens)
+    negative = any(p in text for p in _PASSPORT_NO_PHRASES) or bool(token_set & _PASSPORT_NO_TOKENS)
+    positive = any(p in text for p in _PASSPORT_YES_PHRASES) or bool(token_set & _PASSPORT_YES_TOKENS)
+    if not negative and not positive:
+        return {}
+    value = not negative  # any caveat ("у ребёнка нет", "оформляем") outweighs a general "да"
+    out: dict[str, Any] = {PASSPORT_KEY: value}
+    detail = " ".join(message.split())
+    if not value or len(tokens) > 4:
+        out["passport_notes"] = detail[:300]
+    return out
+
+
 # ── extractors ───────────────────────────────────────────────────────────────
 
 
@@ -510,6 +552,13 @@ def parse_message(
                 raw[slot] = numbers[0]
             elif slot == "budget_kzt" and len(numbers) == 1:
                 raw[slot] = numbers[0] * (1_000_000 if numbers[0] < 1000 else 1)
+
+    passport = _extract_passports(message, text, tokens, expecting)
+    if passport:
+        # A short, passport-only reply must not leak into other slots (e.g. "до 2030" read as a budget or date).
+        if PASSPORT_KEY in expecting and len(tokens) <= _PASSPORT_MAX_REPLY_TOKENS:
+            raw, issues, resets = {}, [], []
+        raw.update(passport)
 
     if resets:
         raw["reset_slots"] = [r for r in dict.fromkeys(resets) if r in get_args(SlotName)]

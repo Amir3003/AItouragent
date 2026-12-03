@@ -1,7 +1,7 @@
 # Render Blueprint: Dashboard -> New -> Blueprint -> pick this repository.
 services:
   - type: web
-    name: voyage-ai
+    name: altolite-ai
     runtime: docker
     dockerfilePath: ./Dockerfile
     dockerContext: .
@@ -9,14 +9,14 @@ services:
     healthCheckPath: /health
     autoDeploy: true
     disk:
-      name: voyage-ai-data
+      name: altolite-ai-data
       mountPath: /app/data
       sizeGB: 1
     envVars:
       - key: ENVIRONMENT
         value: production
       - key: DATABASE_URL
-        value: sqlite:////app/data/voyage_ai.db
+        value: sqlite:////app/data/altolite_ai.db
       - key: SESSION_SECRET_KEY
         generateValue: true
       - key: FORWARDED_ALLOW_IPS   # Render's proxy sets X-Forwarded-For; needed for per-client rate limits

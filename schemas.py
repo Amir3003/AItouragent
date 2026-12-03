@@ -1,9 +1,9 @@
-"""Pydantic v2 schemas for Voyage AI: API contracts, slots, catalog and responses."""
+"""Pydantic v2 schemas for Altolite AI: API contracts, slots, catalog and responses."""
 
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from enum import Enum
 from typing import Any, Literal, Optional, get_args
 
@@ -31,6 +31,7 @@ PreferenceTag = Literal["beachfront", "private_beach", "sandy_beach", "kids_club
 SlotName = Literal[
     "destination_country", "destination_city", "departure_city", "check_in", "nights",
     "adults", "children", "children_ages", "budget_kzt", "meal_plan", "stars_min", "preferences",
+    "has_valid_passports", "passport_notes",
 ]
 
 MAX_ADULTS = 6
@@ -39,6 +40,29 @@ MAX_NIGHTS = 30
 MAX_GUESTS = 6
 MAX_CHILD_AGE = 17
 MAX_DAYS_AHEAD = 540
+MAX_PASSPORT_NOTES = 300
+
+# Minimum remaining validity of a foreign passport after the return date, per destination.
+# 180 days is the conservative common rule; adjust a single country here if its rule differs.
+DEFAULT_PASSPORT_VALIDITY_DAYS = 180
+PASSPORT_MIN_VALIDITY_DAYS: dict[str, int] = {country: 180 for country in SUPPORTED_COUNTRIES}
+
+LeadGrade = Literal["hot", "warm", "cold"]
+
+
+def passport_min_valid_until(country: Optional[str], check_out: date) -> date:
+    """Latest-possible expiry the passports must exceed: return date + the country's minimum validity."""
+    days = PASSPORT_MIN_VALIDITY_DAYS.get(country or "", DEFAULT_PASSPORT_VALIDITY_DAYS)
+    return check_out + timedelta(days=days)
+
+
+def compute_lead_grade(has_valid_passports: Optional[bool], *, slots_complete: bool, phone_valid: bool) -> LeadGrade:
+    """Lead readiness: hot = documents confirmed and the lead is complete; cold = documents not ready."""
+    if has_valid_passports is False:
+        return "cold"
+    if has_valid_passports is True and slots_complete and phone_valid:
+        return "hot"
+    return "warm"
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
@@ -91,8 +115,10 @@ class LeadCreateRequest(BaseModel):
     departure_city: Literal["Astana", "Almaty", "Shymkent"] = "Astana"
     room_id: Optional[str] = Field(default=None, max_length=32)
     comment: Optional[str] = Field(default=None, max_length=500)
+    has_valid_passports: Optional[bool] = None
+    passport_notes: Optional[str] = Field(default=None, max_length=MAX_PASSPORT_NOTES)
 
-    clean_text_fields = field_validator("client_name", "comment", mode="before")(_clean_text)
+    clean_text_fields = field_validator("client_name", "comment", "passport_notes", mode="before")(_clean_text)
 
     @field_validator("phone")
     @classmethod
@@ -209,7 +235,9 @@ class ExtractedTravelSlots(BaseModel):
     meal_plan: Optional[MealPlan] = None
     stars_min: Optional[Literal[3, 4, 5]] = None
     preferences: list[PreferenceTag] = Field(default_factory=list, max_length=10)
-    reset_slots: list[SlotName] = Field(default_factory=list, max_length=12)
+    has_valid_passports: Optional[bool] = None
+    passport_notes: Optional[str] = Field(default=None, max_length=MAX_PASSPORT_NOTES)
+    reset_slots: list[SlotName] = Field(default_factory=list, max_length=14)
 
     @field_validator("children_ages")
     @classmethod
@@ -227,6 +255,15 @@ class ExtractedTravelSlots(BaseModel):
     @classmethod
     def _resets(cls, value: Any) -> Any:
         return _drop_unknown(set(get_args(SlotName)))(value)
+
+    @field_validator("passport_notes", mode="before")
+    @classmethod
+    def _notes(cls, value: Any) -> Any:
+        value = _clean_text(value)
+        if isinstance(value, str):
+            value = value.strip()[:MAX_PASSPORT_NOTES]
+            return value or None
+        return value
 
     @field_validator("destination_country", "destination_city", "departure_city", mode="before")
     @classmethod
@@ -263,6 +300,9 @@ class TravelContext(BaseModel):
     meal_plan: Optional[MealPlan] = None
     stars_min: Optional[Literal[3, 4, 5]] = None
     preferences: list[PreferenceTag] = Field(default_factory=list, max_length=10)
+    # Optional document readiness: never part of missing_fields(), so it cannot block the hotel search.
+    has_valid_passports: Optional[bool] = None
+    passport_notes: Optional[str] = Field(default=None, max_length=MAX_PASSPORT_NOTES)
 
     @field_validator("destination_country")
     @classmethod
@@ -494,7 +534,7 @@ class PipelineMeta(BaseModel):
     elapsed_ms: int = 0
 
 
-class VoyageItineraryResponse(BaseModel):
+class AltoliteItineraryResponse(BaseModel):
     """Response contract. Validated by the critic agent before leaving the server."""
 
     state: State
@@ -510,7 +550,7 @@ class VoyageItineraryResponse(BaseModel):
     meta: PipelineMeta = Field(default_factory=PipelineMeta)
 
     @model_validator(mode="after")
-    def _critic_rules(self, info: ValidationInfo) -> "VoyageItineraryResponse":
+    def _critic_rules(self, info: ValidationInfo) -> "AltoliteItineraryResponse":
         today = (info.context or {}).get("today") or date.today()
         if self.state != "COMPLETE":
             if self.results:
@@ -548,6 +588,8 @@ class SessionState(BaseModel):
     last_state: Optional[State] = None
     last_missing: list[str] = Field(default_factory=list)
     last_hotels: list[HotelOption] = Field(default_factory=list, max_length=5)
+    passport_asked: bool = False      # the passport question is asked at most once per session
+    passport_pending: bool = False    # the previous assistant turn asked it, so the next reply may answer it
 
 
 class RoomPrice(BaseModel):

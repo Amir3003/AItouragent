@@ -1,5 +1,5 @@
 ---
-title: Voyage AI
+title: Altolite AI
 emoji: ✈️
 colorFrom: blue
 colorTo: indigo
@@ -8,9 +8,9 @@ app_port: 7860
 pinned: false
 ---
 
-# Voyage AI
+# Altolite AI
 
-Ассистент подбора туров: пользователь описывает поездку обычным текстом («Дубай из Астаны с 20 января на 7 ночей, двое взрослых, бюджет 3 млн ₸»), а **Voyage AI** извлекает параметры, считает пакет «перелёт + отель + питание» и показывает только варианты, которые укладываются в бюджет. Цены **индикативные**: итоговый тариф подтверждает менеджер, поэтому заявка сначала уходит ему в Telegram.
+Ассистент подбора туров: пользователь описывает поездку обычным текстом («Дубай из Астаны с 20 января на 7 ночей, двое взрослых, бюджет 3 млн ₸»), а **Altolite AI** извлекает параметры, считает пакет «перелёт + отель + питание» и показывает только варианты, которые укладываются в бюджет. Цены **индикативные**: итоговый тариф подтверждает менеджер, поэтому заявка сначала уходит ему в Telegram.
 
 Языки интерфейса и ответов: русский, английский, казахский.
 
@@ -22,10 +22,10 @@ pinned: false
    ▼
 FastAPI (main.py) ── middleware: лимит тела 64 КБ, CSP/HSTS-заголовки, CORS по списку, rate limiter
    │
-   ├─ POST /api/agent/chat ──► VoyagePipeline (agents/orchestrator.py, общий дедлайн 8 с)
+   ├─ POST /api/agent/chat ──► AltolitePipeline (agents/orchestrator.py, общий дедлайн 8 с)
    │      1. IntentAndSlotExtractorAgent   LLM (JSON-режим) или локальный парсер RU/EN/KK
    │      2. RouteAndBudgetOptimizerAgent  подбор отелей, перелёты, гибкие даты ±3 дня, топ-5
-   │      3. PydanticCriticAndValidatorAgent  проверка выдачи схемой VoyageItineraryResponse + ответ
+   │      3. PydanticCriticAndValidatorAgent  проверка выдачи схемой AltoliteItineraryResponse + ответ
    ├─ POST /api/v1/reprice   точный пересчёт цены на сервере (питание, номер, дата)
    ├─ POST /api/leads        заявка → SQLite → уведомление в Telegram
    ├─ GET  /api/agent/session, POST /api/agent/reset, GET /api/v1/meta, GET /api/flights/search, GET /health
@@ -36,13 +36,15 @@ SQLite (WAL, версия схемы в PRAGMA user_version): hotels, sessions, 
 **Трёхагентный конвейер.** Линейный и ограниченный по времени: цикла «агент ↔ агент» нет, LLM вызывается не больше двух раз за запрос.
 - *Извлечение слотов.* С API-ключом: JSON-режим, строгая валидация `ExtractedTravelSlots.model_validate_json()`, один self-correction retry с текстом ошибки Pydantic, повторы на 429/5xx/таймаутах с экспоненциальной паузой и circuit breaker. При сбое — откат на детерминированный парсер с записью причины в лог. Без ключей парсер работает сам (линейное время, защищён от ReDoS).
 - *Подбор.* Единая формула `total = hotel + meal + flight` (`pricing_engine.py`); бюджет проверяется по **итоговой** цене, иначе ответ `BUDGET_MISMATCH` с минимальной суммой.
-- *Критик.* Схема `VoyageItineraryResponse` запрещает варианты дороже бюджета, даты в прошлом и некорректный состав гостей; ответ формируется на языке запроса.
+- *Критик.* Схема `AltoliteItineraryResponse` запрещает варианты дороже бюджета, даты в прошлом и некорректный состав гостей; ответ формируется на языке запроса.
 
 **Pydantic v2** используется на всех границах: запросы (`ChatRequest`, `LeadCreateRequest`, `RepriceRequest`), слоты, каталог, ответы. Цена и название отеля в заявке всегда пересчитываются на сервере по `hotel_id`.
 
-**Сессии.** Идентификатор выдаёт сервер (`secrets.token_urlsafe(32)`), cookie `voyage_session` подписана HMAC, HttpOnly, SameSite=Lax; TTL 24 часа, просроченные сессии удаляет фоновая задача.
+**Сессии.** Идентификатор выдаёт сервер (`secrets.token_urlsafe(32)`), cookie `altolite_session` подписана HMAC, HttpOnly, SameSite=Lax; TTL 24 часа, просроченные сессии удаляет фоновая задача.
 
-**Telegram.** Каждая заявка сохраняется в `leads` (`status=new`) и отправляется менеджеру русскоязычным сообщением. Без `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` заявка всё равно сохраняется со статусом уведомления `pending_notification`.
+**Загранпаспорта.** Когда подборка показана, ассистент один раз за сессию спрашивает, у всех ли туристов есть действующие загранпаспорта, и называет точную дату: возвращение + минимальный срок (`PASSPORT_MIN_VALIDITY_DAYS` в `schemas.py`, по умолчанию 180 дней). Вопрос не блокирует подбор. Ответ («да, у всех есть», «ребёнку оформляем») распознаётся на русском, английском и казахском и сохраняется в `has_valid_passports` / `passport_notes`. В форме заявки есть переключатель статуса паспортов; сервер сам считает `lead_grade`: `hot` (паспорта подтверждены), `warm` (не уточнено), `cold` (документы нужно готовить).
+
+**Telegram.** Каждая заявка сохраняется в `leads` (`status=new`) и отправляется менеджеру русскоязычным сообщением: карточка с оценкой лида, статусом паспортов и готовым текстом для клиента в WhatsApp (блок `<pre>`, копируется одним нажатием). Эмодзи используются только в этом сообщении, веб-интерфейс построен на векторных SVG-иконках. Без `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` заявка всё равно сохраняется со статусом уведомления `pending_notification`.
 
 ## Переменные окружения
 
@@ -52,7 +54,7 @@ SQLite (WAL, версия схемы в PRAGMA user_version): hotels, sessions, 
 |---|---|
 | `ENVIRONMENT` | `development` или `production`. В production: `Secure`-cookie, HSTS, отключены `/docs`, `/redoc`, `/openapi.json` |
 | `SESSION_SECRET_KEY` | HMAC-ключ cookie, ≥ 32 символов. Если не задан, контейнер сгенерирует ключ и сохранит в `/app/data/.session_secret` |
-| `DATABASE_URL` | `sqlite:///./voyage_ai.db` локально; в Docker всегда `sqlite:////app/data/voyage_ai.db` |
+| `DATABASE_URL` | `sqlite:///./altolite_ai.db` локально; в Docker всегда `sqlite:////app/data/altolite_ai.db` |
 | `OPENROUTER_API_KEY`, `GEMINI_API_KEY` | необязательно: LLM-извлечение слотов |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | необязательно: уведомления о заявках |
 | `KZT_PER_USD` | индикативный курс |
@@ -63,13 +65,13 @@ SQLite (WAL, версия схемы в PRAGMA user_version): hotels, sessions, 
 ## Способ 1. Docker Compose (локально или VPS)
 
 ```bash
-git clone https://github.com/Amir3003/AItouragent.git voyage-ai && cd voyage-ai
+git clone https://github.com/Amir3003/AItouragent.git altolite-ai && cd altolite-ai
 cp .env.example .env          # при желании добавьте ключи LLM и Telegram
 docker compose up -d --build
 curl http://localhost:8000/health
 ```
 
-База `voyage_ai.db` лежит в `./data` и переживает пересборку контейнера. Резервная копия — копирование каталога `data/` (при работающем сервисе берите все файлы `voyage_ai.db*`).
+База `altolite_ai.db` лежит в `./data` и переживает пересборку контейнера. Резервная копия — копирование каталога `data/` (при работающем сервисе берите все файлы `altolite_ai.db*`).
 
 Публичный сервер:
 - Поставьте перед контейнером HTTPS-прокси (Caddy, nginx) и в `.env` укажите `ENVIRONMENT=production`. В production cookie получает флаг `Secure`: по обычному HTTP браузер её не примет и беседа не сохранится. Для проверки по HTTP оставьте `ENVIRONMENT=development`.
@@ -79,7 +81,7 @@ curl http://localhost:8000/health
 Пример Caddy (`Caddyfile`):
 
 ```
-voyage-ai.kz {
+altoliteai.com {
     reverse_proxy 127.0.0.1:8000
 }
 ```
@@ -92,12 +94,12 @@ voyage-ai.kz {
 
 1. Render Dashboard → **New → Blueprint** → выберите репозиторий.
 2. Заполните секреты, помеченные `sync: false`: `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (все необязательны).
-3. Blueprint создаст сервис `voyage-ai` на `Dockerfile`, постоянный диск `voyage-ai-data` в `/app/data`, health check `/health` и сгенерирует `SESSION_SECRET_KEY`.
+3. Blueprint создаст сервис `altolite-ai` на `Dockerfile`, постоянный диск `altolite-ai-data` в `/app/data`, health check `/health` и сгенерирует `SESSION_SECRET_KEY`.
 
 `render.yaml` использует `plan: starter`, потому что постоянные диски есть только на платных тарифах. Диск ограничивает сервис одним экземпляром — это совпадает с архитектурой (rate limiter и блокировки сессий живут в памяти процесса).
 
 **Бесплатный тариф (без диска).** Используйте `render.free.yaml`: в мастере Blueprint укажите путь к файлу `render.free.yaml` либо создайте Web Service вручную (Runtime: Docker, Health Check Path: `/health`) с переменными ниже. Приложение работает и без диска: `/app/data` есть в образе и принадлежит `appuser`. Ограничения бесплатного плана:
-- файловая система эфемерна: база `voyage_ai.db` создаётся заново при каждом деплое, рестарте и пробуждении, поэтому заявки и сессии чата в ней не переживают перезапуск — сохраняйте заявки через Telegram;
+- файловая система эфемерна: база `altolite_ai.db` создаётся заново при каждом деплое, рестарте и пробуждении, поэтому заявки и сессии чата в ней не переживают перезапуск — сохраняйте заявки через Telegram;
 - сервис засыпает после ~15 минут без трафика, первый запрос после этого идёт 30–60 секунд.
 
 **Переменные окружения для ручного создания сервиса на Render**
@@ -105,7 +107,7 @@ voyage-ai.kz {
 | Переменная | Значение |
 |---|---|
 | `ENVIRONMENT` | `production` |
-| `DATABASE_URL` | `sqlite:////app/data/voyage_ai.db` |
+| `DATABASE_URL` | `sqlite:////app/data/altolite_ai.db` |
 | `SESSION_SECRET_KEY` | любая случайная строка ≥ 32 символов (`python -c "import secrets; print(secrets.token_hex(32))"`) или кнопка *Generate* |
 | `FORWARDED_ALLOW_IPS` | `*` |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | токен бота и id чата менеджера (необязательно) |
@@ -118,7 +120,7 @@ voyage-ai.kz {
 
 1. **New Project → Deploy from GitHub repo** — Railway найдёт `Dockerfile` сам.
 2. **Settings → Volumes**: добавьте том с точкой монтирования `/app/data`.
-3. **Variables**: `ENVIRONMENT=production`, `DATABASE_URL=sqlite:////app/data/voyage_ai.db`, `FORWARDED_ALLOW_IPS=*`, при необходимости ключи LLM и Telegram. `SESSION_SECRET_KEY` можно не задавать — ключ будет сгенерирован и сохранён на томе.
+3. **Variables**: `ENVIRONMENT=production`, `DATABASE_URL=sqlite:////app/data/altolite_ai.db`, `FORWARDED_ALLOW_IPS=*`, при необходимости ключи LLM и Telegram. `SESSION_SECRET_KEY` можно не задавать — ключ будет сгенерирован и сохранён на томе.
 4. **Settings → Healthcheck Path**: `/health`. **Networking → Generate Domain** даёт публичный HTTPS-адрес.
 
 ## Что делает образ

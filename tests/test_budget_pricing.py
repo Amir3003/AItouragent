@@ -9,7 +9,7 @@ import pricing_engine as pe
 from agents.critic import PydanticCriticAndValidatorAgent
 from agents.optimizer import RouteAndBudgetOptimizerAgent, SearchCriteria
 from catalog import build_catalog
-from schemas import SUPPORTED_COUNTRIES, VoyageItineraryResponse
+from schemas import SUPPORTED_COUNTRIES, AltoliteItineraryResponse
 from tests.conftest import future, search_message
 
 TODAY = date.today()
@@ -134,10 +134,10 @@ def test_critic_schema_rejects_over_budget_and_past_dates():
     payload = good.model_dump(mode="json")
     payload["slots"]["budget_kzt"] = option.total_price_kzt - 1
     with pytest.raises(ValidationError, match="exceeds budget"):
-        VoyageItineraryResponse.model_validate(payload, context={"today": TODAY})
+        AltoliteItineraryResponse.model_validate(payload, context={"today": TODAY})
     payload["slots"]["budget_kzt"] = option.total_price_kzt
     with pytest.raises(ValidationError, match="in the past"):
-        VoyageItineraryResponse.model_validate(payload, context={"today": option.check_in + timedelta(days=1)})
+        AltoliteItineraryResponse.model_validate(payload, context={"today": option.check_in + timedelta(days=1)})
 
 
 def test_critic_drops_options_that_break_rules():

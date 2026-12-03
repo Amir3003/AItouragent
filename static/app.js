@@ -1,5 +1,5 @@
 /**
- * Voyage AI — frontend client.
+ * Altolite AI — frontend client.
  * No inline handlers, no innerHTML with untrusted data (all server text goes through esc()).
  */
 'use strict';
@@ -7,14 +7,18 @@
 // ── helpers ──────────────────────────────────────────────────────────────────
 const $ = (id) => document.getElementById(id);
 const LANGS = ['en', 'ru', 'kk'];
-const LANG_KEY = 'voyage_ai_lang';
-const SESSION_HINT_KEY = 'voyage_ai_session'; // "a conversation exists" hint only; the real session is an HttpOnly cookie
+const LANG_KEY = 'altolite_ai_lang';
+const SESSION_HINT_KEY = 'altolite_ai_session'; // "a conversation exists" hint only; the real session is an HttpOnly cookie
 
 const store = {
   get(key) { try { return window.localStorage.getItem(key); } catch (_) { return null; } },
   set(key, value) { try { window.localStorage.setItem(key, value); } catch (_) { /* private mode */ } },
   remove(key) { try { window.localStorage.removeItem(key); } catch (_) { /* private mode */ } },
 };
+
+// Strict vector icons: no system emoji or pictographic glyphs anywhere in the web UI.
+const ICON_CHECK = '<svg class="icon" viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M3.2 8.4l3 3 6.6-6.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_STAR = '<svg class="icon" viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M8 1.4l1.9 4.1 4.5.5-3.3 3 .9 4.4L8 11.3l-4 2.1.9-4.4-3.3-3 4.5-.5z" fill="currentColor"/></svg>';
 
 const state = {
   lang: 'en',
@@ -342,9 +346,9 @@ function mealButtons(h) {
   return (h.available_meals || []).map((plan) => {
     const active = plan === h.meal_plan;
     const delta = (h.meal_totals && h.meal_totals[plan] !== undefined) ? h.meal_totals[plan] - h.total_price_kzt : 0;
-    const tag = active ? '✓' : `${delta >= 0 ? '+' : '−'}${Math.abs(Math.round(delta / 1000))}K`;
+    const tag = active ? ICON_CHECK : esc(`${delta >= 0 ? '+' : '−'}${Math.abs(Math.round(delta / 1000))}K`);
     const title = t(`meal_${plan}_title`);
-    return `<button class="meal-btn${active ? ' active' : ''}" type="button" data-action="meal" data-hotel-id="${esc(h.id)}" data-meal="${esc(plan)}" title="${esc(title)}" aria-pressed="${active}">${esc(plan)} <span class="meal-delta">${esc(tag)}</span></button>`;
+    return `<button class="meal-btn${active ? ' active' : ''}" type="button" data-action="meal" data-hotel-id="${esc(h.id)}" data-meal="${esc(plan)}" title="${esc(title)}" aria-pressed="${active}">${esc(plan)} <span class="meal-delta">${tag}</span></button>`;
   }).join('');
 }
 
@@ -372,9 +376,9 @@ function cardHtml(h, index) {
       <div class="hotel-card-heading">
         <div>
           <h3>${esc(h.hotel_name)}</h3>
-          <p>${esc(h.country_city)} · ${esc(h.stars)}★ · ${esc(t(`meal_${h.meal_plan}_title`))}</p>
+          <p>${esc(h.country_city)} · ${esc(h.stars)} ${ICON_STAR} · ${esc(t(`meal_${h.meal_plan}_title`))}</p>
         </div>
-        <div class="rating-badge">★ ${esc(h.rating)}</div>
+        <div class="rating-badge">${ICON_STAR} ${esc(h.rating)}</div>
       </div>
       <div class="hotel-flight-card">
         <div class="hfc-header">
@@ -500,7 +504,7 @@ function roomHtml(room, h) {
   const isRu = state.lang !== 'en';
   const selected = room.id === h.room_id;
   const chips = [
-    ...(room.amenities_included || []).map((a) => `<li class="room-amenity included"><span class="amenity-icon">✓</span>${esc(translateAmenity(a, isRu))}</li>`),
+    ...(room.amenities_included || []).map((a) => `<li class="room-amenity included"><span class="amenity-icon">${ICON_CHECK}</span>${esc(translateAmenity(a, isRu))}</li>`),
     ...(room.amenities_excluded || []).map((a) => `<li class="room-amenity excluded">${esc(translateAmenity(a, isRu))}</li>`),
   ].join('');
   const delta = room.price_delta_kzt;
@@ -540,7 +544,7 @@ function renderHotelModal() {
       <div>
         <span class="eyebrow cyan">${esc(t(`badge_${h.badge}`) === `badge_${h.badge}` ? t('badge_recommended') : t(`badge_${h.badge}`))}</span>
         <h2>${esc(h.hotel_name)}</h2>
-        <p>${esc(h.country_city)} · ${esc(h.stars)}★ · ★ ${esc(h.rating)} (${esc(fmtNum.format(h.reviews_count))})</p>
+        <p>${esc(h.country_city)} · ${esc(h.stars)} ${ICON_STAR} · ${ICON_STAR} ${esc(h.rating)} (${esc(fmtNum.format(h.reviews_count))})</p>
       </div>
       <button class="icon-button close-button" type="button" data-close-modal="hotel-modal" aria-label="Close">×</button>
     </div>
@@ -679,7 +683,26 @@ function openBooking(h) {
   $('booking-form-view').classList.remove('hidden');
   $('booking-success').classList.add('hidden');
   bookingSubmit.disabled = false;
+  prefillPassports();
   Modals.open(bookingModal);
+}
+
+// Passport readiness: prefilled from what the guest already said in the chat, always optional.
+function prefillPassports() {
+  const known = state.slots && state.slots.has_valid_passports;
+  const value = known === true ? 'yes' : known === false ? 'no' : 'unknown';
+  const radio = bookingForm.querySelector(`input[name="passports"][value="${value}"]`);
+  if (radio) radio.checked = true;
+  $('passport-notes').value = (state.slots && state.slots.passport_notes) || '';
+}
+
+function passportPayload() {
+  const choice = (bookingForm.querySelector('input[name="passports"]:checked') || {}).value;
+  const notes = $('passport-notes').value.trim();
+  return {
+    has_valid_passports: choice === 'yes' ? true : choice === 'no' ? false : null,
+    passport_notes: notes || null,
+  };
 }
 
 $('modal-close').addEventListener('click', () => Modals.close(bookingModal));
@@ -716,7 +739,7 @@ bookingForm.addEventListener('submit', async (e) => {
       body: {
         client_name: name, phone, hotel_id: h.id, nights: h.nights, adults: h.adults, children: h.children,
         children_ages: h.children_ages, meal_plan: h.meal_plan, check_in: h.check_in,
-        departure_city: h.flight.departure_city, room_id: h.room_id,
+        departure_city: h.flight.departure_city, room_id: h.room_id, ...passportPayload(),
       },
     });
     // Success is shown only after the server answered 200 and stored the request.
@@ -724,6 +747,7 @@ bookingForm.addEventListener('submit', async (e) => {
     $('booking-form-view').classList.add('hidden');
     $('booking-success').classList.remove('hidden');
     bookingForm.reset();
+    prefillPassports();
   } catch (err) {
     showBookingError(errorMessage(err));
     bookingSubmit.disabled = false;

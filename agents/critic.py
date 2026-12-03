@@ -1,6 +1,6 @@
 """Agent 3 — PydanticCriticAndValidatorAgent.
 
-Validates the optimizer's output against `VoyageItineraryResponse` (no option
+Validates the optimizer's output against `AltoliteItineraryResponse` (no option
 above budget, no past dates, sane party) and writes the user-facing reply in
 the request language. Rejected options are dropped, never shown.
 """
@@ -21,10 +21,10 @@ from schemas import (
     Lang,
     PipelineMeta,
     TravelContext,
-    VoyageItineraryResponse,
+    AltoliteItineraryResponse,
 )
 
-logger = logging.getLogger("voyage_ai.critic")
+logger = logging.getLogger("altolite_ai.critic")
 
 _BLOCKING_MISSING_ORDER = ["destination_country", "check_in", "nights", "adults", "children_ages", "budget_kzt"]
 
@@ -74,19 +74,19 @@ class PydanticCriticAndValidatorAgent:
     def _party(self, lang: Lang, adults: int, children: int) -> str:
         return msg.party(lang, adults, children)
 
-    def _response(self, **kwargs) -> VoyageItineraryResponse:
+    def _response(self, **kwargs) -> AltoliteItineraryResponse:
         today: date = kwargs.pop("today")
-        return VoyageItineraryResponse.model_validate(kwargs, context={"today": today})
+        return AltoliteItineraryResponse.model_validate(kwargs, context={"today": today})
 
     # ── entry points ─────────────────────────────────────────────────────────
-    def greeting(self, lang: Lang, ctx: TravelContext, meta: PipelineMeta, today: date) -> VoyageItineraryResponse:
+    def greeting(self, lang: Lang, ctx: TravelContext, meta: PipelineMeta, today: date) -> AltoliteItineraryResponse:
         return self._response(
             state="INCOMPLETE", reply=msg.T[lang]["greeting"], lang=lang, missing_fields=ctx.missing_fields(),
             slots=ctx, prompts=msg.seasonal_prompts(lang, today), disclaimer=msg.T[lang]["disclaimer"],
             meta=meta, today=today,
         )
 
-    def error_response(self, lang: Lang, ctx: TravelContext, meta: PipelineMeta, today: date) -> VoyageItineraryResponse:
+    def error_response(self, lang: Lang, ctx: TravelContext, meta: PipelineMeta, today: date) -> AltoliteItineraryResponse:
         return self._response(
             state="INCOMPLETE", reply=msg.T[lang]["error"], lang=lang, missing_fields=ctx.missing_fields(),
             slots=ctx, prompts=msg.seasonal_prompts(lang, today), disclaimer=msg.T[lang]["disclaimer"],
@@ -103,7 +103,7 @@ class PydanticCriticAndValidatorAgent:
         meta: PipelineMeta,
         today: date,
         departure_assumed: bool,
-    ) -> VoyageItineraryResponse:
+    ) -> AltoliteItineraryResponse:
         issues_out = self._issues_out(lang, issues)
         issue_lines = [i.message for i in issues_out]
         prompts = msg.seasonal_prompts(lang, today)

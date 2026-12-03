@@ -70,10 +70,10 @@ def test_production_refuses_weak_secret(tmp_path):
 
 
 def test_cors_allows_only_configured_origins(client_factory):
-    c = client_factory(allowed_origins="https://voyage-ai.kz,*")
-    ok = c.options("/api/agent/chat", headers={"Origin": "https://voyage-ai.kz", "Access-Control-Request-Method": "POST"})
+    c = client_factory(allowed_origins="https://altoliteai.com,*")
+    ok = c.options("/api/agent/chat", headers={"Origin": "https://altoliteai.com", "Access-Control-Request-Method": "POST"})
     bad = c.options("/api/agent/chat", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
-    assert ok.headers.get("access-control-allow-origin") == "https://voyage-ai.kz"
+    assert ok.headers.get("access-control-allow-origin") == "https://altoliteai.com"
     assert "access-control-allow-origin" not in bad.headers
     assert "*" not in c.app.state.settings.origins
 
@@ -98,7 +98,7 @@ def test_frontend_api_wrapper_has_timeout_and_abort():
 
 
 def test_index_is_served_and_static_dir_is_not_listable(client):
-    assert client.get("/").status_code == 200 and "Voyage AI" in client.get("/").text
+    assert client.get("/").status_code == 200 and "Altolite AI" in client.get("/").text
     assert client.get("/static/").status_code == 404
     assert client.get("/static/../main.py").status_code in (400, 404)
 

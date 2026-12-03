@@ -49,7 +49,7 @@ BADGE_WHY: dict[str, dict[str, str]] = {
 
 T: dict[str, dict[str, str]] = {
     "ru": {
-        "greeting": "Здравствуйте! Я ассистент Voyage AI. Расскажите, куда хотите поехать, на сколько ночей, с каким составом гостей и бюджетом — подберу пакетные туры.",
+        "greeting": "Здравствуйте! Я ассистент Altolite AI. Расскажите, куда хотите поехать, на сколько ночей, с каким составом гостей и бюджетом — подберу пакетные туры.",
         "understood": "Принято:",
         "ask_missing": "Чтобы подобрать варианты, уточните, пожалуйста: {items}. Например: «Дубай, с 20 января на 7 ночей, 2 взрослых, бюджет 1,5 млн ₸».",
         "ask_children_ages": "Укажите, пожалуйста, возраст каждого ребёнка ({n}) — от этого зависят стоимость перелёта и размещения.",
@@ -68,15 +68,18 @@ T: dict[str, dict[str, str]] = {
         "invalid_input": "Не удалось разобрать часть запроса — уже собранные параметры сохранены.",
         "invalid_generic": "Не удалось распознать значение поля «{field}».",
         "budget_mismatch": "На {nights} ночей в направлении «{country}» для {guests} гостей самый доступный пакет (перелёт + отель) начинается от {min} ₸ (~${usd}) — {hotel}. Ваш бюджет: {budget} ₸. Увеличьте бюджет, сократите срок или выберите другое направление.",
-        "complete": "Подборка готова ({n}): {country}, {nights} ночей ({check_in} – {check_out}), {party}. Все они укладываются в бюджет {budget} ₸: полный пакет (перелёт + проживание + питание) стоит от {min} до {max} ₸. Главная рекомендация — {name} ({stars}★, рейтинг {rating}) за {total} ₸: {why}.",
+        "complete": "Подборка готова ({n}): {country}, {nights} ночей ({check_in} – {check_out}), {party}. Все они укладываются в бюджет {budget} ₸: полный пакет (перелёт + проживание + питание) стоит от {min} до {max} ₸. Главная рекомендация — {name} ({stars} зв., рейтинг {rating}) за {total} ₸: {why}.",
         "note_departure": "Вылет — из {city} (по умолчанию).",
         "note_meal": "Питание — базовое для каждого отеля; его можно изменить в карточке.",
-        "note_relaxed": "Отелей {stars}★ и выше в рамках бюджета меньше пяти, поэтому показаны и более простые варианты.",
+        "note_relaxed": "Отелей {stars} зв. и выше в рамках бюджета меньше пяти, поэтому показаны и более простые варианты.",
         "disclaimer": "Индикативный расчёт пакетной стоимости: тариф актуализирует менеджер при подтверждении.",
         "error": "Сервис временно перегружен. Пожалуйста, повторите запрос через несколько секунд.",
+        "passport_question": "Подскажите, у всех ли туристов есть действующие загранпаспорта со сроком действия не менее 6 месяцев после возвращения (до {date})?",
+        "passport_yes": "Отлично, документы в порядке — можно оформлять заявку.",
+        "passport_no": "Приняли: с паспортами нужна подготовка. Менеджер подскажет по срокам оформления; выбранный вариант можно зарезервировать заранее.",
     },
     "en": {
-        "greeting": "Hello! I'm the Voyage AI assistant. Tell me where you'd like to go, for how many nights, with how many guests and what budget — I'll put together package options.",
+        "greeting": "Hello! I'm the Altolite AI assistant. Tell me where you'd like to go, for how many nights, with how many guests and what budget — I'll put together package options.",
         "understood": "Noted:",
         "ask_missing": "To find options, please tell me: {items}. For example: \"Dubai from Jan 20 for 7 nights, 2 adults, budget 1.5M KZT\".",
         "ask_children_ages": "Please tell me the age of each child ({n}) — flight and room pricing depends on it.",
@@ -95,15 +98,18 @@ T: dict[str, dict[str, str]] = {
         "invalid_input": "Part of the request could not be understood — everything collected so far is kept.",
         "invalid_generic": "Could not recognise the value for \"{field}\".",
         "budget_mismatch": "For {nights} nights in {country} for {guests} guests the most affordable package (flight + hotel) starts at {min} KZT (~${usd}) — {hotel}. Your budget is {budget} KZT. Please raise the budget, shorten the stay or pick another destination.",
-        "complete": "Your selection is ready ({n} options): {country}, {nights} nights ({check_in} – {check_out}), {party}. All fit your {budget} KZT budget: the full package (flight + stay + meals) costs {min} to {max} KZT. Top pick — {name} ({stars}★, rated {rating}) at {total} KZT: {why}.",
+        "complete": "Your selection is ready ({n} options): {country}, {nights} nights ({check_in} – {check_out}), {party}. All fit your {budget} KZT budget: the full package (flight + stay + meals) costs {min} to {max} KZT. Top pick — {name} ({stars}-star, rated {rating}) at {total} KZT: {why}.",
         "note_departure": "Departure from {city} (default).",
         "note_meal": "Meals use each hotel's base plan; you can change it on the card.",
-        "note_relaxed": "Fewer than five {stars}★+ hotels fit the budget, so simpler options are included too.",
+        "note_relaxed": "Fewer than five {stars}-star and higher hotels fit the budget, so simpler options are included too.",
         "disclaimer": "Indicative package pricing: a manager confirms the final tariff at booking.",
         "error": "The service is busy right now. Please try again in a few seconds.",
+        "passport_question": "Does every traveller hold a valid passport that stays valid for at least 6 months after the return date (until {date})?",
+        "passport_yes": "Great, the documents are in order — you can submit a request.",
+        "passport_no": "Noted: the passports need some preparation. A manager will advise on renewal timing; the selected option can still be reserved in advance.",
     },
     "kk": {
-        "greeting": "Сәлеметсіз бе! Мен Voyage AI көмекшісімін. Қай бағытқа, қанша түнге, қанша қонақпен және қандай бюджетпен барғыңыз келетінін айтыңыз — пакеттік турларды таңдаймын.",
+        "greeting": "Сәлеметсіз бе! Мен Altolite AI көмекшісімін. Қай бағытқа, қанша түнге, қанша қонақпен және қандай бюджетпен барғыңыз келетінін айтыңыз — пакеттік турларды таңдаймын.",
         "understood": "Қабылданды:",
         "ask_missing": "Нұсқаларды таңдау үшін нақтылаңыз: {items}. Мысалы: «Дубай, 20 қаңтардан 7 түнге, 2 ересек, бюджет 1,5 млн ₸».",
         "ask_children_ages": "Әр баланың жасын көрсетіңіз ({n}) — ұшақ пен орналасу бағасы соған байланысты.",
@@ -122,12 +128,15 @@ T: dict[str, dict[str, str]] = {
         "invalid_input": "Сұраныстың бір бөлігі түсініксіз болды — жиналған параметрлер сақталды.",
         "invalid_generic": "«{field}» өрісінің мәнін тану мүмкін болмады.",
         "budget_mismatch": "«{country}» бағытына {nights} түнге {guests} қонаққа ең қолжетімді пакет (ұшақ + қонақ үй) {min} ₸ (~${usd}) бастап — {hotel}. Сіздің бюджет: {budget} ₸. Бюджетті арттырыңыз, түн санын азайтыңыз немесе басқа бағыт таңдаңыз.",
-        "complete": "Таңдау дайын ({n} нұсқа): {country}, {nights} түн ({check_in} – {check_out}), {party}. Барлығы {budget} ₸ бюджетке сыяды: толық пакет (ұшақ + тұру + тамақ) {min} – {max} ₸. Басты ұсыныс — {name} ({stars}★, рейтинг {rating}), {total} ₸: {why}.",
+        "complete": "Таңдау дайын ({n} нұсқа): {country}, {nights} түн ({check_in} – {check_out}), {party}. Барлығы {budget} ₸ бюджетке сыяды: толық пакет (ұшақ + тұру + тамақ) {min} – {max} ₸. Басты ұсыныс — {name} ({stars} жұлдыз, рейтинг {rating}), {total} ₸: {why}.",
         "note_departure": "Ұшу қаласы — {city} (әдепкі).",
         "note_meal": "Тамақтану — әр қонақ үйдің базалық тарифі; карточкада өзгертуге болады.",
-        "note_relaxed": "Бюджетке сыятын {stars}★ және одан жоғары қонақ үйлер бестен аз, сондықтан қарапайым нұсқалар да көрсетілді.",
+        "note_relaxed": "Бюджетке сыятын {stars} жұлдыз және одан жоғары қонақ үйлер бестен аз, сондықтан қарапайым нұсқалар да көрсетілді.",
         "disclaimer": "Бұл — индикативті есеп: тарифті брондау кезінде менеджер нақтылайды.",
         "error": "Сервис қазір бос емес. Бірнеше секундтан кейін қайталап көріңіз.",
+        "passport_question": "Барлық туристерде қайту күнінен кейін кемінде 6 ай жарамды шетелдік төлқұжат бар ма ({date} дейін)?",
+        "passport_yes": "Тамаша, құжаттар дұрыс — өтінім қалдыруға болады.",
+        "passport_no": "Түсінікті: төлқұжаттарды дайындау қажет. Менеджер рәсімдеу мерзімін айтады; таңдалған нұсқаны алдын ала брондауға болады.",
     },
 }
 
@@ -149,6 +158,10 @@ def party(lang: str, adults: int, children: int) -> str:
         return f"ересек: {adults}" + (f", бала: {children}" if children else "")
     text = f"{adults} adult{'s' if adults != 1 else ''}"
     return text + (f", {children} child{'ren' if children != 1 else ''}" if children else "")
+
+
+def passport_question(lang: str, until: date) -> str:
+    return T[lang]["passport_question"].format(date=until.strftime("%d.%m.%Y"))
 
 
 def render(lang: str, key: str, **params: Any) -> str:

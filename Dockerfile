@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Voyage AI — production image (Render / Railway / any VPS).
+# Altolite AI — production image (Render / Railway / any VPS).
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     ENVIRONMENT=production \
-    DATABASE_URL=sqlite:////app/data/voyage_ai.db
+    DATABASE_URL=sqlite:////app/data/altolite_ai.db
 
 WORKDIR /app
 

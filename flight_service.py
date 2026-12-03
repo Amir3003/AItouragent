@@ -20,7 +20,7 @@ import pricing_engine as pe
 from config import Settings
 from schemas import DEPARTURE_CITIES, FlightInfo, FlightSearchParams
 
-logger = logging.getLogger("voyage_ai.flights")
+logger = logging.getLogger("altolite_ai.flights")
 
 _IATA_TO_COUNTRY = {route[1]: country for country, route in pe.FLIGHT_ROUTES.items()}
 _DURATION_RE = re.compile(r"^PT(?:(\d{1,2})H)?(?:(\d{1,2})M)?$")

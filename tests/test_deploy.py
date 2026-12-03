@@ -30,7 +30,7 @@ def test_dockerfile_is_a_production_python_311_slim_image():
     run = " ".join(of("RUN"))
     assert "appuser" in run and "useradd" in run and "mkdir -p /app/data" in run and "chown -R appuser:appuser /app/data" in run
     env = " ".join(of("ENV"))
-    assert "ENVIRONMENT=production" in env and "DATABASE_URL=sqlite:////app/data/voyage_ai.db" in env
+    assert "ENVIRONMENT=production" in env and "DATABASE_URL=sqlite:////app/data/altolite_ai.db" in env
     assert "PYTHONUNBUFFERED=1" in env and "PIP_NO_CACHE_DIR=1" in env
     assert of("COPY")[0] == "requirements.txt ." and "pip install -r requirements.txt" in run   # dependency layer cached first
 
@@ -69,13 +69,13 @@ def test_runtime_files_referenced_by_the_image_exist_and_are_executable():
 
 def test_compose_file():
     cfg = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
-    svc = cfg["services"]["voyage-ai"]
+    svc = cfg["services"]["altolite-ai"]
     assert svc["build"]["dockerfile"] == "Dockerfile" and svc["build"]["context"] == "."
     assert svc["restart"] == "unless-stopped"
     assert svc["ports"] == ["${PORT:-8000}:8000"]
     assert svc["env_file"] == ".env"
     assert svc["volumes"] == ["./data:/app/data"]
-    assert svc["environment"]["DATABASE_URL"] == "sqlite:////app/data/voyage_ai.db"
+    assert svc["environment"]["DATABASE_URL"] == "sqlite:////app/data/altolite_ai.db"
     assert svc["environment"]["PORT"] == "8000"                       # container port stays in sync with the mapping
 
 
@@ -90,18 +90,18 @@ def test_compose_file_passes_docker_compose_config(tmp_path):
     if "docker API" in result.stderr:
         pytest.skip("docker daemon not required but CLI unusable")
     assert result.returncode == 0, result.stderr
-    assert "voyage-ai:" in result.stdout and "target: /app/data" in result.stdout
+    assert "altolite-ai:" in result.stdout and "target: /app/data" in result.stdout
 
 
 def test_render_blueprint():
     cfg = yaml.safe_load((ROOT / "render.yaml").read_text())
     (svc,) = cfg["services"]
-    assert svc["type"] == "web" and svc["name"] == "voyage-ai" and svc["runtime"] == "docker"
+    assert svc["type"] == "web" and svc["name"] == "altolite-ai" and svc["runtime"] == "docker"
     assert svc["dockerfilePath"] == "./Dockerfile" and svc["healthCheckPath"] == "/health"
-    assert svc["disk"]["name"] == "voyage-ai-data" and svc["disk"]["mountPath"] == "/app/data" and svc["disk"]["sizeGB"] >= 1
+    assert svc["disk"]["name"] == "altolite-ai-data" and svc["disk"]["mountPath"] == "/app/data" and svc["disk"]["sizeGB"] >= 1
     env = {e["key"]: e for e in svc["envVars"]}
     assert env["ENVIRONMENT"]["value"] == "production"
-    assert env["DATABASE_URL"]["value"] == "sqlite:////app/data/voyage_ai.db"
+    assert env["DATABASE_URL"]["value"] == "sqlite:////app/data/altolite_ai.db"
     assert env["SESSION_SECRET_KEY"]["generateValue"] is True and "value" not in env["SESSION_SECRET_KEY"]
     for secret in ("OPENROUTER_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
         assert env[secret]["sync"] is False and "value" not in env[secret]   # prompted in the dashboard, never committed
@@ -177,16 +177,16 @@ def test_readme_starts_with_valid_hugging_face_frontmatter():
     assert text.startswith("---\n")
     block, _, rest = text[4:].partition("\n---\n")
     meta = yaml.safe_load(block)
-    assert meta == {"title": "Voyage AI", "emoji": "✈️", "colorFrom": "blue", "colorTo": "indigo",
+    assert meta == {"title": "Altolite AI", "emoji": "✈️", "colorFrom": "blue", "colorTo": "indigo",
                     "sdk": "docker", "app_port": 7860, "pinned": False}
-    assert rest.lstrip().startswith("# Voyage AI")
+    assert rest.lstrip().startswith("# Altolite AI")
 
 
 def test_container_defaults_to_port_7860_and_user_1000():
     dockerfile = (ROOT / "Dockerfile").read_text()
     assert "EXPOSE 7860" in dockerfile and "--uid 1000" in dockerfile and "--gid 1000" in dockerfile
     assert "10001" not in dockerfile
-    assert yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["voyage-ai"]["environment"]["PORT"] == "8000"
+    assert yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["altolite-ai"]["environment"]["PORT"] == "8000"
 
 
 def test_entrypoint_defaults_port_but_respects_platform_values(tmp_path):

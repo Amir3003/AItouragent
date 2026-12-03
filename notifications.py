@@ -12,7 +12,7 @@ import httpx
 from agents.messages import COUNTRY_NAMES
 from catalog import MEAL_LABELS, RESORT_RU
 
-logger = logging.getLogger("voyage_ai.notify")
+logger = logging.getLogger("altolite_ai.notify")
 
 PENDING = "pending_notification"
 SENT = "sent"
@@ -39,16 +39,70 @@ def children_ages_ru(ages: list[int]) -> str:
     return f"(возраст: {', '.join(str(a) for a in ages)})" if ages else ""
 
 
-def format_lead_message(lead: Mapping[str, Any]) -> str:
-    """Russian Telegram message (HTML parse mode). Every user-controlled value is escaped."""
-    e = lambda value: html.escape(str(value))  # noqa: E731
+GRADE_BADGES = {
+    "hot": "🔥 Горячий лид",
+    "warm": "🟡 Тёплый лид",
+    "cold": "🧊 Требует подготовки документов",
+}
+TELEGRAM_LIMIT = 4096
+_SAFE_LIMIT = 3900
+
+
+def grade_badge(grade: Any) -> str:
+    return GRADE_BADGES.get(str(grade or ""), GRADE_BADGES["warm"])
+
+
+def passport_status_ru(value: Any, notes: Any = None) -> str:
+    """Plain-text status; `value` may be a bool, 0/1 (SQLite) or None."""
+    if value is None:
+        status = "не уточнено"
+    elif bool(value):
+        status = "есть у всех (срок ≥ 6 мес.)"
+    else:
+        status = "не у всех / нужно проверить"
+    return f"{status} — {notes}" if notes else status
+
+
+def guests_short_ru(adults: int, children: int) -> str:
+    return f"{adults} взр." + (f" + {children} дет." if children else "")
+
+
+def whatsapp_message(lead: Mapping[str, Any]) -> str:
+    """Ready-to-send client message: plain business text, no emoji, no markup (HTML-escaped by the caller)."""
+    place = _place(lead)
+    check_out = _ru_date(lead["check_out"])
+    return "\n".join([
+        f"Здравствуйте, {lead['client_name']}! Это Altolite AI.",
+        f"Получили вашу заявку: {lead['hotel_name']} ({place}), {_ru_date(lead['check_in'])} – {check_out}, "
+        f"{lead['nights']} ноч., {guests_short_ru(int(lead['adults']), int(lead['children']))}, "
+        f"питание: {meal_plan_ru(lead['meal_plan'])}.",
+        f"Ориентировочная стоимость пакета: {_money(lead['total_price_kzt'])} ₸ (с перелётом). "
+        "Начинаем проверку наличия мест и актуального тарифа у туроператора.",
+        "Чтобы зафиксировать бронь, пришлите, пожалуйста, фото первой страницы загранпаспортов всех туристов "
+        f"(срок действия — не менее 6 месяцев после даты возвращения, {check_out}).",
+        "Как только тариф подтвердится, пришлём точную стоимость и условия оплаты.",
+    ])
+
+
+def _place(lead: Mapping[str, Any]) -> str:
     country = COUNTRY_NAMES["ru"].get(lead.get("country", ""), lead.get("country", ""))
     resort = RESORT_RU.get(lead.get("resort", ""), lead.get("resort", ""))
-    place = f"{country}, {resort}" if resort else country
+    return f"{country}, {resort}" if resort else str(country)
+
+
+def _render(lead: Mapping[str, Any], comment_limit: int | None, notes_limit: int | None) -> str:
+    e = lambda value: html.escape(str(value))  # noqa: E731
+    place = _place(lead)
     ages = children_ages_ru(list(lead["children_ages"]))
     guests = f"Взрослых: {e(lead['adults'])}, детей: {e(lead['children'])}" + (f" {e(ages)}" if ages else "")
+    notes = lead.get("passport_notes") or None
+    if notes and notes_limit is not None:
+        notes = str(notes)[:notes_limit] or None
+    comment = lead.get("comment") or None
+    if comment and comment_limit is not None:
+        comment = str(comment)[:comment_limit] or None
     lines = [
-        f"🆕 <b>Новая заявка Voyage AI #{e(lead['id'])}</b>",
+        f"🆕 <b>Новая заявка Altolite AI #{e(lead['id'])}</b> · {e(grade_badge(lead.get('lead_grade')))}",
         "",
         f"👤 <b>Клиент:</b> {e(lead['client_name'])}",
         f"📞 <b>Телефон:</b> {e(lead['phone'])}",
@@ -58,16 +112,32 @@ def format_lead_message(lead: Mapping[str, Any]) -> str:
         f"📅 <b>Даты:</b> {e(_ru_date(lead['check_in']))} → {e(_ru_date(lead['check_out']))} ({e(lead['nights'])} ноч.)",
         f"👥 <b>Гости:</b> {guests}",
         f"✈️ <b>Перелёт:</b> {e(lead['airline'])} {e(lead['flight_number'])} "
-        f"({e(lead['dep_iata'])} → {e(lead['arr_iata'])}), вылет {e(lead['dep_time'])}, обратно {e(lead['ret_time'])}",
-        "",
+        f"({e(lead['dep_iata'])} — {e(lead['arr_iata'])}), вылет {e(lead['dep_time'])}, обратно {e(lead['ret_time'])}",
+        f"🛂 <b>Загранпаспорта:</b> {e(passport_status_ru(lead.get('has_valid_passports'), notes))}",
+    ]
+    if comment:
+        lines.append(f"💬 <b>Комментарий:</b> {e(comment)}")
+    lines += [
         f"💰 <b>Итого: {_money(lead['total_price_kzt'])} ₸</b> (~${_money(lead['total_price_usd'])})",
         "<i>Расчёт индикативный — требуется подтверждение тарифа менеджером</i>",
-        f"📊 Детализация: отель {_money(lead['hotel_price_kzt'])} ₸ + питание {_money(lead['meal_price_kzt'])} ₸"
-        f" + перелёт {_money(lead['flight_price_kzt'])} ₸",
+        "",
+        "📋 <b>Готовый текст для отправки клиенту в WhatsApp</b> <i>(нажмите на текст ниже, чтобы скопировать)</i>:",
+        f"<pre>{e(whatsapp_message(lead))}</pre>",
     ]
-    if lead.get("comment"):
-        lines += ["", f"💬 <b>Комментарий:</b> {e(lead['comment'])}"]
     return "\n".join(lines)
+
+
+def format_lead_message(lead: Mapping[str, Any]) -> str:
+    """Russian Telegram message (HTML parse mode). Every user-controlled value is escaped.
+
+    Telegram rejects messages over 4096 characters, so free-text fields are trimmed progressively
+    (never the markup) until the message fits.
+    """
+    for comment_limit, notes_limit in ((None, None), (200, 100), (0, 0)):
+        text = _render(lead, comment_limit, notes_limit)
+        if len(text) <= _SAFE_LIMIT:
+            return text
+    return text
 
 
 async def send_telegram(http: httpx.AsyncClient, token: str, chat_id: str, text: str) -> bool:

@@ -3,13 +3,13 @@
 # Blueprint file path at `render.free.yaml` (or create a Web Service by hand with the variables from README.md).
 #
 # Free-plan limits to know about:
-#   * the filesystem is ephemeral: the SQLite file (/app/data/voyage_ai.db) is recreated on every deploy,
+#   * the filesystem is ephemeral: the SQLite file (/app/data/altolite_ai.db) is recreated on every deploy,
 #     restart and wake-up, so saved leads and chat sessions are lost — Telegram notifications are the durable record;
 #   * the instance sleeps after ~15 minutes without traffic (the first request afterwards takes ~30-60 s);
 #   * the app works as is: /app/data exists in the image and is owned by `appuser`, so SQLite can write there.
 services:
   - type: web
-    name: voyage-ai
+    name: altolite-ai
     runtime: docker
     dockerfilePath: ./Dockerfile
     dockerContext: .
@@ -20,7 +20,7 @@ services:
       - key: ENVIRONMENT
         value: production
       - key: DATABASE_URL
-        value: sqlite:////app/data/voyage_ai.db
+        value: sqlite:////app/data/altolite_ai.db
       - key: SESSION_SECRET_KEY
         generateValue: true
       - key: FORWARDED_ALLOW_IPS

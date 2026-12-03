@@ -115,6 +115,12 @@ def apply_extraction(ctx: TravelContext, ext: ExtractedTravelSlots, *, today: Op
         data["stars_min"] = ext.stars_min
     if ext.preferences:
         data["preferences"] = list(dict.fromkeys([*data["preferences"], *ext.preferences]))
+    if ext.has_valid_passports is not None:
+        data["has_valid_passports"] = ext.has_valid_passports
+    if ext.passport_notes is not None:
+        data["passport_notes"] = ext.passport_notes
+    elif ext.has_valid_passports is True:
+        data["passport_notes"] = None  # a confirmed "everything is fine" supersedes an older caveat
 
     try:
         return MergeResult(TravelContext.model_validate(data), issues)

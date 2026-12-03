@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def test_migrations_wal_and_pragmas(tmp_path):
     db = Database(tmp_path / "x.db")
-    assert db.migrate() == SCHEMA_VERSION == 2
-    assert db.migrate() == 2                                          # idempotent
+    assert db.migrate() == SCHEMA_VERSION == 3
+    assert db.migrate() == 3                                          # idempotent
     conn = db.connect()
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
@@ -136,7 +136,7 @@ def test_old_brand_is_gone_from_the_repository():
 def test_localstorage_keys_and_domain():
     js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
     html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-    assert "voyage_ai_lang" in js and "voyage_ai_session" in js and "voyage-ai.kz" in html
+    assert "altolite_ai_lang" in js and "altolite_ai_session" in js and "altoliteai.com" in html
 
 
 def test_no_overpromising_claims_remain():

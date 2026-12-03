@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Voyage AI — light, airy design system
+   Altolite AI — light, airy design system
    Palette: sky / pearl background, white cards, deep-navy text (#0F172A)
    ========================================================================== */
 
@@ -440,3 +440,16 @@ body.modal-open { overflow: hidden; }
   .booking-modal, .legal-modal-card { padding: 22px 18px; }
   .footer-inner { padding: 22px 16px; }
 }
+
+/* Vector icons and passport selector */
+.icon { width: 1em; height: 1em; vertical-align: -0.125em; flex: none; }
+.stat-check .icon, .success-check .icon { vertical-align: middle; }
+.passport-field { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.passport-field legend { padding: 0; margin-bottom: 6px; font-size: 0.88rem; font-weight: 600; color: var(--ink-2); }
+.segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.booking-modal label.seg { position: relative; display: block; font-weight: 600; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+.seg span { display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line-strong); background: #fff; color: var(--ink-2); font-size: 0.82rem; line-height: 1.25; text-align: center; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+.seg input:checked + span { background: var(--primary); border-color: var(--primary); color: #fff; }
+.seg input:focus-visible + span { outline: none; box-shadow: 0 0 0 4px rgba(3, 105, 161, 0.25); }
+@media (max-width: 480px) { .segmented { grid-template-columns: 1fr; } .seg span { min-height: 44px; } }

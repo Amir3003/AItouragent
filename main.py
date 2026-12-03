@@ -1,4 +1,4 @@
-"""Voyage AI — FastAPI application (app factory, lifespan, routes)."""
+"""Altolite AI — FastAPI application (app factory, lifespan, routes)."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from agents.critic import PydanticCriticAndValidatorAgent
 from agents.extractor import IntentAndSlotExtractorAgent
 from agents.llm import LLMClient, providers_from_settings
 from agents.optimizer import RouteAndBudgetOptimizerAgent
-from agents.orchestrator import VoyagePipeline
+from agents.orchestrator import AltolitePipeline
 from catalog import build_catalog
 from config import Settings, get_settings
 from db import Database
@@ -40,12 +40,13 @@ from schemas import (
     FlightSearchParams,
     Lang,
     LeadCreateRequest,
+    compute_lead_grade,
     PipelineMeta,
     RepriceRequest,
     RepriceResponse,
     RoomPrice,
     SessionState,
-    VoyageItineraryResponse,
+    AltoliteItineraryResponse,
 )
 from security import (
     SESSION_COOKIE,
@@ -57,7 +58,7 @@ from security import (
     mask_phone,
 )
 
-logger = logging.getLogger("voyage_ai.api")
+logger = logging.getLogger("altolite_ai.api")
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
@@ -104,7 +105,7 @@ def create_app(
         app.state.db = db
         app.state.http = http
         app.state.flights = FlightService(settings, http)
-        app.state.pipeline = VoyagePipeline(
+        app.state.pipeline = AltolitePipeline(
             IntentAndSlotExtractorAgent(llm, kzt_per_usd=settings.kzt_per_usd),
             RouteAndBudgetOptimizerAgent(hotels, settings.kzt_per_usd),
             PydanticCriticAndValidatorAgent(settings.kzt_per_usd),
@@ -258,8 +259,8 @@ def create_app(
             "prompts": msg.seasonal_prompts(lang, today()),
         }
 
-    @app.post("/api/agent/chat", response_model=VoyageItineraryResponse)
-    async def chat(body: ChatRequest, request: Request, response: Response) -> VoyageItineraryResponse:
+    @app.post("/api/agent/chat", response_model=AltoliteItineraryResponse)
+    async def chat(body: ChatRequest, request: Request, response: Response) -> AltoliteItineraryResponse:
         ip = _client_ip(request)
         _enforce(request, "chat", ip)
         sid, is_new = session_id_for(request)
@@ -372,6 +373,12 @@ def create_app(
                 "hotel_price_kzt": price.hotel_price_kzt, "meal_price_kzt": price.meal_price_kzt,
                 "flight_price_kzt": price.flight_price_kzt, "total_price_kzt": price.total_price_kzt,
                 "total_price_usd": price.total_price_usd, "comment": body.comment, "session_id": sid,
+                "has_valid_passports": body.has_valid_passports, "passport_notes": body.passport_notes,
+                "lead_grade": compute_lead_grade(
+                    body.has_valid_passports,
+                    slots_complete=all([hotel.id, price.nights, price.adults, price.check_in, body.departure_city]),
+                    phone_valid=len(digits) >= 10,
+                ),
                 # notification-only extras (not stored as columns)
                 "country": hotel.country, "resort": hotel.resort, "airline": flight.airline,
                 "flight_number": flight.flight_number_outbound, "dep_iata": flight.departure_airport,
