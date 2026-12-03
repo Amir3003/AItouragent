@@ -51,6 +51,11 @@ def test_placeholder_translation_and_every_migration_is_present():
     assert "app_settings" in PG_MIGRATIONS[3]
 
 
+def test_connections_never_look_for_a_client_certificate_in_home():
+    kwargs = dbmod.pg_connect_kwargs()
+    assert kwargs["sslcertmode"] == "disable" and kwargs["prepare_threshold"] is None and kwargs["connect_timeout"] <= 10
+
+
 def test_pg_row_reads_by_name_position_and_keys():
     row = dbmod._PgRow([("id", 7), ("name", "x")])
     assert row["id"] == 7 and row[0] == 7 and row[1] == "x" and list(row.keys()) == ["id", "name"] and dict(row) == {"id": 7, "name": "x"}

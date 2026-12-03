@@ -202,6 +202,14 @@ def _pg_row_factory(cursor):
     return make_row
 
 
+def pg_connect_kwargs() -> dict[str, Any]:
+    """Options for every PostgreSQL connection. sslcertmode=disable: the container runs as an unprivileged user whose
+    HOME is still /root, so libpq would otherwise fail on the unreadable ~/.postgresql/postgresql.crt it looks for
+    (managed servers such as Neon authenticate with a password, never with a client certificate)."""
+    return {"row_factory": _pg_row_factory, "prepare_threshold": None,   # no server-side prepared statements (poolers reject them)
+            "connect_timeout": 10, "sslcertmode": "disable"}
+
+
 def _to_pg(sql: str) -> str:
     return sql.replace("%", "%%").replace("?", "%s")
 
@@ -263,10 +271,14 @@ class Database:
                     pool = ConnectionPool(
                         self.url, min_size=1, max_size=5, open=False, name="altolite-db", timeout=20,
                         max_idle=240, check=ConnectionPool.check_connection,   # drops connections the host closed while idle
-                        # prepare_threshold=None: no server-side prepared statements (poolers such as Neon's reject them)
-                        kwargs={"row_factory": _pg_row_factory, "prepare_threshold": None, "connect_timeout": 10},
+                        kwargs=pg_connect_kwargs(),
                     )
-                    pool.open(wait=True, timeout=30)
+                    try:
+                        pool.open(wait=True, timeout=30)
+                    except Exception as exc:
+                        pool.close()
+                        # psycopg's own messages carry host and reason but never the password
+                        raise RuntimeError(f"PostgreSQL is unreachable: {type(exc).__name__}; see the psycopg.pool warnings above") from exc
                     self._pool = pool
         return self._pool
 
