@@ -10,12 +10,11 @@ const { chromium } = require('playwright');
 const G = require('./mark_geometry');
 
 const ROOT = path.resolve(__dirname, '..');
-const A_HEIGHT = 0.515;     // height of the letter A as a share of the avatar canvas
-const FREE_FIELD = 0.22;    // free space between the mark and the edge of the canvas / circular crop
+const FREE_FIELD = 0.165;   // free space between the mark and the edge of the square canvas / of a circular crop (16-18%)
 
 const paths = (arr) => arr.map((p) => `<path d="${p.d}"${p.evenodd ? ' fill-rule="evenodd"' : ''}/>`).join('');
 const GRAD = '<linearGradient id="altolite-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0EA5E9"/><stop offset="1" stop-color="#0284C7"/></linearGradient>';
-const group = (id, arr) => `<g id="${id}" fill="currentColor" stroke="currentColor" stroke-width="${G.STROKE}" stroke-linejoin="round">${paths(arr)}</g>`;
+const group = (id, arr) => `<g id="${id}" fill="currentColor"${G.STROKE ? ` stroke="currentColor" stroke-width="${G.STROKE}" stroke-linejoin="round"` : ''}>${paths(arr)}</g>`;
 const defs = `<defs>
 ${GRAD}
 ${group('altolite-wing', G.wing)}
@@ -55,21 +54,21 @@ const toUnits = (px) => px / PX + U0;
   const A = await measure(mp, markUses('#000').replace('<use href="#altolite-wing" color="#000"/>\n', ''));
   const ALL = await measure(mp, markUses('#000'));
 
-  // ── avatars: the letter A is 52% of the canvas tall and its centre of mass sits exactly at (512, 512) ──
-  const aH = (A.y1 - A.y0 + 1) / PX;                       // height of A in design units
-  const s = (1024 * A_HEIGHT) / aH;                         // canvas px per design unit
-  const acx = toUnits(A.cx + 0.5), acy = toUnits(A.cy + 0.5);
+  // ── avatars: the centre of the letter A (wing excluded) is exactly at x = 512; the mark is as large as the 16.5% free field allows ──
+  const U = (px) => toUnits(px);
+  const ax = (U(A.x0) + U(A.x1 + 1)) / 2;                    // horizontal centre of the letter A (bounding box), design units
+  const cy = (U(ALL.y0) + U(ALL.y1 + 1)) / 2;                // vertical centre of the whole mark
+  const left = ax - U(ALL.x0), right = U(ALL.x1 + 1) - ax, up = cy - U(ALL.y0), down = U(ALL.y1 + 1) - cy;
+  const reachU = Math.max(...ALL.xs.map((x, i) => Math.hypot(U(x) - ax, U(ALL.ys[i]) - cy)));
+  const s = Math.min((512 - FREE_FIELD * 1024) / Math.max(left, right, up, down), (512 * (1 - FREE_FIELD)) / reachU);
   const size = 1024 / s;
-  const VB = `${(acx - size / 2).toFixed(4)} ${(acy - size / 2).toFixed(4)} ${size.toFixed(4)} ${size.toFixed(4)}`;
-  const reach = Math.max(...ALL.xs.map((x, i) => Math.hypot(toUnits(x) - acx, toUnits(ALL.ys[i]) - acy))) * s;
-  const box = {                                              // free space to each canvas edge, as a share of 1024
-    left: (512 - (acx - toUnits(ALL.x0)) * s) / 1024, right: (512 - (toUnits(ALL.x1 + 1) - acx) * s) / 1024,
-    top: (512 - (acy - toUnits(ALL.y0)) * s) / 1024, bottom: (512 - (toUnits(ALL.y1 + 1) - acy) * s) / 1024,
-  };
+  const VB = `${(ax - size / 2).toFixed(4)} ${(cy - size / 2).toFixed(4)} ${size.toFixed(4)} ${size.toFixed(4)}`;
+  const aH = (A.y1 - A.y0 + 1) / PX;
   const metrics = {
-    canvas: 1024, a_height_share: +(aH * s / 1024).toFixed(4), a_centroid_px: [512, 512],
-    farthest_px_from_centre: +reach.toFixed(1), circle_free_share: +(1 - reach / 512).toFixed(4),
-    box_free_share: Object.fromEntries(Object.entries(box).map(([k, v]) => [k, +v.toFixed(4)])),
+    canvas: 1024, a_center_x_px: 512, free_field_target: FREE_FIELD, a_height_share: +(aH * s / 1024).toFixed(4),
+    farthest_px_from_centre: +(reachU * s).toFixed(1), circle_free_share: +(1 - reachU * s / 512).toFixed(4),
+    box_free_share: { left: +(0.5 - left * s / 1024).toFixed(4), right: +(0.5 - right * s / 1024).toFixed(4),
+                      top: +(0.5 - up * s / 1024).toFixed(4), bottom: +(0.5 - down * s / 1024).toFixed(4) },
     avatar_viewBox: VB,
   };
   fs.writeFileSync(path.join(__dirname, 'mark_metrics.json'), JSON.stringify(metrics, null, 1) + '\n');
@@ -118,7 +117,7 @@ h1{margin:0 0 4px;font-size:34px}p.s{margin:0 0 34px;color:#475569;font-size:17p
 .lock{display:flex;align-items:center;gap:14px;font-size:34px;font-weight:700}.lock b{color:#0284C7}.lock svg{width:56px;height:56px;border-radius:14px;box-shadow:0 6px 16px rgba(2,132,199,.35)}
 .lab{font-size:15px;color:#475569;margin-bottom:10px}
 </style>
-<h1>Altolite AI — brand pack</h1><p class="s">Hand-built vector mark (smooth Bézier curves): one flat colour per version, three 1024×1024 avatars (square, no rounding — Telegram and Instagram crop to a circle).</p>
+<h1>Altolite AI — brand pack</h1><p class="s">The original emblem, smoothed to clean Bézier curves: one flat colour per version, three 1024×1024 avatars (square, no rounding — Telegram and Instagram crop to a circle).</p>
 <svg width="0" height="0" style="position:absolute">${defs}</svg>
 <div class="row">
  <div class="card"><img class="sq" src="${urls.light}">${circle(urls.light)}avatar-light.png</div>

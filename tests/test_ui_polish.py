@@ -121,58 +121,54 @@ def test_new_vector_logo_replaces_the_letter_v():
     assert 'rel="apple-touch-icon"' in html
 
 
-def test_logo_is_a_hand_built_bezier_mark_wing_plus_a_with_a_bird_head():
+def test_logo_is_the_original_reference_silhouette_smoothed_into_bezier_curves():
+    import json
+
     fav = (STATIC / "favicon.svg").read_text(encoding="utf-8")
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     sprite = html[html.index('<symbol id="logo-mark"'):html.index("</symbol>")]
-    geometry = (ROOT / "tools" / "mark_geometry.js").read_text(encoding="utf-8")
-    assert not (ROOT / "tools" / "vectorize_logo.py").exists()                              # no raster tracing any more
+    trace = json.loads((ROOT / "tools" / "mark_path.json").read_text(encoding="utf-8"))
     assert (ROOT / "tools" / "reference" / "altolite-reference.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
-    assert "feather" in geometry and "HEAD" in geometry and "BAR" in geometry
+    assert (ROOT / "tools" / "vectorize_logo.py").exists() and trace["wing_scale"] == 1.0          # original wing, not redrawn / resized
+    for part in ("wing", "body"):
+        d = trace[part]
+        assert d.count("Z") == d.count("M") >= 1 and d.count("C") > 80 and "L" not in d           # smooth cubic curves only, no pixel staircase
+    assert trace["body"].count("M") >= 2                                                           # A + swoosh, right leg, head
     for svg in (fav, sprite):
         assert svg.count('href="#altolite-wing"') == 1 and svg.count('href="#altolite-a"') == 1
-        wing = re.search(r'<g id="altolite-wing"[^>]*>(.*?)</g>', svg, re.S).group(1)
-        body = re.search(r'<g id="altolite-a"[^>]*>(.*?)</g>', svg, re.S).group(1)
-        assert wing.count("<path") == 3 and all("C" in d for d in re.findall(r'd="([^"]*)"', wing))   # three smooth feathers
-        assert body.count("<path") == 4 and 'fill-rule="evenodd"' in body                           # two legs, crossbar, head with an eye hole
-        assert len(re.findall(r"C", body)) >= 7                                                      # cubic curves: arc crossbar, crest, beak, throat
-        assert 'stroke-linejoin="round"' in svg and "currentColor" in svg
+        assert f'd="{trace["wing"]}"' in svg and f'd="{trace["body"]}"' in svg and 'fill-rule="evenodd"' in svg
         assert "#0EA5E9" in svg and "#0284C7" in svg and "altolite-grad" in svg                    # brand-gradient tile
-        assert "<text" not in svg and "altolite-mark" not in svg and "altolite-bird" not in svg
-    assert "foreignObject" not in fav and len(fav) < 6000
-    assert 'viewBox="0 0 32 32"' not in html.split("</svg>")[0]
+        assert "<text" not in svg and "altolite-mark" not in svg and "altolite-bird" not in svg and "stroke" not in svg
+    assert "foreignObject" not in fav and 'viewBox="0 0 32 32"' not in html.split("</svg>")[0]
 
 
-def test_letter_a_is_52_percent_tall_centred_and_monochrome_on_every_avatar():
+def test_letter_a_is_centred_on_every_avatar_with_16_to_18_percent_free_field():
     import json
     import numpy as np
     from PIL import Image
 
     m = json.loads((ROOT / "tools" / "mark_metrics.json").read_text(encoding="utf-8"))
-    assert 0.51 <= m["a_height_share"] <= 0.53 and m["a_centroid_px"] == [512, 512]
-    assert m["circle_free_share"] >= 0.22 and all(v >= 0.22 for v in m["box_free_share"].values())
+    assert m["a_center_x_px"] == 512
+    free = m["box_free_share"]
+    assert 0.16 <= free["left"] <= 0.18 and min(free.values()) >= 0.16                         # the wing side is the tight one
+    assert m["circle_free_share"] >= 0.16                                                      # survives a circular crop with room to spare
     brand = STATIC / "brand"
 
-    def ink(name):
-        img = np.array(Image.open(brand / f"avatar-{name}.png").convert("RGB")).astype(int)
-        return img
-
-    # the real PNGs agree with the measured framing: the mark's extreme pixels sit where the metrics say
-    dark = ink("dark")
-    mask = dark.min(axis=2) > 235                                                           # pure-white mark on #0F172A
+    dark = np.array(Image.open(brand / "avatar-dark.png").convert("RGB")).astype(int)
+    mask = dark.min(axis=2) > 235                                                              # the pure-white mark on #0F172A
     ys, xs = np.nonzero(mask)
-    assert len(xs) > 15_000
-    assert abs(xs.min() / 1024 - m["box_free_share"]["left"]) < 0.012 and abs(ys.min() / 1024 - m["box_free_share"]["top"]) < 0.012
-    assert abs(1 - (xs.max() + 1) / 1024 - m["box_free_share"]["right"]) < 0.012
-    assert np.hypot(xs - 512, ys - 512).max() <= 512 * 0.78                                  # >=22% free to the circle edge
-    assert (dark[mask].max(axis=1) - dark[mask].min(axis=1)).max() < 20                       # neutral white everywhere: no teal second colour
-    assert dark[8, 8].sum() < 150 and dark[1015, 1015].sum() < 150                          # deep navy ground
-    light = ink("light")
-    navy = (np.abs(light - np.array([15, 23, 42])).sum(axis=2) < 12)
-    assert navy.sum() > 15_000 and (np.abs(light[navy] - np.array([15, 23, 42])).sum(axis=1) < 12).all()
-    grad = ink("gradient")
+    assert len(xs) > 12_000
+    assert abs(xs.min() / 1024 - free["left"]) < 0.01 and abs(ys.min() / 1024 - free["top"]) < 0.01
+    assert abs(1 - (xs.max() + 1) / 1024 - free["right"]) < 0.01
+    assert np.hypot(xs - 512, ys - 512).max() <= 512 * (1 - 0.16)
+    assert (dark[mask].max(axis=1) - dark[mask].min(axis=1)).max() < 20                       # flat neutral white, no second colour
+    assert dark[8, 8].sum() < 150 and dark[1015, 1015].sum() < 150                            # deep navy ground
+    light = np.array(Image.open(brand / "avatar-light.png").convert("RGB")).astype(int)
+    navy = np.abs(light - np.array([15, 23, 42])).sum(axis=2) < 12
+    assert abs(int(navy.sum()) - int(mask.sum())) / mask.sum() < 0.03                          # same mark in navy #0F172A
+    grad = np.array(Image.open(brand / "avatar-gradient.png").convert("RGB")).astype(int)
     white = grad.min(axis=2) > 245
-    assert white.sum() > 15_000 and abs(int(white.sum()) - int(mask.sum())) / mask.sum() < 0.02   # same mark in every version
+    assert abs(int(white.sum()) - int(mask.sum())) / mask.sum() < 0.03                         # same mark in white on the gradient
 
 
 def test_standalone_svg_marks_exist_for_light_and_dark_backgrounds():
