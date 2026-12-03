@@ -1,15 +1,19 @@
 {
  "canvas": 1024,
- "a_center_x_px": 512,
- "free_field_target": 0.165,
- "a_height_share": 0.3594,
- "farthest_px_from_centre": 407.3,
- "circle_free_share": 0.2046,
+ "centre_of": "smallest circle enclosing the whole silhouette",
+ "mark_center_px": [
+  512,
+  512
+ ],
+ "free_field_target": 0.11,
+ "farthest_px_from_centre": 455.7,
+ "circle_free_share": 0.11,
+ "a_height_share": 0.4814,
  "box_free_share": {
-  "left": 0.165,
-  "right": 0.3165,
-  "top": 0.2805,
-  "bottom": 0.2805
+  "left": 0.1596,
+  "right": 0.1459,
+  "up": 0.2095,
+  "down": 0.2026
  },
- "avatar_viewBox": "-9.0552 -14.9552 77.9104 77.9104"
+ "avatar_viewBox": "-5.4845 -5.2845 58.1691 58.1691"
 }

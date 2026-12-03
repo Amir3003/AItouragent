@@ -142,25 +142,27 @@ def test_logo_is_the_original_reference_silhouette_smoothed_into_bezier_curves()
     assert "foreignObject" not in fav and 'viewBox="0 0 32 32"' not in html.split("</svg>")[0]
 
 
-def test_letter_a_is_centred_on_every_avatar_with_16_to_18_percent_free_field():
+def test_whole_silhouette_is_centred_in_the_circle_with_10_to_12_percent_free_field():
     import json
     import numpy as np
     from PIL import Image
 
     m = json.loads((ROOT / "tools" / "mark_metrics.json").read_text(encoding="utf-8"))
-    assert m["a_center_x_px"] == 512
-    free = m["box_free_share"]
-    assert 0.16 <= free["left"] <= 0.18 and min(free.values()) >= 0.16                         # the wing side is the tight one
-    assert m["circle_free_share"] >= 0.16                                                      # survives a circular crop with room to spare
+    assert m["mark_center_px"] == [512, 512] and "circle enclosing" in m["centre_of"]
+    assert 0.10 <= m["circle_free_share"] <= 0.12 and min(m["box_free_share"].values()) >= 0.10
     brand = STATIC / "brand"
 
     dark = np.array(Image.open(brand / "avatar-dark.png").convert("RGB")).astype(int)
     mask = dark.min(axis=2) > 235                                                              # the pure-white mark on #0F172A
     ys, xs = np.nonzero(mask)
-    assert len(xs) > 12_000
-    assert abs(xs.min() / 1024 - free["left"]) < 0.01 and abs(ys.min() / 1024 - free["top"]) < 0.01
-    assert abs(1 - (xs.max() + 1) / 1024 - free["right"]) < 0.01
-    assert np.hypot(xs - 512, ys - 512).max() <= 512 * (1 - 0.16)
+    assert len(xs) > 30_000
+    far = np.hypot(xs - 512, ys - 512)
+    assert 512 * 0.87 <= far.max() <= 512 * 0.91                                               # farthest point: ~11% from the circle edge
+    angles = np.degrees(np.arctan2(ys - 512, xs - 512))
+    near = far > far.max() - 6                                                                 # the extreme points touch the circle from several sides
+    assert (np.ptp(angles[near]) > 60) or near.sum() > 10
+    assert abs((xs.min() + xs.max()) / 2 - 512) < 45 and abs((ys.min() + ys.max()) / 2 - 512) < 45   # balanced, not shifted to one side
+    assert abs(xs.min() / 1024 - m["box_free_share"]["left"]) < 0.01 and abs(1 - (xs.max() + 1) / 1024 - m["box_free_share"]["right"]) < 0.01
     assert (dark[mask].max(axis=1) - dark[mask].min(axis=1)).max() < 20                       # flat neutral white, no second colour
     assert dark[8, 8].sum() < 150 and dark[1015, 1015].sum() < 150                            # deep navy ground
     light = np.array(Image.open(brand / "avatar-light.png").convert("RGB")).astype(int)

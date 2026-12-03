@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 const G = require('./mark_geometry');
 
 const ROOT = path.resolve(__dirname, '..');
-const FREE_FIELD = 0.165;   // free space between the mark and the edge of the square canvas / of a circular crop (16-18%)
+const FREE_FIELD = 0.11;    // free space between the farthest point of the mark and the edge of a circular crop (10-12%)
 
 const paths = (arr) => arr.map((p) => `<path d="${p.d}"${p.evenodd ? ' fill-rule="evenodd"' : ''}/>`).join('');
 const GRAD = '<linearGradient id="altolite-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0EA5E9"/><stop offset="1" stop-color="#0284C7"/></linearGradient>';
@@ -39,13 +39,48 @@ async function measure(page, inner) {
     const d = ctx.getImageData(0, 0, N, N).data;
     let n = 0, sx = 0, sy = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
     const xs = [], ys = [];
+    const on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 127;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      if (d[(y * N + x) * 4 + 3] > 127) { n++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if ((x + y) % 7 === 0) { xs.push(x); ys.push(y); } }
+      if (on(x, y)) {
+        n++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (!on(x - 1, y) || !on(x + 1, y) || !on(x, y - 1) || !on(x, y + 1)) { xs.push(x); ys.push(y); }   // outline pixels
+      }
     }
     return { n, cx: sx / n, cy: sy / n, x0, x1, y0, y1, xs, ys };
   }, { svg, N: SPAN * PX });
 }
 const toUnits = (px) => px / PX + U0;
+
+// Smallest enclosing circle (Welzl, iterative): the optical centre of a mark inside a circular crop.
+function enclosingCircle(P) {
+  const pts = P.slice();
+  for (let i = pts.length - 1; i > 0; i--) { const j = (i * 7919 + 13) % (i + 1); [pts[i], pts[j]] = [pts[j], pts[i]]; }   // deterministic shuffle
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const two = (a, b) => ({ c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], r: dist(a, b) / 2 });
+  const three = (a, b, c) => {
+    const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+    if (Math.abs(d) < 1e-12) return null;
+    const a2 = a[0] ** 2 + a[1] ** 2, b2 = b[0] ** 2 + b[1] ** 2, c2 = c[0] ** 2 + c[1] ** 2;
+    const ux = (a2 * (b[1] - c[1]) + b2 * (c[1] - a[1]) + c2 * (a[1] - b[1])) / d;
+    const uy = (a2 * (c[0] - b[0]) + b2 * (a[0] - c[0]) + c2 * (b[0] - a[0])) / d;
+    return { c: [ux, uy], r: dist([ux, uy], a) };
+  };
+  const eps = 1e-7;
+  let circ = { c: pts[0], r: 0 };
+  for (let i = 1; i < pts.length; i++) {
+    if (dist(pts[i], circ.c) <= circ.r + eps) continue;
+    circ = { c: pts[i], r: 0 };
+    for (let j = 0; j < i; j++) {
+      if (dist(pts[j], circ.c) <= circ.r + eps) continue;
+      circ = two(pts[i], pts[j]);
+      for (let k = 0; k < j; k++) {
+        if (dist(pts[k], circ.c) <= circ.r + eps) continue;
+        circ = three(pts[i], pts[j], pts[k]) || circ;
+      }
+    }
+  }
+  return circ;
+}
 
 
 (async () => {
@@ -54,21 +89,22 @@ const toUnits = (px) => px / PX + U0;
   const A = await measure(mp, markUses('#000').replace('<use href="#altolite-wing" color="#000"/>\n', ''));
   const ALL = await measure(mp, markUses('#000'));
 
-  // ── avatars: the centre of the letter A (wing excluded) is exactly at x = 512; the mark is as large as the 16.5% free field allows ──
+  // ── avatars: the whole silhouette (wing + bird + A) is centred on the centre of its smallest enclosing circle, and scaled so that the
+  // farthest point of the mark leaves 11% free field to the edge of a circular crop. Balanced in the circle, as large as the field allows. ──
   const U = (px) => toUnits(px);
-  const ax = (U(A.x0) + U(A.x1 + 1)) / 2;                    // horizontal centre of the letter A (bounding box), design units
-  const cy = (U(ALL.y0) + U(ALL.y1 + 1)) / 2;                // vertical centre of the whole mark
-  const left = ax - U(ALL.x0), right = U(ALL.x1 + 1) - ax, up = cy - U(ALL.y0), down = U(ALL.y1 + 1) - cy;
-  const reachU = Math.max(...ALL.xs.map((x, i) => Math.hypot(U(x) - ax, U(ALL.ys[i]) - cy)));
-  const s = Math.min((512 - FREE_FIELD * 1024) / Math.max(left, right, up, down), (512 * (1 - FREE_FIELD)) / reachU);
+  const pts = ALL.xs.map((x, i) => [U(x + 0.5), U(ALL.ys[i] + 0.5)]);
+  const { c: mc, r: mr } = enclosingCircle(pts);
+  const cx = mc[0], cy = mc[1];
+  const s = (512 * (1 - FREE_FIELD)) / mr;                   // canvas px per design unit
   const size = 1024 / s;
-  const VB = `${(ax - size / 2).toFixed(4)} ${(cy - size / 2).toFixed(4)} ${size.toFixed(4)} ${size.toFixed(4)}`;
+  const VB = `${(cx - size / 2).toFixed(4)} ${(cy - size / 2).toFixed(4)} ${size.toFixed(4)} ${size.toFixed(4)}`;
+  const ext = { left: cx - U(ALL.x0), right: U(ALL.x1 + 1) - cx, up: cy - U(ALL.y0), down: U(ALL.y1 + 1) - cy };
   const aH = (A.y1 - A.y0 + 1) / PX;
   const metrics = {
-    canvas: 1024, a_center_x_px: 512, free_field_target: FREE_FIELD, a_height_share: +(aH * s / 1024).toFixed(4),
-    farthest_px_from_centre: +(reachU * s).toFixed(1), circle_free_share: +(1 - reachU * s / 512).toFixed(4),
-    box_free_share: { left: +(0.5 - left * s / 1024).toFixed(4), right: +(0.5 - right * s / 1024).toFixed(4),
-                      top: +(0.5 - up * s / 1024).toFixed(4), bottom: +(0.5 - down * s / 1024).toFixed(4) },
+    canvas: 1024, centre_of: 'smallest circle enclosing the whole silhouette', mark_center_px: [512, 512],
+    free_field_target: FREE_FIELD, farthest_px_from_centre: +(mr * s).toFixed(1), circle_free_share: +(1 - mr * s / 512).toFixed(4),
+    a_height_share: +(aH * s / 1024).toFixed(4),
+    box_free_share: Object.fromEntries(Object.entries(ext).map(([k, v]) => [k, +(0.5 - v * s / 1024).toFixed(4)])),
     avatar_viewBox: VB,
   };
   fs.writeFileSync(path.join(__dirname, 'mark_metrics.json'), JSON.stringify(metrics, null, 1) + '\n');
