@@ -338,7 +338,7 @@
           <div data-license>${licenseLine(l)}</div>
           <div class="agent-grid">
             <label class="field"><span class="field-label">ИИН заказчика</span><input data-iin inputmode="numeric" maxlength="14" value="${esc(l.customer_iin || '')}" autocomplete="off" placeholder="12 цифр"></label>
-            <label class="field"><span class="field-label">Адрес заказчика</span><input data-address maxlength="300" value="${esc(l.customer_address || '')}" autocomplete="off" placeholder="Город, улица, дом"></label>
+            <label class="field"><span class="field-label">Город заказчика</span><input data-city maxlength="60" value="${esc(l.customer_address || '')}" autocomplete="off" placeholder="Астана"></label>
           </div>
           <h4>Туристы и паспорта</h4>
           ${warnNames.length ? `<div class="alert">${icon('i-alert')}<span>Паспорт действует меньше 6 месяцев после возвращения: ${esc(warnNames.join(', '))}.</span></div>` : ''}
@@ -367,7 +367,7 @@
     const tourists = [...card.querySelectorAll('.tourist-row')].map((row) => Object.fromEntries(TOURIST_FIELDS.map((f) => [f, $(`[data-t="${f}"]`, row).value.trim()])));
     return {
       operator_booking_ref: $('[data-ref]', card).value.trim(), customer_iin: $('[data-iin]', card).value.trim(),
-      customer_address: $('[data-address]', card).value.trim(), tourists,
+      customer_address: $('[data-city]', card).value.trim(), tourists,
     };
   }
 

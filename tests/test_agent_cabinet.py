@@ -307,7 +307,8 @@ def test_contract_docx_contains_operator_licence_customer_and_tourists(admin, le
     for expected in (f"ДОГОВОР № {number}", "на туристское обслуживание", "ТОО «Kazunion Touroperator»",
                      "государственную лицензию на туроператорскую деятельность № TEST-LIC-777 от 15.03.2024",
                      "ТОО «Test Agency»", "БИН 123456789012", "Тестов Т.Т.", "Test Client", f"ИИН {IIN}", "г. Астана, пр. Тестовый 5",
-                     "KZ-555", "TESTOV ALEX", "N1234567", "17.05.1990", "Приложение № 1", "Приложение № 2", "Atlantis"):
+                     "KZ-555", "TESTOV ALEX", "N1234567", "17.05.1990", "2. Данные туристов", "3. Параметры туристского продукта и Туроператор",
+                     "4. Стоимость и порядок оплаты", "11. Реквизиты и подписи Сторон", "Город: г. Астана, пр. Тестовый 5", "Atlantis"):
         assert expected in text, expected
     assert "ТОО «KOMPAS»" not in text                                                                          # only the selected operator
 
@@ -326,4 +327,55 @@ def test_contract_switches_operator_and_leaves_blanks_when_data_is_missing(admin
 
 def test_contract_without_tourists_has_empty_rows_for_every_guest(admin, lead):
     text = docx_text(admin.get(f"/api/admin/leads/{lead['lead_id']}/contract.docx").content)
-    assert "СПИСОК ТУРИСТОВ" in text
+    assert "2. Данные туристов" in text and "Приложение" not in text
+
+
+def test_contract_is_one_structured_document_with_bordered_tables(admin, lead):
+    prepare_contract(admin, lead)
+    doc = Document(io.BytesIO(admin.get(f"/api/admin/leads/{lead['lead_id']}/contract.docx").content))
+    headings = [p.text for p in doc.paragraphs if p.text[:3] in {f"{n}. " for n in range(1, 10)} or p.text[:4] in {"10. ", "11. "}]
+    titles = [h for h in headings if h.count(".") == 1 and len(h) < 70]
+    assert [t.split(".")[0] for t in titles[:11]] == [str(n) for n in range(1, 12)]
+    assert titles[0] == "1. Предмет договора" and titles[10] == "11. Реквизиты и подписи Сторон"
+    bordered = [t for t in doc.tables if t.style.name == "Table Grid"]
+    assert len(bordered) == 4                                              # travellers, tour product, payment, requisites
+    travellers = bordered[0]
+    assert [c.text for c in travellers.rows[0].cells][:3] == ["№", "Фамилия, имя (как в паспорте)", "Дата рождения"]
+    assert "TESTOV ALEX" in travellers.rows[1].cells[1].text
+    product = {r.cells[0].text: r.cells[1].text for r in bordered[1].rows}
+    assert product["Лицензия Туроператора"] == "№ TEST-LIC-777 от 15.03.2024" and "Kazunion" in product["Туроператор"]
+    assert product["Номер заявки у Туроператора"] == "KZ-555"
+    first_page_header = doc.paragraphs[0].text, doc.paragraphs[1].text
+    assert first_page_header == (f"ДОГОВОР № ALT-{date.today().year}-{lead['lead_id']:04d}", "на туристское обслуживание")
+    assert doc.tables[0].rows[0].cells[1].text.endswith(f"{date.today().year} г.")             # place on the left, date on the right
+    assert "стр." in doc.sections[0].footer.paragraphs[0].text
+
+
+def test_license_number_is_not_printed_with_a_double_number_sign(admin, lead):
+    ops = admin.get("/api/admin/operators").json()["operators"]
+    next(o for o in ops if o["name"] == "Kazunion").update(license_number="№ 0012345", license_date="2024-03-15")
+    admin.put("/api/admin/operators", json={"operators": ops})
+    admin.patch(f"/api/admin/leads/{lead['lead_id']}", json={"tour_operator": "Kazunion"})
+    text = docx_text(admin.get(f"/api/admin/leads/{lead['lead_id']}/contract.docx").content)
+    assert "№ 0012345 от 15.03.2024" in text and "№ №" not in text
+
+
+def test_contract_whatsapp_text_is_a_short_column(admin, lead):
+    from urllib.parse import parse_qs, urlparse
+
+    prepare_contract(admin, lead)
+    url = admin.get("/api/admin/leads").json()["leads"][0]["contract_whatsapp_url"]
+    text = parse_qs(urlparse(url).query)["text"][0]
+    lines = text.split("\n")
+    assert lines[0].startswith("Здравствуйте, ") and lines[0].endswith("Это Altolite AI.") and lines[1] == ""
+    assert lines[2] == f"Направляем договор № ALT-{date.today().year}-{lead['lead_id']:04d} на тур:"
+    assert [l.split(":")[0] for l in lines[3:7]] == ["• Отель", "• Даты", "• Состав", "• Стоимость"]
+    assert "Atlantis" in lines[3] and "(7 ноч.)" in lines[4] and lines[5] == "• Состав: 2 взр." and lines[6].endswith("₸")
+    assert lines[7] == "" and lines[8].startswith("Файл договора отправляю следующим сообщением.")
+
+
+def test_site_submission_takes_a_city_not_an_address(admin, lead):
+    url, token = f"/api/leads/{lead['lead_id']}/tourists", {"x-upload-token": lead["upload_token"]}
+    assert admin.post(url, json={"customer_address": "Алматы"}, headers=token).status_code == 200
+    assert admin.post(url, json={"customer_address": "г. Алматы, мкр. Самал-2, дом 33, кв. 15, подъезд 4, этаж 9, домофон 15"}, headers=token).status_code == 422
+    assert admin.get("/api/admin/leads").json()["leads"][0]["customer_address"] == "Алматы"

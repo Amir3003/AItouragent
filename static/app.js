@@ -1048,7 +1048,6 @@ $('passport-resume-btn').addEventListener('click', () => {
 const PP_FIELDS = ['last_name', 'first_name', 'birth_date', 'passport_number', 'passport_issue_date', 'passport_expiry_date', 'citizenship'];
 const PP_LABELS = { last_name: 'pp_last_name', first_name: 'pp_first_name', birth_date: 'pp_birth', passport_number: 'pp_number', passport_issue_date: 'pp_issue', passport_expiry_date: 'pp_expiry', citizenship: 'pp_citizenship' };
 const PP_DATES = ['birth_date', 'passport_issue_date', 'passport_expiry_date'];
-let ppFiles = [];
 
 function maskDate(value) {
   const d = String(value).replace(/\D/g, '').slice(0, 8);
@@ -1057,16 +1056,13 @@ function maskDate(value) {
 function showPassportError(text) {
   const el = $('pp-error'); el.textContent = text; el.classList.toggle('hidden', !text);
 }
-function renderPassportFiles() {
-  $('pp-file-list').innerHTML = ppFiles.map((f, i) => `<li><span>${esc(f.name)}</span><button type="button" data-pp-remove="${i}" aria-label="×">×</button></li>`).join('');
-}
 const PP_DEFAULT_CITIZENSHIP = 'Казахстан';
 const ppDraftKey = () => (state.passportLead ? `lead_passport_draft_${state.passportLead.id}` : null);
 
 function readPassportForm() {
   return {
     iin: $('pp-iin').value,
-    address: $('pp-address').value,
+    city: $('pp-city').value,
     tourists: [...document.querySelectorAll('[data-pp-tourist]')].map((box) => {
       const row = {}; box.querySelectorAll('[data-pp]').forEach((inp) => { row[inp.dataset.pp] = inp.value; }); return row;
     }),
@@ -1086,7 +1082,7 @@ function clearPassportDraft() {
 }
 function passportIsDirty() {
   if ($('passport-form-view').classList.contains('hidden')) return false;   // already sent
-  if ($('pp-iin').value.trim() || $('pp-address').value.trim() || ppFiles.length) return true;
+  if ($('pp-iin').value.trim() || $('pp-city').value.trim()) return true;
   return [...document.querySelectorAll('[data-pp]')].some((inp) => inp.value.trim() !== (inp.dataset.pp === 'citizenship' ? PP_DEFAULT_CITIZENSHIP : ''));
 }
 function showPassportConfirm(show) {
@@ -1123,11 +1119,11 @@ function renderPassportForm() {
         return `<label><span>${esc(t(PP_LABELS[f]))}</span><input data-pp="${f}" autocomplete="off" value="${value}" ${attrs}></label>`;
       }).join('')}</div>
     </fieldset>`).join('');
-  $('pp-iin').value = ''; $('pp-address').value = '';
+  $('pp-iin').value = ''; $('pp-city').value = '';
   const draft = loadPassportDraft();
   if (draft) {
     $('pp-iin').value = String(draft.iin || '').replace(/[^\d\s-]/g, '').slice(0, 14);
-    $('pp-address').value = String(draft.address || '').slice(0, 300);
+    $('pp-city').value = String(draft.city || '').slice(0, 60);
     document.querySelectorAll('[data-pp-tourist]').forEach((box, n) => {
       const row = (draft.tourists || [])[n] || {};
       box.querySelectorAll('[data-pp]').forEach((inp) => {
@@ -1135,7 +1131,7 @@ function renderPassportForm() {
       });
     });
   }
-  ppFiles = []; renderPassportFiles(); showPassportError('');
+  showPassportError('');
   $('passport-form-view').classList.remove('hidden'); $('passport-done').classList.add('hidden');
 }
 
@@ -1153,15 +1149,7 @@ $('pp-tourists').addEventListener('input', (e) => {
   savePassportDraft();
 });
 $('pp-iin').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/[^\d\s-]/g, ''); e.target.removeAttribute('aria-invalid'); savePassportDraft(); });
-$('pp-address').addEventListener('input', savePassportDraft);
-$('pp-files').addEventListener('change', (e) => {
-  for (const f of e.target.files) { if (ppFiles.length < 12) ppFiles.push(f); }
-  e.target.value = ''; renderPassportFiles();
-});
-$('pp-file-list').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-pp-remove]'); if (!b) return;
-  ppFiles.splice(Number(b.dataset.ppRemove), 1); renderPassportFiles();
-});
+$('pp-city').addEventListener('input', savePassportDraft);
 
 $('passport-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1181,26 +1169,20 @@ $('passport-form').addEventListener('submit', async (e) => {
     if (badDate) { blocks[i].querySelector(`[data-pp="${badDate}"]`).setAttribute('aria-invalid', 'true'); showPassportError(t('pp_err_date', i + 1)); blocks[i].querySelector(`[data-pp="${badDate}"]`).focus({ preventScroll: true }); return; }
     tourists.push(row);
   }
-  if (!tourists.length && !ppFiles.length && !iin) { showPassportError(t('pp_err_traveller', 1)); return; }
+  const city = $('pp-city').value.trim();
+  if (!tourists.length && !iin && !city) { showPassportError(t('pp_err_traveller', 1)); return; }
   const submit = $('pp-submit'); const label = submit.querySelector('[data-i18n]');
   submit.disabled = true; submit.setAttribute('aria-busy', 'true'); if (label) label.textContent = t('pp_sending');
   const headers = { 'X-Upload-Token': lead.token };
   try {
-    if (tourists.length || iin) {
-      await apiFetch(`/api/leads/${lead.id}/tourists`, { method: 'POST', headers, body: { customer_iin: iin || null, customer_address: $('pp-address').value.trim() || null, ...(tourists.length ? { tourists } : {}) } });
-      clearPassportDraft();
-    }
-    for (const file of ppFiles) {
-      try {
-        await apiFetch(`/api/leads/${lead.id}/documents?filename=${encodeURIComponent(file.name)}`, { method: 'POST', headers, body: file, timeoutMs: 60000 });
-      } catch (err) { throw Object.assign(err, { fileName: file.name }); }
-    }
+    // Text data only: the site never asks for photos or scans of documents (a manager takes those in WhatsApp).
+    await apiFetch(`/api/leads/${lead.id}/tourists`, { method: 'POST', headers, body: { customer_iin: iin || null, customer_address: city || null, ...(tourists.length ? { tourists } : {}) } });
     clearPassportDraft();
     clearLastLead();
     $('passport-form-view').classList.add('hidden'); $('passport-done').classList.remove('hidden');
     $('passport-open').classList.add('hidden');
   } catch (err) {
-    showPassportError(err.fileName && err.status && err.status < 500 ? `${err.fileName}: ${err.message}` : errorMessage(err));
+    showPassportError(errorMessage(err));
   } finally {
     submit.disabled = false; submit.removeAttribute('aria-busy'); if (label) label.textContent = t('pp_submit');
   }

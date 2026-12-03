@@ -120,10 +120,25 @@ def whatsapp_url(lead: dict[str, Any]) -> str:
     return f"https://wa.me/{whatsapp_digits(lead.get('phone_digits') or '')}?text={quote(text, safe='')}"
 
 
+def contract_whatsapp_text(lead: dict[str, Any]) -> str:
+    """The message that goes with the contract file: a short column, one fact per line."""
+    kids = f" + {lead['children']} реб." if lead.get("children") else ""
+    total = f"{int(lead.get('total_price_kzt') or 0):,}".replace(",", " ")
+    return "\n".join([
+        f"Здравствуйте, {lead['client_name']}! Это Altolite AI.",
+        "",
+        f"Направляем договор № {lead.get('contract_number') or ''} на тур:",
+        f"• Отель: {lead['hotel_name']} ({lead['destination']})",
+        f"• Даты: {_ru_date(lead['check_in'])} – {_ru_date(lead['check_out'])} ({lead['nights']} ноч.)",
+        f"• Состав: {lead['adults']} взр.{kids}",
+        f"• Стоимость: {total} ₸",
+        "",
+        "Файл договора отправляю следующим сообщением. Пожалуйста, проверьте данные и подтвердите.",
+    ])
+
+
 def contract_whatsapp_url(lead: dict[str, Any]) -> str:
-    text = (f"Здравствуйте, {lead['client_name']}! Это Altolite AI. Направляем договор № {lead.get('contract_number') or ''} "
-            f"на тур: {lead['hotel_name']} ({lead['destination']}), {_ru_date(lead['check_in'])} – {_ru_date(lead['check_out'])}. "
-            f"Файл договора отправляю следующим сообщением. Пожалуйста, проверьте данные и подтвердите.")
+    text = contract_whatsapp_text(lead)
     return f"https://wa.me/{whatsapp_digits(lead.get('phone_digits') or '')}?text={quote(text, safe='')}"
 
 

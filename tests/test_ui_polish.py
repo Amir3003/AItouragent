@@ -276,3 +276,28 @@ def test_examples_are_hidden_behind_a_single_toggle_by_default():
     assert js.count("setExamples(false)") >= 1 and "function setExamples" in js
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
     assert "grid-template-rows: 0fr" in css and "prefers-reduced-motion" in css
+
+
+def test_public_passport_form_collects_text_only_and_has_a_city_field():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / "static"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    start = html.index('id="passport-modal"')
+    modal = html[start: html.index("</form>", start)]
+    assert 'type="file"' not in modal and "pp-files" not in modal and "pp-file-list" not in modal
+    assert 'id="pp-city"' in modal and 'id="pp-address"' not in modal
+    js = (root / "app.js").read_text(encoding="utf-8")
+    assert "/documents?filename" not in js and "ppFiles" not in js                       # scans are taken in WhatsApp and added in /admin
+    i18n = (root / "i18n.js").read_text(encoding="utf-8")
+    assert "pp_city: 'Город'" in i18n and "pp_city: 'City'" in i18n and "Город, улица, дом" not in i18n
+    css = (root / "styles.css").read_text(encoding="utf-8")
+    assert ".booking-modal.passport-modal { width: 92vw; max-width: 680px; }" in css and "gap: 12px 16px" in css
+
+
+def test_admin_keeps_scan_upload_and_zip_export_and_asks_for_a_city():
+    from pathlib import Path
+
+    js = (Path(__file__).resolve().parent.parent / "static" / "admin.js").read_text(encoding="utf-8")
+    assert "Загрузить сканы паспортов" in js and "export-zip" in js and "data-upload" in js
+    assert "Город заказчика" in js and "Адрес заказчика" not in js

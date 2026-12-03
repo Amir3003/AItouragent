@@ -19,7 +19,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20261204-3">
+  <link rel="stylesheet" href="/static/styles.css?v=20261204-4">
 </head>
 
 <body>
@@ -207,16 +207,10 @@
             <input id="pp-iin" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000000000000">
           </label>
           <label>
-            <span data-i18n="pp_address">Customer address</span>
-            <input id="pp-address" maxlength="300" autocomplete="street-address" placeholder="Astana, ..." data-i18n-placeholder="pp_address_ph">
+            <span data-i18n="pp_city">City</span>
+            <input id="pp-city" maxlength="60" autocomplete="address-level2" placeholder="Astana" data-i18n-placeholder="pp_city_ph">
           </label>
           <div id="pp-tourists" class="pp-tourists"></div>
-          <div class="pp-files">
-            <label class="secondary-cta pp-file-btn" for="pp-files"><span data-i18n="pp_files">Attach passport photos or scans</span></label>
-            <input id="pp-files" class="visually-hidden" type="file" accept="image/*,application/pdf,.pdf,.heic" multiple>
-            <ul id="pp-file-list" class="pp-file-list"></ul>
-            <p class="passport-hint small" data-i18n="pp_files_hint">JPG, PNG, WEBP, HEIC or PDF, up to 8 MB each.</p>
-          </div>
           <p id="pp-error" class="booking-error hidden" role="alert"></p>
           <button id="pp-submit" class="primary-cta full" type="submit"><span data-i18n="pp_submit">Send passport details</span></button>
           <button id="pp-cancel" class="secondary-cta full" type="button" data-close-modal="passport-modal" data-i18n="pp_cancel">Cancel</button>
@@ -280,9 +274,9 @@
     </figure>
   </div>
 
-  <script src="/static/phone.js?v=20261204-3"></script>
-  <script src="/static/i18n.js?v=20261204-3"></script>
-  <script src="/static/app.js?v=20261204-3"></script>
+  <script src="/static/phone.js?v=20261204-4"></script>
+  <script src="/static/i18n.js?v=20261204-4"></script>
+  <script src="/static/app.js?v=20261204-4"></script>
 </body>
 
 </html>
