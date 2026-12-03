@@ -573,6 +573,7 @@ class PipelineMeta(BaseModel):
     relaxed: list[str] = Field(default_factory=list)
     elapsed_ms: int = 0
     advisory: list[str] = Field(default_factory=list)     # consultant scenarios that shaped this reply
+    lead_comment: Optional[str] = Field(default=None, max_length=500)   # the guest's chat clarifications, ready for the booking form
 
 
 class AltoliteItineraryResponse(BaseModel):
@@ -629,8 +630,8 @@ class SessionState(BaseModel):
     last_state: Optional[State] = None
     last_missing: list[str] = Field(default_factory=list)
     last_hotels: list[HotelOption] = Field(default_factory=list, max_length=5)
-    passport_asked: bool = False      # the passport question is asked at most once per session
-    passport_pending: bool = False    # the previous assistant turn asked it, so the next reply may answer it
+    passport_asked: bool = False      # the passport rule is stated at most once per session
+    passport_pending: bool = False    # legacy: sessions stored before the question was dropped; always False now
     clarify_rounds: int = 0           # consecutive turns that only asked a question (loop guard: after 2 we assume defaults)
 
 

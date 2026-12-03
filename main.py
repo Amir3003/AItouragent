@@ -28,6 +28,7 @@ from validators import phone_digits
 import crm_docs
 import pricing_engine as pe
 from admin import build_admin_router, load_rates_into_engine, save_scan, sync_fx_rates
+from agents import advisor
 from agents import messages as msg
 from agents.critic import PydanticCriticAndValidatorAgent
 from agents.extractor import IntentAndSlotExtractorAgent
@@ -320,6 +321,7 @@ def create_app(
             "slots": state.context.model_dump(mode="json"),
             "state": state.last_state,
             "missing_fields": state.last_missing,
+            "lead_comment": advisor.lead_comment(state.context) if hotels else None,
             "prompts": msg.seasonal_prompts(lang, today()),
         }
 
@@ -467,9 +469,11 @@ def create_app(
             now = int(time.time())
             existing = app.state.db.find_recent_duplicate_lead(digits, hotel.id, body.check_in.isoformat(), now - 600)
             if existing is not None:
+                same_session = bool(sid) and existing["session_id"] == sid      # the browser that created it may keep going
                 return int(existing["id"]), {"total_price_kzt": existing["total_price_kzt"],
                                              "total_price_usd": existing["total_price_usd"],
-                                             "hotel_name": existing["hotel_name"]}, True
+                                             "hotel_name": existing["hotel_name"],
+                                             "upload_token": existing["upload_token"] if same_session else None}, True
             flight_info = (f"{flight.airline} {flight.flight_number_outbound} {flight.departure_airport}->{flight.arrival_airport} "
                            f"{flight.departure_date} {flight.departure_time}; return {flight.return_date} {flight.return_departure_time}")
             if flight.price_source != "indicative":
@@ -512,8 +516,9 @@ def create_app(
             "total_price_kzt": data["total_price_kzt"],
             "total_price_usd": data["total_price_usd"],
             "duplicate": duplicate,
-            # the secret that lets the client add passport data to THIS lead from the success screen; never sent for duplicates
-            "upload_token": None if duplicate else data.get("upload_token"),
+            # the secret that lets the client add passport data to THIS lead from the success screen; for a duplicate it is
+            # returned only to the browser session that created the lead (anyone else typing the same phone gets none)
+            "upload_token": data.get("upload_token"),
             "notification": "queued" if (settings.telegram_enabled and not duplicate) else notifications.PENDING,
         }
 
@@ -523,6 +528,16 @@ def create_app(
         if not app.state.db.lead_upload_token_ok(lead_id, token):
             raise HTTPException(status_code=404, detail="Заявка не найдена или ссылка устарела.")
         return app.state.db._lead_dict(app.state.db.get_lead(lead_id))
+
+    @app.get("/api/leads/{lead_id}/passport-status")
+    async def passport_status(lead_id: int, request: Request) -> dict[str, Any]:
+        """Is this upload token still good, and were passport details already sent? (lets the page restore its "fill in passports" entry)"""
+        _enforce(request, "uploads", _client_ip(request))
+        lead = await run_in_threadpool(_lead_for_upload, request, lead_id)
+        guests = int(lead["adults"]) + int(lead["children"])
+        docs = await run_in_threadpool(app.state.db.count_lead_documents, lead_id)
+        sent = bool(lead.get("tourists") or lead.get("customer_iin") or docs)
+        return {"status": "ok", "lead_id": lead_id, "guests": max(1, guests), "passport_data_sent": sent}
 
     @app.post("/api/leads/{lead_id}/tourists")
     async def submit_tourists(lead_id: int, body: TouristsSubmission, request: Request) -> dict[str, Any]:

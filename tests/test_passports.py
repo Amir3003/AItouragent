@@ -113,35 +113,41 @@ def _expected_until(iso: str, nights: int = 7) -> str:
     return (date.fromisoformat(iso) + timedelta(days=nights + 180)).strftime("%d.%m.%Y")
 
 
-def test_question_is_appended_once_with_the_exact_date_and_never_blocks_hotels(client):
+HINT_RU = "Для вылета загранпаспорта должны действовать не менее 6 месяцев после возвращения (до {until}) — статус паспортов можно отметить в заявке."
+INVITE_RU = "Выберите подходящий отель ниже и нажмите «Оставить заявку»"
+
+
+def test_selection_ends_with_statements_and_an_invitation_never_with_an_open_question(client):
     iso = future().isoformat()
     first = _chat(client, search_message(iso, country="Dubai"), lang="ru")
     assert first["state"] == "COMPLETE" and first["results"]
     assert "has_valid_passports" not in first["missing_fields"]
-    until = _expected_until(iso)
-    question = f"Подскажите, у всех ли туристов есть действующие загранпаспорта со сроком действия не менее 6 месяцев после возвращения (до {until})?"
-    assert first["reply"].endswith(question)
-
-    again = _chat(client, "покажи ещё 5 звёзд", lang="ru")
-    assert "загранпаспорта" not in again["reply"]
+    assert HINT_RU.format(until=_expected_until(iso)) in first["reply"]
+    last = first["reply"].split("\n\n")[-1]
+    assert last.startswith(INVITE_RU) and "?" not in last
+    assert "Подскажите, у всех ли" not in first["reply"]           # the dangling question is gone
     assert client.app.state.db.count_sessions() == 1
 
+    again = _chat(client, "покажи ещё 5 звёзд", lang="ru")
+    assert "загранпаспорта должны" not in again["reply"]           # the rule is stated once per session
+    assert again["reply"].split("\n\n")[-1].startswith(INVITE_RU)
 
-def test_question_is_not_asked_before_the_search_is_complete(client):
+
+def test_nothing_about_passports_before_the_search_is_complete(client):
     reply = _chat(client, "Дубай на 7 ночей", lang="ru")
     assert reply["state"] == "INCOMPLETE" and "загранпаспорта" not in reply["reply"]
 
 
-def test_answer_yes_is_stored_and_acknowledged(client):
+def test_volunteered_answer_is_stored_acknowledged_and_the_invitation_stays_last(client):
     _chat(client, search_message(future().isoformat(), country="Dubai"), lang="ru")
-    answer = _chat(client, "да, у всех есть", lang="ru")
+    answer = _chat(client, "паспорта у всех есть", lang="ru")
     assert answer["slots"]["has_valid_passports"] is True and answer["slots"]["passport_notes"] is None
     assert answer["state"] == "COMPLETE" and "документы в порядке" in answer["reply"]
-    assert "загранпаспорта со сроком" not in answer["reply"]
+    assert answer["reply"].split("\n\n")[-1].startswith(INVITE_RU)
     assert client.get("/api/agent/session").json()["slots"]["has_valid_passports"] is True
 
 
-def test_answer_no_keeps_the_note_and_the_search_results(client):
+def test_negative_answer_keeps_the_note_and_the_search_results(client):
     iso = future().isoformat()
     first = _chat(client, search_message(iso, country="Dubai"), lang="ru")
     answer = _chat(client, "ребёнку паспорт оформляем", lang="ru")
@@ -149,23 +155,25 @@ def test_answer_no_keeps_the_note_and_the_search_results(client):
     assert answer["slots"]["passport_notes"] == "ребёнку паспорт оформляем"
     assert [r["id"] for r in answer["results"]] == [r["id"] for r in first["results"]]
     assert "Менеджер подскажет по срокам оформления" in answer["reply"]
+    assert "загранпаспорта: нужна подготовка (ребёнку паспорт оформляем)" in answer["meta"]["lead_comment"]
 
 
-def test_english_question_and_kazakh_acknowledgement(client_factory):
+def test_english_hint_and_kazakh_acknowledgement(client_factory):
     en = client_factory()
     iso = future().isoformat()
     reply = _chat(en, search_message(iso, country="Dubai"), lang="en")["reply"]
-    assert f"stays valid for at least 6 months after the return date (until {_expected_until(iso)})?" in reply
+    assert f"Passports must stay valid for at least 6 months after the return date (until {_expected_until(iso)})" in reply
+    assert reply.rstrip().endswith("into the request.") and "?" not in reply.split("\n\n")[-1]
     kk = client_factory()
     _chat(kk, search_message(iso, country="Dubai"), lang="kk")
-    assert "Тамаша" in _chat(kk, "yes", lang="kk")["reply"]
+    assert "Тамаша" in _chat(kk, "паспорта у всех есть", lang="kk")["reply"]
 
 
-def test_question_is_skipped_when_the_answer_is_already_known(client):
+def test_hint_is_skipped_when_the_answer_is_already_known(client):
     iso = future().isoformat()
     first = _chat(client, search_message(iso, country="Dubai") + ", паспорта у всех есть", lang="ru")
     assert first["slots"]["has_valid_passports"] is True
-    assert "загранпаспорта со сроком" not in first["reply"]
+    assert "загранпаспорта должны" not in first["reply"]
 
 
 # ── leads & grading ──────────────────────────────────────────────────────────

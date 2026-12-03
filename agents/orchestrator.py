@@ -112,7 +112,7 @@ class AltolitePipeline:
         history: Sequence[ChatTurn | SessionMessage] = state.messages[-6:] or list(client_history)[-6:]
         known = state.context.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
 
-        expecting = [*state.last_missing, *(["has_valid_passports"] if state.passport_pending else [])]
+        expecting = list(state.last_missing)
         sig = advisor.parse_signals(message, today)
         extraction = await self.extractor.run(
             message, history=history, known=known, expecting=expecting, today=today, deadline=deadline
@@ -154,8 +154,8 @@ class AltolitePipeline:
             lang=lang, context=ctx, issues=issues, result=result, meta=meta, today=today, departure_assumed=assumed,
             advice=advice,
         )
-        asked, pending = self._passport_follow_up(state, ctx, response, lang)
-        return response, self._remember(state, ctx, message, response, passport_asked=asked, passport_pending=pending)
+        asked = self._closing(state, ctx, response, lang)
+        return response, self._remember(state, ctx, message, response, passport_asked=asked)
 
     # ── consultant helpers ───────────────────────────────────────────────────
     def _probe(self, today: date):
@@ -269,32 +269,35 @@ class AltolitePipeline:
         return notes
 
     @staticmethod
-    def _passport_follow_up(
-        state: SessionState, ctx: TravelContext, response: AltoliteItineraryResponse, lang: Lang
-    ) -> tuple[bool, bool]:
-        """Acknowledge a passport answer, or ask the question once after the hotel selection is shown.
+    def _closing(
+        state: SessionState, ctx: TravelContext, response: AltoliteItineraryResponse, lang: Lang,
+    ) -> bool:
+        """Finish a COMPLETE reply with statements only: acknowledge a passport answer, say the passport rule once,
+        then invite the guest to pick a hotel. Never asks a new open question after the selection.
 
-        The question is appended to a COMPLETE reply only, never blocks the search, and is asked once per session.
-        Returns the new (`passport_asked`, `passport_pending`) flags.
-        """
+        Also attaches the guest's chat clarifications for the booking form (`meta.lead_comment`).
+        Returns the new `passport_asked` flag (the passport rule is stated once per session)."""
         asked = state.passport_asked
-        answered = state.passport_pending and state.context.has_valid_passports is None and ctx.has_valid_passports is not None
-        if answered:
-            key = "passport_yes" if ctx.has_valid_passports else "passport_no"
-            response.reply = f"{response.reply}\n\n{msg.T[lang][key]}"[:4000]
-            return True, False
-        if response.state != "COMPLETE" or asked:
-            return asked, False
-        if ctx.has_valid_passports is not None or ctx.check_in is None or not ctx.nights:
-            return True, False
-        until = passport_min_valid_until(ctx.destination_country, ctx.check_in + timedelta(days=ctx.nights))
-        response.reply = f"{response.reply}\n\n{msg.passport_question(lang, until)}"[:4000]
-        return True, True
+        if response.state != "COMPLETE":
+            return asked
+        tail: list[str] = []
+        before = state.context.has_valid_passports
+        if ctx.has_valid_passports is not None and before is None:
+            tail.append(msg.T[lang]["passport_yes" if ctx.has_valid_passports else "passport_no"])
+            asked = True
+        if not asked and ctx.has_valid_passports is None and ctx.check_in is not None and ctx.nights:
+            until = passport_min_valid_until(ctx.destination_country, ctx.check_in + timedelta(days=ctx.nights))
+            tail.append(msg.passport_hint(lang, until))
+            asked = True
+        tail.append(msg.T[lang]["closing_invite"])
+        response.reply = "\n\n".join([response.reply, *tail])[:4000]
+        response.meta = response.meta.model_copy(update={"lead_comment": advisor.lead_comment(ctx)})
+        return asked
 
     @staticmethod
     def _remember(
         state: SessionState, ctx, message: str, response: AltoliteItineraryResponse,
-        *, passport_asked: bool | None = None, passport_pending: bool = False, count_round: bool = True,
+        *, passport_asked: bool | None = None, count_round: bool = True,
     ) -> SessionState:
         messages = [
             *state.messages,
@@ -309,6 +312,5 @@ class AltolitePipeline:
             # The card list shown to the user; kept so a page reload restores the same selection.
             last_hotels=list(response.results) if response.state == "COMPLETE" else [],
             passport_asked=state.passport_asked if passport_asked is None else passport_asked,
-            passport_pending=passport_pending,
             clarify_rounds=0 if response.state == "COMPLETE" else state.clarify_rounds + (1 if count_round else 0),
         )

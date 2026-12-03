@@ -914,3 +914,60 @@ def advise(
             pieces.append(follow_up(ctx, lang, asking_destination=asking_destination, budget_hint=False, recs_shown=False))
         adv.incomplete = "\n\n".join(p for p in pieces if p)
     return adv
+
+
+# ── what the client already said, for the booking form ───────────────────────
+_WISH_RU = {"warm": "тёплое море", "calm": "спокойное море без ветра", "swim": "можно купаться", "city": "городская программа", "sea": "море"}
+_PREF_RU = {"beachfront": "первая линия", "private_beach": "свой пляж", "sandy_beach": "песчаный пляж", "kids_club": "детский клуб", "aqua_park": "аквапарк"}
+_MEAL_RU = {"RO": "без питания", "BB": "завтраки", "HB": "полупансион", "FB": "полный пансион", "AI": "всё включено", "UAI": "ультра всё включено"}
+LEAD_COMMENT_MAX = 480          # LeadCreateRequest.comment allows 500
+
+
+def lead_comment(ctx: TravelContext) -> Optional[str]:
+    """The clarifications the guest gave in the chat as one Russian line for the manager (None when there are none).
+
+    Built only from the structured session context, never from raw messages, so nothing typed
+    in the chat (phone numbers, names) can leak into the lead by accident. The guest can edit it before sending."""
+    parts: list[str] = []
+    if ctx.wishes:
+        parts.append("пожелания: " + ", ".join(_WISH_RU[w] for w in ctx.wishes if w in _WISH_RU))
+    if ctx.preferences:
+        parts.append("отель: " + ", ".join(_PREF_RU.get(p, p) for p in ctx.preferences))
+    if ctx.meal_plan:
+        parts.append("питание: " + _MEAL_RU.get(ctx.meal_plan, ctx.meal_plan))
+    if ctx.accommodation == "villa":
+        parts.append("размещение: вилла")
+    elif ctx.accommodation == "two_rooms":
+        parts.append("размещение: два номера")
+    if len(ctx.rooms) > 1:
+        def _grp(g) -> str:
+            return f"{g.adults} взр." + (f" + {g.children} дет." if g.children else "")
+        parts.append("состав по номерам: " + "; ".join(_grp(g) for g in ctx.rooms))
+    if ctx.children_ages:
+        parts.append("возраст детей: " + ", ".join(str(a) for a in ctx.children_ages))
+    if ctx.departure_alt_cities:
+        base = msg.CITY_FROM_RU.get(ctx.departure_city, "") if ctx.departure_city else ""
+        alts = ", ".join(msg.CITY_FROM_RU.get(c, c) for c in ctx.departure_alt_cities)
+        parts.append(f"вылет{' из ' + base if base else ''}; рассмотреть также: {alts}")
+    if ctx.latest_check_in:
+        parts.append(f"заезд не позднее {ctx.latest_check_in.strftime('%d.%m.%Y')}")
+    if ctx.date_is_approx and ctx.travel_month:
+        parts.append(f"даты ориентировочные (месяц: {_RU_PREP[ctx.travel_month - 1]}), уточнить")
+    if ctx.new_year:
+        parts.append("поездка на Новый год")
+    if ctx.transfer_hub and ctx.transfer_hub in kb.HUBS:
+        parts.append(f"пересадка через {kb.HUBS[ctx.transfer_hub].ru}")
+    if ctx.budget_kzt:
+        parts.append(f"бюджет: до {_money(ctx.budget_kzt)} ₸")
+    if ctx.stars_min:
+        parts.append(f"отель от {ctx.stars_min}★")
+    if ctx.excluded_countries:
+        parts.append("не рассматривать: " + _names("ru", ctx.excluded_countries))
+    if ctx.has_valid_passports is True:
+        parts.append("загранпаспорта есть у всех")
+    elif ctx.has_valid_passports is False:
+        parts.append("загранпаспорта: нужна подготовка" + (f" ({ctx.passport_notes})" if ctx.passport_notes else ""))
+    if not parts:
+        return None
+    text = "Из чата: " + "; ".join(parts) + "."
+    return text if len(text) <= LEAD_COMMENT_MAX else text[: LEAD_COMMENT_MAX - 1].rstrip(" ;,") + "…"

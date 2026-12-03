@@ -37,8 +37,9 @@ def test_complete_reply_is_a_labelled_column_with_blank_lines(client):
     assert bullets[0] == "• Направление: Вьетнам (вылет из Астаны)"
     assert "(6 ночей)" in bullets[1] and bullets[2] == "• Состав: 2 взрослых"
     assert "(перелёт + отель + питание)" in bullets[3] and "₸" in bullets[4] and "зв., рейтинг" in bullets[4]
-    # the passport question is its own paragraph at the very end
-    assert paragraphs[-1].startswith("Подскажите, у всех ли туристов есть действующие загранпаспорта")
+    # the passport rule is a statement, and the reply closes with the invitation to pick a hotel, never with a question
+    assert any(p.startswith("Для вылета загранпаспорта должны действовать") for p in paragraphs)
+    assert paragraphs[-1].startswith("Выберите подходящий отель ниже и нажмите «Оставить заявку»") and "?" not in paragraphs[-1]
 
 
 def test_structured_reply_in_english_and_kazakh(client_factory):

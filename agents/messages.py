@@ -90,7 +90,8 @@ T: dict[str, dict[str, str]] = {
         "note_relaxed": "Отелей {stars} зв. и выше в рамках бюджета меньше пяти, поэтому показаны и более простые варианты.",
         "disclaimer": "Индикативный расчёт пакетной стоимости: тариф актуализирует менеджер при подтверждении.",
         "error": "Сервис временно перегружен. Пожалуйста, повторите запрос через несколько секунд.",
-        "passport_question": "Подскажите, у всех ли туристов есть действующие загранпаспорта со сроком действия не менее 6 месяцев после возвращения (до {date})?",
+        "passport_hint": "Для вылета загранпаспорта должны действовать не менее 6 месяцев после возвращения (до {date}) — статус паспортов можно отметить в заявке.",
+        "closing_invite": "Выберите подходящий отель ниже и нажмите «Оставить заявку» — все ваши уточнения из чата я подставлю в заявку.",
         "passport_yes": "Отлично, документы в порядке — можно оформлять заявку.",
         "passport_no": "Приняли: с паспортами нужна подготовка. Менеджер подскажет по срокам оформления; выбранный вариант можно зарезервировать заранее.",
     },
@@ -132,7 +133,8 @@ T: dict[str, dict[str, str]] = {
         "note_relaxed": "Fewer than five {stars}-star and higher hotels fit the budget, so simpler options are included too.",
         "disclaimer": "Indicative package pricing: a manager confirms the final tariff at booking.",
         "error": "The service is busy right now. Please try again in a few seconds.",
-        "passport_question": "Does every traveller hold a valid passport that stays valid for at least 6 months after the return date (until {date})?",
+        "passport_hint": "Passports must stay valid for at least 6 months after the return date (until {date}); you can mark their status in the request.",
+        "closing_invite": "Pick the hotel you like below and press “Request booking” — I will carry everything you told me here into the request.",
         "passport_yes": "Great, the documents are in order — you can submit a request.",
         "passport_no": "Noted: the passports need some preparation. A manager will advise on renewal timing; the selected option can still be reserved in advance.",
     },
@@ -174,7 +176,8 @@ T: dict[str, dict[str, str]] = {
         "note_relaxed": "Бюджетке сыятын {stars} жұлдыз және одан жоғары қонақ үйлер бестен аз, сондықтан қарапайым нұсқалар да көрсетілді.",
         "disclaimer": "Бұл — индикативті есеп: тарифті брондау кезінде менеджер нақтылайды.",
         "error": "Сервис қазір бос емес. Бірнеше секундтан кейін қайталап көріңіз.",
-        "passport_question": "Барлық туристерде қайту күнінен кейін кемінде 6 ай жарамды шетелдік төлқұжат бар ма ({date} дейін)?",
+        "passport_hint": "Шетелдік төлқұжат қайту күнінен кейін кемінде 6 ай жарамды болуы керек ({date} дейін) — төлқұжат мәртебесін өтінімде белгілеуге болады.",
+        "closing_invite": "Төмендегі ұнаған қонақүйді таңдап, «Өтінім қалдыру» батырмасын басыңыз — чатта айтқандарыңыздың бәрін өтінімге қосамын.",
         "passport_yes": "Тамаша, құжаттар дұрыс — өтінім қалдыруға болады.",
         "passport_no": "Түсінікті: төлқұжаттарды дайындау қажет. Менеджер рәсімдеу мерзімін айтады; таңдалған нұсқаны алдын ала брондауға болады.",
     },
@@ -244,8 +247,8 @@ def departure_label(lang: str, city: str) -> str:
     return f"departing from {CITY_NAMES['en'][city]}"
 
 
-def passport_question(lang: str, until: date) -> str:
-    return T[lang]["passport_question"].format(date=until.strftime("%d.%m.%Y"))
+def passport_hint(lang: str, until: date) -> str:
+    return T[lang]["passport_hint"].format(date=until.strftime("%d.%m.%Y"))
 
 
 def render(lang: str, key: str, **params: Any) -> str:

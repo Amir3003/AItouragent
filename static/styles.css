@@ -559,3 +559,14 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .passport-modal input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.12); }
 @media (max-width: 640px) { .pp-grid { grid-template-columns: 1fr; } }
+
+/* ── way back to the passport form (strip under the chat) and the booking note ───────────────── */
+.passport-resume { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 16px 12px; padding: 12px 14px; border: 1px solid #BAE6FD; border-radius: 16px; background: #F0F9FF; }
+.passport-resume.hidden { display: none !important; }
+.passport-resume-text { flex: 1 1 auto; min-width: 0; color: var(--ink); font-size: 0.92rem; line-height: 1.4; }
+.passport-resume .secondary-cta { flex: none; min-height: 44px; padding: 10px 16px; }
+@media (max-width: 640px) { .passport-resume { flex-direction: column; align-items: stretch; } .passport-resume .secondary-cta { width: 100%; } }
+.booking-comment { display: grid; gap: 6px; }
+.booking-comment textarea { width: 100%; min-height: 88px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 14px; background: #fff; color: var(--ink); font: inherit; line-height: 1.45; resize: vertical; }
+.booking-comment textarea:focus { outline: none; border-color: var(--primary, #0369a1); box-shadow: 0 0 0 4px rgba(3, 105, 161, 0.12); }
+#passport-open { margin-top: 4px; margin-bottom: 10px; }

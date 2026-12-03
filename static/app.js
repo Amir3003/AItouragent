@@ -16,6 +16,16 @@ const store = {
   remove(key) { try { window.localStorage.removeItem(key); } catch (_) { /* private mode */ } },
 };
 
+// Per-tab storage (survives F5, not a new tab): the last submitted request, so the passport form stays reachable.
+const tabStore = {
+  get(key) { try { return window.sessionStorage.getItem(key); } catch (_) { return null; } },
+  set(key, value) { try { window.sessionStorage.setItem(key, value); } catch (_) { /* storage unavailable */ } },
+  remove(key) { try { window.sessionStorage.removeItem(key); } catch (_) { /* storage unavailable */ } },
+};
+const LAST_LEAD_ID = 'last_lead_id';
+const LAST_LEAD_TOKEN = 'last_upload_token';
+const LAST_LEAD_GUESTS = 'last_lead_guests';
+
 // Strict vector icons: no system emoji or pictographic glyphs anywhere in the web UI.
 const ICON_CHECK = '<svg class="icon" viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M3.2 8.4l3 3 6.6-6.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_STAR = '<svg class="icon" viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M8 1.4l1.9 4.1 4.5.5-3.3 3 .9 4.4L8 11.3l-4 2.1.9-4.4-3.3-3 4.5-.5z" fill="currentColor"/></svg>';
@@ -28,6 +38,7 @@ const state = {
   prompts: { en: [], ru: [], kk: [] },
   lastStatus: 'awaiting',
   activeHotelId: null,
+  leadComment: null,   // the guest's clarifications from the chat, offered in the booking form
 };
 
 function t(key, ...args) {
@@ -242,6 +253,7 @@ function setLanguage(lang) {
   state.lang = LANGS.includes(lang) ? lang : 'en';
   store.set(LANG_KEY, state.lang);
   applyStaticI18n();
+  renderPassportResume();
   renderPrompts();
   renderStatus();
   if (state.results.length) renderResults(state.results);
@@ -435,6 +447,7 @@ async function sendMessage(raw) {
     addMessage('assistant', data.reply || '');
     store.set(SESSION_HINT_KEY, '1');
     state.slots = data.slots;
+    state.leadComment = (data.meta && data.meta.lead_comment) || null;
     if (Array.isArray(data.prompts) && data.prompts.length) state.prompts[state.lang] = data.prompts;
     renderPrompts();
     if (data.state === 'COMPLETE' && data.results && data.results.length) {
@@ -478,6 +491,7 @@ $('reset-session-button').addEventListener('click', async () => {
   addMessage('assistant', t('session_reset_msg'));
   state.results = [];
   state.slots = null;
+  state.leadComment = null;
   revealedOnce = false;
   state.lastStatus = 'awaiting';
   renderEmpty('awaiting');
@@ -897,9 +911,11 @@ function openBooking(h) {
   $('booking-form-view').classList.remove('hidden');
   $('booking-success').classList.add('hidden');
   $('passport-open').classList.add('hidden');
+  $('passport-note').classList.add('hidden');
   state.passportLead = null;
   bookingSubmit.disabled = false;
   prefillPassports();
+  prefillComment();
   Modals.open(bookingModal);
 }
 
@@ -910,6 +926,13 @@ function prefillPassports() {
   const radio = bookingForm.querySelector(`input[name="passports"][value="${value}"]`);
   if (radio) radio.checked = true;
   $('passport-notes').value = (state.slots && state.slots.passport_notes) || '';
+}
+
+// The guest's chat clarifications (meals, rooms, departure, passports, budget...) go into the request as an editable note.
+function prefillComment() {
+  const text = state.leadComment || '';
+  $('booking-comment').value = text;
+  $('booking-comment-hint').classList.toggle('hidden', !text);
 }
 
 function passportPayload() {
@@ -952,14 +975,20 @@ bookingForm.addEventListener('submit', async (e) => {
         client_name: name, phone: '+' + phoneDigits, hotel_id: h.id, nights: h.nights, adults: h.adults, children: h.children,
         children_ages: h.children_ages, meal_plan: h.meal_plan, check_in: h.check_in,
         departure_city: h.flight.departure_city, room_id: h.room_id, ...passportPayload(),
+        ...($('booking-comment').value.trim() ? { comment: $('booking-comment').value.trim().slice(0, 500) } : {}),
       },
     });
     // Success is shown only after the server answered 200 and stored the request.
     $('booking-success-text').textContent = t('booking_success_ref', res.lead_id, kzt(res.total_price_kzt));
     $('booking-form-view').classList.add('hidden');
     $('booking-success').classList.remove('hidden');
-    state.passportLead = res.upload_token ? { id: res.lead_id, token: res.upload_token, guests: Math.max(1, (h.adults || 1) + (h.children || 0)), name: name } : null;
+    const guests = Math.max(1, (h.adults || 1) + (h.children || 0));
+    // A repeated request has no fresh token; the one this tab already holds for the same lead still works.
+    const token = res.upload_token || (String(tabStore.get(LAST_LEAD_ID)) === String(res.lead_id) ? tabStore.get(LAST_LEAD_TOKEN) : null);
+    state.passportLead = token ? { id: res.lead_id, token, guests, name: name } : null;
     $('passport-open').classList.toggle('hidden', !state.passportLead);
+    $('passport-note').classList.toggle('hidden', !!state.passportLead);
+    if (state.passportLead) saveLastLead(state.passportLead);
     bookingForm.reset();
     prefillPassports();
   } catch (err) {
@@ -974,6 +1003,48 @@ bookingForm.addEventListener('submit', async (e) => {
 
 // ── optional passport form after the request (IIN, travellers, scans) ───────
 const passportModal = $('passport-modal');
+
+function storedLead() {
+  const id = tabStore.get(LAST_LEAD_ID); const token = tabStore.get(LAST_LEAD_TOKEN);
+  if (!id || !token) return null;
+  return { id: Number(id), token, guests: Math.max(1, Number(tabStore.get(LAST_LEAD_GUESTS)) || 1), name: '' };
+}
+function saveLastLead(lead) {
+  tabStore.set(LAST_LEAD_ID, String(lead.id)); tabStore.set(LAST_LEAD_TOKEN, lead.token); tabStore.set(LAST_LEAD_GUESTS, String(lead.guests));
+  renderPassportResume();
+}
+function clearLastLead() {
+  tabStore.remove(LAST_LEAD_ID); tabStore.remove(LAST_LEAD_TOKEN); tabStore.remove(LAST_LEAD_GUESTS);
+  renderPassportResume();
+}
+// A strip under the chat: the way back to the passport form after the booking window was closed or the page reloaded.
+function renderPassportResume() {
+  const lead = storedLead();
+  const box = $('passport-resume');
+  box.classList.toggle('hidden', !lead);
+  if (lead) box.querySelector('.passport-resume-text').textContent = t('pp_resume', lead.id);
+}
+async function restorePassportEntry() {
+  const lead = storedLead();
+  renderPassportResume();
+  if (!lead) return;
+  try {   // the server checks the upload token; a stale one (or details already sent) removes the strip
+    const res = await apiFetch(`/api/leads/${lead.id}/passport-status`, { headers: { 'X-Upload-Token': lead.token } });
+    if (res.passport_data_sent) clearLastLead();
+    else if (res.guests && res.guests !== lead.guests) tabStore.set(LAST_LEAD_GUESTS, String(res.guests));
+  } catch (err) {
+    if (err && err.status === 404) clearLastLead();      // unknown lead or wrong token; other errors keep the strip
+  }
+}
+$('passport-resume-btn').addEventListener('click', () => {
+  const lead = storedLead();
+  if (!lead) return;
+  state.passportLead = lead;
+  renderPassportForm();
+  showPassportConfirm(false);
+  Modals.open(passportModal);
+});
+
 const PP_FIELDS = ['last_name', 'first_name', 'birth_date', 'passport_number', 'passport_issue_date', 'passport_expiry_date', 'citizenship'];
 const PP_LABELS = { last_name: 'pp_last_name', first_name: 'pp_first_name', birth_date: 'pp_birth', passport_number: 'pp_number', passport_issue_date: 'pp_issue', passport_expiry_date: 'pp_expiry', citizenship: 'pp_citizenship' };
 const PP_DATES = ['birth_date', 'passport_issue_date', 'passport_expiry_date'];
@@ -1125,6 +1196,7 @@ $('passport-form').addEventListener('submit', async (e) => {
       } catch (err) { throw Object.assign(err, { fileName: file.name }); }
     }
     clearPassportDraft();
+    clearLastLead();
     $('passport-form-view').classList.add('hidden'); $('passport-done').classList.remove('hidden');
     $('passport-open').classList.add('hidden');
   } catch (err) {
@@ -1180,6 +1252,7 @@ async function init() {
     if (session.exists) {
       (session.messages || []).forEach((m) => addMessage(m.role, m.content));
       state.slots = session.slots;
+      state.leadComment = session.lead_comment || null;
       if (session.state === 'COMPLETE' && session.hotels && session.hotels.length) {
         state.lastStatus = 'complete';
         renderResults(session.hotels);
@@ -1191,6 +1264,7 @@ async function init() {
     }
   } catch (_) { /* start fresh */ }
   renderStatus();
+  restorePassportEntry();
 }
 
 init();
