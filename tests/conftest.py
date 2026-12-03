@@ -1,8 +1,14 @@
-"""Shared fixtures. Every test gets its own temporary SQLite file: the real DB is never touched."""
+"""Shared fixtures. Every test gets its own temporary SQLite file: the real DB is never touched.
+
+Set TEST_POSTGRES_URL (a throw-away PostgreSQL database) to run the same suite on PostgreSQL: each test then gets
+its own schema instead of a file. Tests that open SQLite files directly are marked `sqlite_only` and skipped there.
+"""
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import os
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -40,9 +46,48 @@ def _reset_exchange_rates():
     pe.set_rates(None, None)
 
 
+_PG_SCHEMAS: list[tuple[str, str]] = []
+
+
+def _postgres_url_for(tmp_path) -> str:
+    """A URL whose search_path is a private schema (created here, dropped when the session ends)."""
+    import psycopg
+
+    base = os.environ["TEST_POSTGRES_URL"]
+    schema = "t_" + hashlib.sha1(str(tmp_path).encode()).hexdigest()[:16]
+    with psycopg.connect(base, autocommit=True) as conn:
+        conn.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
+    _PG_SCHEMAS.append((base, schema))
+    return f"{base}{'&' if '?' in base else '?'}options=-csearch_path%3D{schema}"
+
+
+def pytest_collection_modifyitems(config, items):
+    if os.environ.get("TEST_POSTGRES_URL"):
+        skip = pytest.mark.skip(reason="opens SQLite files directly (TEST_POSTGRES_URL is set)")
+        for item in items:
+            if "sqlite_only" in item.keywords:
+                item.add_marker(skip)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "sqlite_only: needs a SQLite file, skipped when TEST_POSTGRES_URL is set")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _drop_postgres_schemas():
+    yield
+    if _PG_SCHEMAS:
+        import psycopg
+
+        for base, schema in _PG_SCHEMAS:
+            with psycopg.connect(base, autocommit=True) as conn:
+                conn.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+
+
 def make_settings(tmp_path, **overrides) -> Settings:
+    database_url = _postgres_url_for(tmp_path) if os.environ.get("TEST_POSTGRES_URL") else f"sqlite:///{tmp_path}/test.db"
     values = dict(
-        database_url=f"sqlite:///{tmp_path}/test.db",
+        database_url=database_url,
         session_secret_key=SECRET,
         environment="development",
     )

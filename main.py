@@ -99,7 +99,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        db = Database(settings.database_path)
+        db = Database(settings.database_target)
         await run_in_threadpool(db.migrate)
         seeded = await run_in_threadpool(db.seed_hotels, build_catalog())
         if seeded:
@@ -131,6 +131,7 @@ def create_app(
                     [p.name for p in llm.providers] or "rules-only",
                     [p.name for p in hybrid.registry.flight_providers()] or "indicative-only")
         logger.info("live_hotels=%s", "hotellook" if hotel_live else "catalog-only")
+        logger.info("database backend=%s", db.backend)
 
         async def cleanup_loop() -> None:
             while True:
@@ -157,6 +158,7 @@ def create_app(
                 await app.state.hotel_live.provider.aclose()
             if http_client is None:
                 await http.aclose()
+            await run_in_threadpool(db.close)
 
     docs = {} if not settings.is_production else {"docs_url": None, "redoc_url": None, "openapi_url": None}
     app = FastAPI(title=settings.app_name, version="3.0.0", lifespan=lifespan, **docs)

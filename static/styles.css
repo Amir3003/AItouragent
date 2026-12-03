@@ -39,7 +39,9 @@
 
 html, body { color-scheme: only light; background-color: #f1f5f9; }
 
-html { scroll-behavior: smooth; }
+/* Smooth anchor scrolling only where a mouse drives it: on iOS it fights the keyboard and the reader's own scroll. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+#results-section { scroll-margin-top: 12px; }
 
 body {
   position: relative;
@@ -196,6 +198,17 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 .agent-message.user .bubble { background: linear-gradient(135deg, #0369a1, #075985); color: #fff; border-top-left-radius: 18px; border-top-right-radius: 6px; }
 .agent-message.typing .bubble { color: var(--muted); font-style: italic; }
 .agent-message.error .bubble { background: var(--danger-soft); color: var(--danger); }
+.results-hint .bubble { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.results-hint .bubble p { margin: 0; font-weight: 600; }
+.jump-results {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 20px; border-radius: 999px;
+  border: 1px solid #7dd3fc; background: #f0f9ff; color: var(--primary-dark); font-size: 0.95rem; font-weight: 700; line-height: 1.2;
+  transition: background 0.15s, border-color 0.15s;
+}
+.jump-results:hover { background: var(--primary-soft); border-color: #38bdf8; }
+.jump-results .icon { width: 1.05em; height: 1.05em; animation: nudge-down 1.6s ease-in-out infinite; }
+@keyframes nudge-down { 0%, 100% { transform: translateY(-1px); } 50% { transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .jump-results .icon { animation: none; } }
 
 .chat-tools { display: flex; padding: 4px 32px 14px; }
 .examples-toggle {
@@ -426,7 +439,7 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
   .stat-grid { grid-template-columns: 1fr; }
   .ai-section, .results-section { padding: 32px 16px; }
   .panel-top { padding: 14px 18px; flex-wrap: wrap; }
-  .agent-messages { padding: 20px 16px 8px; min-height: 280px; max-height: 60vh; }
+  .agent-messages { padding: 20px 16px 8px; min-height: 280px; max-height: 60vh; max-height: min(60dvh, 520px); }   /* dvh: the iOS toolbar sliding away does not resize the chat */
   .bubble { max-width: 92%; }
   .chat-tools { padding: 2px 16px 12px; }
   .quick-prompts { padding: 0 16px 14px; }

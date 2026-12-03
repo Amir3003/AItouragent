@@ -240,7 +240,7 @@ def test_hotel_edit_is_persisted_and_covers_rating_and_first_line(tmp_path):
         on = c.patch("/api/admin/hotels/htl-011", json={"first_line": True}).json()["hotel"]
         assert on["first_line"] is True and on["distance_beach_m"] == 0
         c.patch("/api/admin/hotels/htl-011", json={"first_line": False, "rating": 4.2})
-    stored = {h.id: h for h in Database(settings.database_path).load_hotels()}["htl-011"]
+    stored = {h.id: h for h in Database(settings.database_target).load_hotels()}["htl-011"]
     assert stored.rating == 4.2 and stored.distance_beach_m == 150 and "Beachfront (First Line)" not in [a.value for a in stored.amenities]
     with TestClient(create_app(settings)) as c2:                                            # a restart keeps the manager's edit
         c2.post("/api/admin/login", json={"password": PASSWORD})

@@ -106,10 +106,19 @@ class Settings(BaseSettings):
         return [o.strip() for o in self.allowed_origins.split(",") if o.strip() and o.strip() != "*"]
 
     @property
+    def uses_postgres(self) -> bool:
+        return self.database_url.startswith(("postgres://", "postgresql://"))
+
+    @property
+    def database_target(self) -> Path | str:
+        """What `Database` opens: the PostgreSQL URL as is, or the resolved SQLite file path."""
+        return self.database_url if self.uses_postgres else self.database_path
+
+    @property
     def database_path(self) -> Path:
         prefix = "sqlite:///"
         if not self.database_url.startswith(prefix):
-            raise ValueError("Only sqlite:/// DATABASE_URL values are supported")
+            raise ValueError("DATABASE_URL must start with sqlite:/// or postgresql://")
         raw = self.database_url[len(prefix):]
         path = Path(raw)
         return path if path.is_absolute() else (BASE_DIR / path).resolve()

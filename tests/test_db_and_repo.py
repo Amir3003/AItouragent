@@ -1,6 +1,5 @@
 """Audit MAJ-08/09/15/16 + MIN-02/03: DB lifecycle and repository hygiene."""
 
-import sqlite3
 import subprocess
 from pathlib import Path
 
@@ -95,9 +94,7 @@ def test_lifespan_creates_schema_and_catalog_only_once(settings):
     for _ in range(2):
         with TestClient(create_app(settings)) as c:
             assert c.get("/health").json()["hotels_total"] == 50
-    conn = sqlite3.connect(settings.database_path)
-    assert conn.execute("SELECT COUNT(*) FROM hotels").fetchone()[0] == 50
-    conn.close()
+    assert Database(settings.database_target).count_hotels() == 50
 
 
 # ── repository hygiene ───────────────────────────────────────────────────────

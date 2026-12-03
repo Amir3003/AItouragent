@@ -65,6 +65,7 @@ const hotelAgeMin = (h) => {
   return Number.isFinite(ts) ? Math.max(0, Math.round((Date.now() - ts) / 60000)) : null;
 };
 const hotelBadge = (h) => { const age = hotelAgeMin(h); return age === null ? t('hotel_live_badge') : `${t('hotel_live_badge')} · ${t('flight_fresh', age)}`; };
+const ICON_ARROW_DOWN = '<svg class="icon" viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M8 3v9.2M4 8.4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_EXTERNAL = '<svg class="icon" viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M6.5 3.5H4a1.5 1.5 0 0 0-1.5 1.5v7A1.5 1.5 0 0 0 4 13.5h7a1.5 1.5 0 0 0 1.5-1.5V9.5M9 2.5h4.5V7M13.2 2.8 7.5 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // Secondary, opens in a new tab with our partner marker; the primary CTA stays "leave a request".
 const hotellookLink = (h) => (isLiveHotel(h)
@@ -292,8 +293,73 @@ function addMessage(role, text, extraClass = '') {
   }
   item.appendChild(bubble);
   messagesEl.appendChild(item);
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+  scrollChatToEnd(role === 'user');
   return item;
+}
+
+// ── scrolling rules (iOS Safari) ─────────────────────────────────────────────
+// Nothing here reacts to typing, focus or viewport changes and the page itself is never scrolled from code except
+// by the user's own tap, so opening or closing the on-screen keyboard never moves the page. The chat list follows new messages only when the reader is
+// already at its end (or has just sent a message); scrolling up to re-read is left alone.
+const BOTTOM_SLACK_PX = 80;
+const chatScroll = { stickToBottom: true };
+const touch = { active: false };
+const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+const narrowScreen = window.matchMedia('(max-width: 900px)');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let revealedOnce = false;
+
+messagesEl.addEventListener('scroll', () => {
+  chatScroll.stickToBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight <= BOTTOM_SLACK_PX;
+}, { passive: true });
+['touchstart'].forEach((name) => window.addEventListener(name, () => { touch.active = true; }, { passive: true }));
+['touchend', 'touchcancel'].forEach((name) => window.addEventListener(name, () => { touch.active = false; }, { passive: true }));
+
+function scrollChatToEnd(force) {
+  if (!force && !chatScroll.stickToBottom) return;
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  chatScroll.stickToBottom = true;
+}
+
+function revealResults() {
+  $('results-section').scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+}
+
+// The tour cards sit below the chat, which on a phone looks like "the site is only a chat": say so in the last
+// message and offer a pill that jumps to the cards.
+function addResultsHint() {
+  messagesEl.querySelectorAll('.results-hint').forEach((el) => el.remove());
+  const item = document.createElement('div');
+  item.className = 'agent-message assistant results-hint';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  const text = document.createElement('p');
+  text.dataset.i18n = 'results_hint';
+  text.textContent = t('results_hint');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'jump-results';
+  button.dataset.action = 'view-results';
+  const label = document.createElement('span');
+  label.dataset.i18n = 'view_results';
+  label.textContent = t('view_results');
+  button.appendChild(label);
+  button.insertAdjacentHTML('beforeend', ICON_ARROW_DOWN);
+  bubble.append(text, button);
+  item.appendChild(bubble);
+  messagesEl.appendChild(item);
+  scrollChatToEnd(false);
+}
+
+// First finished search on a narrow screen: bring the cards into view once - but never against the reader:
+// not while a finger is on the screen, not after the page was scrolled by hand while waiting, not while typing.
+function maybeRevealResultsOnce(pageYAtSend) {
+  if (revealedOnce || !narrowScreen.matches || touch.active || inputEl.value) return;
+  if (Math.abs(window.scrollY - pageYAtSend) > 48) return;
+  if ($('results-section').getBoundingClientRect().top < window.innerHeight * 0.5) return;   // already on screen
+  revealedOnce = true;
+  if (document.activeElement === inputEl) inputEl.blur();                                    // close the keyboard first
+  setTimeout(() => { if (!touch.active && !inputEl.value) revealResults(); }, 350);
 }
 
 function renderPrompts() {
@@ -341,6 +407,7 @@ async function sendMessage(raw) {
   if (!text || state.busy) return;
   setExamples(false);
   setBusy(true);
+  const pageYAtSend = window.scrollY;
   addMessage('user', text);
   inputEl.value = '';
   const typing = addMessage('assistant', t('typing'), 'typing');
@@ -359,6 +426,8 @@ async function sendMessage(raw) {
       status = 'complete';
       state.results = data.results;
       renderResults(state.results);
+      addResultsHint();
+      maybeRevealResultsOnce(pageYAtSend);
     } else {
       status = data.state === 'BUDGET_MISMATCH' ? 'budget' : 'incomplete';
       state.results = [];
@@ -371,12 +440,15 @@ async function sendMessage(raw) {
     state.lastStatus = status;
     renderStatus();
     setBusy(false);
-    inputEl.focus({ preventScroll: true });
+    // Focus is never pulled back on touch screens: an async focus() makes iOS Safari scroll to the input and drops
+    // the reader's own scroll position. The keyboard stays open if the user left it open.
+    if (canHover && document.activeElement === document.body) inputEl.focus({ preventScroll: true });
   }
 }
 
 $('search-form').addEventListener('submit', (e) => { e.preventDefault(); sendMessage(inputEl.value); });
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-action="view-results"]')) { revealResults(); return; }
   const chip = e.target.closest('[data-prompt]');
   if (!chip) return;
   $('ai-chat-section').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -391,6 +463,7 @@ $('reset-session-button').addEventListener('click', async () => {
   addMessage('assistant', t('session_reset_msg'));
   state.results = [];
   state.slots = null;
+  revealedOnce = false;
   state.lastStatus = 'awaiting';
   renderEmpty('awaiting');
   renderStatus();
@@ -405,7 +478,7 @@ if (heroCta) {
   heroCta.addEventListener('click', (e) => {
     e.preventDefault();
     $('ai-chat-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setTimeout(() => inputEl.focus({ preventScroll: true }), 400);
+    if (canHover) setTimeout(() => inputEl.focus({ preventScroll: true }), 400);   // no keyboard pop-up while scrolling on phones
   });
 }
 
