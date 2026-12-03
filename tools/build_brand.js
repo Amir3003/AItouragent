@@ -9,15 +9,18 @@ const ROOT = path.resolve(__dirname, '..');
 
 // ── The mark: traced 1:1 from the reference emblem by tools/vectorize_logo.py (wing with feathers + "A" with a bird's head),
 // stored as tools/mark_path.json on a 48x48 grid. Nothing here is hand-drawn. ───────────────────────────────────────────
-const MARK = JSON.parse(fs.readFileSync(path.join(__dirname, 'mark_path.json'), 'utf8')).d;
+const TRACE = JSON.parse(fs.readFileSync(path.join(__dirname, 'mark_path.json'), 'utf8'));
+const WING = TRACE.wing;   // left wing with feathers (scaled to 72% and pulled towards the A)
+const BODY = TRACE.body;   // the letter A + swoosh crossbar + bird head
 const GRAD = '<linearGradient id="altolite-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0EA5E9"/><stop offset="1" stop-color="#0284C7"/></linearGradient>';
 const defs = `<defs>
 ${GRAD}
-<path id="altolite-mark" fill-rule="evenodd" d="${MARK}"/>
+<path id="altolite-wing" fill-rule="evenodd" d="${WING}"/>
+<path id="altolite-a" fill-rule="evenodd" d="${BODY}"/>
 </defs>`;
 
 // Colour variants of the one shape: navy (#0F172A) for light backgrounds, white for dark / gradient ones.
-const markBody = (v) => `<use href="#altolite-mark" fill="${v === 'white' ? '#FFFFFF' : '#0F172A'}"/>`;
+const markBody = (v) => { const c = v === 'white' ? '#FFFFFF' : '#0F172A'; return `<use href="#altolite-wing" fill="${c}"/>\n<use href="#altolite-a" fill="${c}"/>`; };
 // Rounded tile (header, footer, favicon, touch icon): brand gradient + white mark.
 const tileBody = (r) => `<rect width="48" height="48" rx="${r}" fill="url(#altolite-grad)"/>
 ${markBody('white')}`;
@@ -46,7 +49,9 @@ fs.writeFileSync(htmlPath, html);
 
 // Square 1024px avatars: no rounded corners (Telegram / Instagram crop to a circle themselves).
 // The bird is ~64% of the canvas and centred, so it survives a circular crop with a wide margin.
-const VB = '-7.5 -7.5 63 63';   // the mark spans ~40 of 63 units: ~64% of the canvas, centred
+// The letter A (wing excluded) is centred horizontally; ~19% free space between the farthest point of the mark and a circular crop.
+const AV = TRACE.avatar;
+const VB = `${(AV.cx - AV.half).toFixed(3)} ${(AV.cy - AV.half).toFixed(3)} ${(2 * AV.half).toFixed(3)} ${(2 * AV.half).toFixed(3)}`;
 const avatar = (kind) => {
   const cfg = {
     light: {
@@ -57,8 +62,8 @@ const avatar = (kind) => {
     dark: {
       bg: `background:#0F172A;`,
       glow: 'radial-gradient(circle at 70% 25%, rgba(45,212,191,.22), transparent 55%), radial-gradient(circle at 20% 85%, rgba(14,165,233,.20), transparent 55%)',
-      fill: 'url(#g-ink)',
-      defs: `<linearGradient id="g-ink" gradientUnits="userSpaceOnUse" x1="4" y1="6" x2="44" y2="42"><stop offset="0" stop-color="#99F6E4"/><stop offset=".55" stop-color="#F0FDFA"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient>`,
+      fill: '#FFFFFF', wingFill: 'url(#g-ink)',
+      defs: `<linearGradient id="g-ink" gradientUnits="userSpaceOnUse" x1="4" y1="7" x2="24" y2="30"><stop offset="0" stop-color="#5EEAD4"/><stop offset="1" stop-color="#99F6E4"/></linearGradient>`,
     },
     gradient: {
       bg: `background:linear-gradient(135deg,#0EA5E9,#0284C7);`,
@@ -68,7 +73,7 @@ const avatar = (kind) => {
   }[kind];
   return `<!doctype html><meta charset="utf-8"><style>html,body{margin:0}.a{width:1024px;height:1024px;${cfg.bg}position:relative;overflow:hidden}.a i{position:absolute;inset:0;background:${cfg.glow}}.a svg{position:absolute;inset:0;width:100%;height:100%}</style>
 <div class="a"><i></i><svg viewBox="${VB}"><defs>${cfg.defs}</defs>
-<path d="${MARK}" fill="${cfg.fill}" fill-rule="evenodd"/></svg></div>`;
+<path d="${WING}" fill="${cfg.wingFill || cfg.fill}" fill-rule="evenodd"/><path d="${BODY}" fill="${cfg.fill}" fill-rule="evenodd"/></svg></div>`;
 };
 
 const circle = (file) => `<div class="c"><img src="${file}"></div>`;

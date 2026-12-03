@@ -60,28 +60,80 @@ def to_bezier(points, closed=True, tol=1.6):
     return pts[0], segs
 
 
+# Cut between the wing and the body of the "A" (in the first-pass 48-grid coordinates of the full trace): it runs down the
+# outer edge of the A's left leg. The wing side is dilated into the body so the two shapes overlap (same colour, no seam).
+CUT = [(27.2, 12.0), (27.0, 16.2), (22.4, 27.8), (20.6, 32.0), (17.4, 35.4), (0.0, 36.5)]
+WING_SCALE = 0.72          # the wing is reduced by 28%...
+WING_ANCHOR = (24.0, 24.5)  # ...towards a point on the A's left leg, so it also sits closer to the letter
+OVERLAP = 1.6
+AVATAR_PADDING = 0.19      # free space between the mark and the edge of a circular avatar mask
+
+
+def contours_of(mask):
+    cs, _ = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    return [smooth(c.reshape(-1, 2), rounds=3) for c in cs if cv2.contourArea(c) > (UP * UP) * 1.2]
+
+
+def path_d(contours):
+    d = []
+    for pts in contours:
+        start, segs = to_bezier(pts, tol=0.075)
+        f = lambda q: f"{q[0]:.2f} {q[1]:.2f}"
+        d.append(f"M{f(start)}" + "".join(f"C{f(a)} {f(b)} {f(c)}" for a, b, c in segs) + "Z")
+    return "".join(d)
+
+
 def main():
     mask, thr = load_mask()
-    contours, hier = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
-    keep = [i for i, c in enumerate(contours) if cv2.contourArea(c) > (UP * UP) * 1.2]     # drop specks < ~1 source pixel
-    allpts = np.concatenate([contours[i].reshape(-1, 2) for i in keep])
+    full = contours_of(mask)
+    allpts = np.concatenate(full)
     x0, y0 = allpts.min(axis=0); x1, y1 = allpts.max(axis=0)
-    w, h = x1 - x0, y1 - y0
-    scale = GRID * FILL / max(w, h)
-    ox = (GRID - w * scale) / 2 - x0 * scale
-    oy = (GRID - h * scale) / 2 - y0 * scale
-    d = []
-    for i in keep:
-        pts = smooth(contours[i].reshape(-1, 2), rounds=3)
-        start, segs = to_bezier(pts)
-        f = lambda p: f"{p[0] * scale + ox:.2f} {p[1] * scale + oy:.2f}"
-        d.append(f"M{f(start)}" + "".join(f"C{f(a)} {f(b)} {f(c)}" for a, b, c in segs) + "Z")
-    out = {"d": "".join(d), "viewBox": "0 0 48 48", "contours": len(keep), "threshold": float(thr),
-           "bbox_source_px": [float(w) / UP, float(h) / UP],
-           "overlay": {"scale": scale, "ox": ox, "oy": oy, "up": UP, "crop": [30, 14, 88, 76]}}
+    scale = GRID * FILL / max(x1 - x0, y1 - y0)
+    ox = (GRID - (x1 - x0) * scale) / 2 - x0 * scale
+    oy = (GRID - (y1 - y0) * scale) / 2 - y0 * scale
+    to_grid = lambda pts: pts * scale + np.array([ox, oy])
+    to_mask = lambda g: [((gx - ox) / scale, (gy - oy) / scale) for gx, gy in g]
+
+    # split the raster along CUT
+    h, w = mask.shape
+    def region(shift):
+        poly = [(gx + shift, gy) for gx, gy in CUT] + [(-2.0, 60.0), (-2.0, -10.0)]
+        m = np.zeros_like(mask)
+        cv2.fillPoly(m, [np.array(to_mask(poly), dtype=np.int32)], 255)
+        return m
+    wing_mask = cv2.bitwise_and(mask, region(OVERLAP))
+    body_mask = cv2.bitwise_and(mask, cv2.bitwise_not(region(0.0)))
+    wing = [to_grid(c) for c in contours_of(wing_mask)]
+    body = [to_grid(c) for c in contours_of(body_mask)]
+
+    # shrink the wing towards the anchor on the A's left leg
+    anc = np.array(WING_ANCHOR)
+    wing = [anc + WING_SCALE * (c - anc) for c in wing]
+
+    # re-centre the whole emblem on the 48 grid (tile / favicon / header)
+    pts = np.concatenate(wing + body)
+    mn, mx = pts.min(axis=0), pts.max(axis=0)
+    k = GRID * FILL / max(mx - mn)
+    shift = np.array([GRID / 2, GRID / 2]) - (mn + mx) / 2 * k
+    wing = [c * k + shift for c in wing]
+    body = [c * k + shift for c in body]
+
+    # circular avatars: the centre of the letter "A" (body, wing excluded) is the horizontal centre of the canvas
+    bpts = np.concatenate(body)
+    bmn, bmx = bpts.min(axis=0), bpts.max(axis=0)
+    cx = float((bmn[0] + bmx[0]) / 2)
+    allp = np.concatenate(wing + body)
+    cy = float((allp[:, 1].min() + allp[:, 1].max()) / 2)
+    reach = float(np.max(np.hypot(allp[:, 0] - cx, allp[:, 1] - cy)))
+    half = reach / (1.0 - AVATAR_PADDING)                       # mark stays inside 81% of the circle radius
+    out = {"wing": path_d(wing), "body": path_d(body), "viewBox": "0 0 48 48",
+           "avatar": {"cx": round(cx, 3), "cy": round(cy, 3), "half": round(half, 3), "reach": round(reach, 3)},
+           "body_bbox": [round(float(v), 2) for v in (*bmn, *bmx)],
+           "wing_bbox": [round(float(v), 2) for v in (*np.concatenate(wing).min(axis=0), *np.concatenate(wing).max(axis=0))],
+           "wing_scale": WING_SCALE, "threshold": float(thr)}
     (HERE / "mark_path.json").write_text(json.dumps(out), encoding="utf-8")
     cv2.imwrite(str(pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp") / "mask.png"), mask)
-    print(f"contours={len(keep)} path_len={len(out['d'])} threshold={thr:.0f} bbox_px={out['bbox_source_px']}")
+    print({k_: v for k_, v in out.items() if k_ not in ("wing", "body")}, len(out["wing"]), len(out["body"]))
 
 
 if __name__ == "__main__":

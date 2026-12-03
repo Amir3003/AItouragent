@@ -127,16 +127,36 @@ def test_logo_is_the_traced_reference_emblem_not_a_hand_drawn_shape():
     fav = (STATIC / "favicon.svg").read_text(encoding="utf-8")
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     sprite = html[html.index('<symbol id="logo-mark"'):html.index("</symbol>")]
-    traced = json.loads((ROOT / "tools" / "mark_path.json").read_text(encoding="utf-8"))["d"]
+    trace = json.loads((ROOT / "tools" / "mark_path.json").read_text(encoding="utf-8"))
     assert (ROOT / "tools" / "reference" / "altolite-reference.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
-    assert traced.count("M") >= 3 and traced.count("Z") == traced.count("M") and traced.count("C") > 60   # contours of the wing, A and head
+    for part in ("wing", "body"):
+        assert trace[part].count("M") >= 1 and trace[part].count("Z") == trace[part].count("M") and trace[part].count("C") > 40
+    assert trace["body"].count("M") >= 2                                                    # A + swoosh, right leg, head
     for svg in (fav, sprite):
-        assert svg.count('href="#altolite-mark"') == 1 and svg.count('id="altolite-mark"') == 1
-        assert f'd="{traced}"' in svg and 'fill-rule="evenodd"' in svg                      # the exact traced geometry
+        assert svg.count('href="#altolite-wing"') == 1 and svg.count('href="#altolite-a"') == 1
+        assert f'd="{trace["wing"]}"' in svg and f'd="{trace["body"]}"' in svg and 'fill-rule="evenodd"' in svg
         assert "#0EA5E9" in svg and "#0284C7" in svg and "altolite-grad" in svg            # brand-gradient tile
         assert "<text" not in svg and "altolite-bird" not in svg and "altolite-head" not in svg
-    assert "foreignObject" not in fav and len(fav) < 9000
+    assert "foreignObject" not in fav and len(fav) < 12000
     assert 'viewBox="0 0 32 32"' not in html.split("</svg>")[0]
+
+
+def test_wing_is_compact_and_the_letter_a_is_centred_in_circular_avatars():
+    import json
+    import numpy as np
+    from PIL import Image
+
+    trace = json.loads((ROOT / "tools" / "mark_path.json").read_text(encoding="utf-8"))
+    bx0, _by0, bx1, _by1 = trace["body_bbox"]
+    wx0, _wy0, wx1, _wy1 = trace["wing_bbox"]
+    av = trace["avatar"]
+    assert trace["wing_scale"] <= 0.75                                                       # wing reduced by 25-30%
+    assert abs((bx0 + bx1) / 2 - av["cx"]) < 0.05                                            # centre of the A = centre of the canvas
+    assert wx0 < bx0 and wx1 < bx1 and (bx1 - bx0) > 1.4 * (wx1 - wx0) * 0.9                # the wing hangs off to the left, smaller than the A
+    assert 0.17 <= 1 - av["reach"] / av["half"] <= 0.21                                      # ~18-20% free space to the circle edge
+    img = np.array(Image.open(STATIC / "brand" / "avatar-light.png").convert("RGB")).astype(int)
+    ys, xs = np.nonzero(img.sum(axis=2) < 200)                                               # the navy mark (#0F172A) only
+    assert len(xs) > 20_000 and np.hypot(xs - 512, ys - 512).max() <= 512 * 0.83             # inside the circle with padding
 
 
 def test_standalone_svg_marks_exist_for_light_and_dark_backgrounds():
