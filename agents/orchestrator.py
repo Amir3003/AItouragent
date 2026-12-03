@@ -148,14 +148,14 @@ class AltolitePipeline:
         answered = state.passport_pending and state.context.has_valid_passports is None and ctx.has_valid_passports is not None
         if answered:
             key = "passport_yes" if ctx.has_valid_passports else "passport_no"
-            response.reply = f"{response.reply}\n{msg.T[lang][key]}"[:4000]
+            response.reply = f"{response.reply}\n\n{msg.T[lang][key]}"[:4000]
             return True, False
         if response.state != "COMPLETE" or asked:
             return asked, False
         if ctx.has_valid_passports is not None or ctx.check_in is None or not ctx.nights:
             return True, False
         until = passport_min_valid_until(ctx.destination_country, ctx.check_in + timedelta(days=ctx.nights))
-        response.reply = f"{response.reply}\n{msg.passport_question(lang, until)}"[:4000]
+        response.reply = f"{response.reply}\n\n{msg.passport_question(lang, until)}"[:4000]
         return True, True
 
     @staticmethod

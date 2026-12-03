@@ -217,12 +217,57 @@ const messagesEl = $('agent-messages');
 const inputEl = $('user-input');
 const sendBtn = $('send-button');
 
+// Structured assistant text: "• Label: value" lines become a labelled list, blank lines separate paragraphs.
+// Built with createElement/textContent only, so server text can never inject markup.
+const BULLET_RE = /^[•·]\s+([^:]{1,60}):\s*(.*)$/;
+
+function renderReply(bubble, text) {
+  bubble.classList.add('reply');
+  let list = null;
+  let gap = false;
+  let first = true;
+  const place = (el) => {
+    if (gap && !first) el.classList.add('reply-gap');
+    bubble.appendChild(el);
+    gap = false;
+    first = false;
+  };
+  String(text).split('\n').forEach((raw) => {
+    const line = raw.trim();
+    if (!line) { list = null; gap = true; return; }
+    const bullet = BULLET_RE.exec(line);
+    if (bullet) {
+      if (!list) { list = document.createElement('ul'); list.className = 'reply-list'; place(list); }
+      const li = document.createElement('li');
+      const label = document.createElement('strong');
+      label.textContent = `${bullet[1]}:`;
+      li.append(label, document.createTextNode(` ${bullet[2]}`));
+      list.appendChild(li);
+      return;
+    }
+    list = null;
+    const p = document.createElement('p');
+    p.textContent = line;
+    if (first) p.classList.add('reply-lead-candidate');
+    place(p);
+  });
+  // The sentence that introduces the bullet list is the lead: set it in bold.
+  const lead = bubble.querySelector('p.reply-lead-candidate');
+  if (lead && lead.nextElementSibling && lead.nextElementSibling.classList.contains('reply-list')) lead.classList.add('reply-lead');
+  bubble.querySelectorAll('.reply-lead-candidate').forEach((el) => el.classList.remove('reply-lead-candidate'));
+}
+
 function addMessage(role, text, extraClass = '') {
   const item = document.createElement('div');
   item.className = `agent-message ${role} ${extraClass}`.trim();
   const bubble = document.createElement('div');
-  bubble.className = 'bubble pre-line';
-  bubble.textContent = text;
+  if (role === 'assistant' && !extraClass) {
+    bubble.className = 'bubble';
+    renderReply(bubble, text);
+  } else {
+    bubble.className = 'bubble pre-line';
+    bubble.textContent = text;
+  }
   item.appendChild(bubble);
   messagesEl.appendChild(item);
   messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -238,9 +283,22 @@ function renderPrompts() {
     b.className = 'prompt-chip';
     b.textContent = text;
     b.dataset.prompt = text;
+    b.tabIndex = $('quick-prompts-wrap').classList.contains('open') ? 0 : -1;
     return b;
   }));
 }
+
+// Example requests live behind one compact toggle; sending a message folds them away again.
+function setExamples(open) {
+  const wrap = $('quick-prompts-wrap');
+  const toggle = $('examples-toggle');
+  if (!wrap || !toggle) return;
+  wrap.classList.toggle('open', open);
+  toggle.setAttribute('aria-expanded', String(open));
+  wrap.querySelectorAll('button').forEach((b) => { b.tabIndex = open ? 0 : -1; });
+}
+
+$('examples-toggle').addEventListener('click', () => setExamples($('examples-toggle').getAttribute('aria-expanded') !== 'true'));
 
 function setBusy(busy) {
   state.busy = busy;
@@ -259,6 +317,7 @@ function renderStatus() {
 async function sendMessage(raw) {
   const text = String(raw || '').trim();
   if (!text || state.busy) return;
+  setExamples(false);
   setBusy(true);
   addMessage('user', text);
   inputEl.value = '';
@@ -331,7 +390,34 @@ if (heroCta) {
 // ── results ──────────────────────────────────────────────────────────────────
 const resultsEl = $('results');
 
+// ── country backdrop behind the result cards ─────────────────────────────────
+// Local vector landscapes (no network needed). The image is applied only after it loaded, so a failure never shows a broken box.
+const COUNTRY_SLUGS = {
+  Turkey: 'turkey', Egypt: 'egypt', UAE: 'uae', Thailand: 'thailand', Maldives: 'maldives', Vietnam: 'vietnam',
+  Georgia: 'georgia', 'Sri Lanka': 'sri-lanka', Indonesia: 'indonesia', Spain: 'spain',
+};
+let backdropCountry = null;
+
+function setCountryBackdrop(country) {
+  const band = $('results-band');
+  const slug = COUNTRY_SLUGS[country] || null;
+  if (slug === backdropCountry) return;
+  backdropCountry = slug;
+  if (!slug) { band.classList.remove('has-country'); return; }
+  const url = `/static/countries/${slug}.svg`;
+  const probe = new Image();
+  probe.onload = () => {
+    if (backdropCountry !== slug) return; // the selection changed while the image was loading
+    band.style.setProperty('--country-image', `url("${url}")`);
+    band.dataset.country = slug;
+    band.classList.add('has-country');
+  };
+  probe.onerror = () => { if (backdropCountry === slug) band.classList.remove('has-country'); };
+  probe.src = url;
+}
+
 function renderEmpty(status) {
+  setCountryBackdrop(null);
   const sub = status === 'budget' ? t('empty_budget') : status === 'incomplete' ? t('empty_incomplete') : t('empty_sub');
   resultsEl.innerHTML = `<div class="empty-state"><strong>${esc(t('empty_heading'))}</strong><p>${esc(sub)}</p></div>`;
 }
@@ -423,6 +509,7 @@ function cardHtml(h, index) {
 }
 
 function renderResults(items) {
+  setCountryBackdrop(items && items[0] ? items[0].country : null);
   state.results = items || [];
   if (!state.results.length) { renderEmpty('awaiting'); renderStatus(); return; }
   resultsEl.replaceChildren(...state.results.map((h, i) => {

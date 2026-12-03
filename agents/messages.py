@@ -68,7 +68,13 @@ T: dict[str, dict[str, str]] = {
         "invalid_input": "Не удалось разобрать часть запроса — уже собранные параметры сохранены.",
         "invalid_generic": "Не удалось распознать значение поля «{field}».",
         "budget_mismatch": "На {nights} ночей в направлении «{country}» для {guests} гостей самый доступный пакет (перелёт + отель) начинается от {min} ₸ (~${usd}) — {hotel}. Ваш бюджет: {budget} ₸. Увеличьте бюджет, сократите срок или выберите другое направление.",
-        "complete": "Подборка готова ({n}): {country}, {nights} ночей ({check_in} – {check_out}), {party}. Все они укладываются в бюджет {budget} ₸: полный пакет (перелёт + проживание + питание) стоит от {min} до {max} ₸. Главная рекомендация — {name} ({stars} зв., рейтинг {rating}) за {total} ₸: {why}.",
+        "complete_head": "Подборка готова — нашли {options} в рамках бюджета до {budget} ₸:",
+        "complete_destination": "Направление: {country} ({departure})",
+        "complete_dates": "Даты и длительность: {check_in} – {check_out} ({nights})",
+        "complete_party": "Состав: {party}",
+        "complete_price": "Стоимость полного пакета: от {min} до {max} ₸ (перелёт + отель + питание)",
+        "complete_price_single": "Стоимость полного пакета: {min} ₸ (перелёт + отель + питание)",
+        "complete_top": "Главная рекомендация: {name} ({stars} зв., рейтинг {rating}) — {total} ₸",
         "note_departure": "Вылет — из {city} (по умолчанию).",
         "note_meal": "Питание — базовое для каждого отеля; его можно изменить в карточке.",
         "note_relaxed": "Отелей {stars} зв. и выше в рамках бюджета меньше пяти, поэтому показаны и более простые варианты.",
@@ -98,7 +104,13 @@ T: dict[str, dict[str, str]] = {
         "invalid_input": "Part of the request could not be understood — everything collected so far is kept.",
         "invalid_generic": "Could not recognise the value for \"{field}\".",
         "budget_mismatch": "For {nights} nights in {country} for {guests} guests the most affordable package (flight + hotel) starts at {min} KZT (~${usd}) — {hotel}. Your budget is {budget} KZT. Please raise the budget, shorten the stay or pick another destination.",
-        "complete": "Your selection is ready ({n} options): {country}, {nights} nights ({check_in} – {check_out}), {party}. All fit your {budget} KZT budget: the full package (flight + stay + meals) costs {min} to {max} KZT. Top pick — {name} ({stars}-star, rated {rating}) at {total} KZT: {why}.",
+        "complete_head": "Your selection is ready — found {options} within your budget of up to {budget} KZT:",
+        "complete_destination": "Destination: {country} ({departure})",
+        "complete_dates": "Dates and length: {check_in} – {check_out} ({nights})",
+        "complete_party": "Party: {party}",
+        "complete_price": "Full package price: {min} to {max} KZT (flight + hotel + meals)",
+        "complete_price_single": "Full package price: {min} KZT (flight + hotel + meals)",
+        "complete_top": "Top pick: {name} ({stars}-star, rated {rating}) — {total} KZT",
         "note_departure": "Departure from {city} (default).",
         "note_meal": "Meals use each hotel's base plan; you can change it on the card.",
         "note_relaxed": "Fewer than five {stars}-star and higher hotels fit the budget, so simpler options are included too.",
@@ -128,7 +140,13 @@ T: dict[str, dict[str, str]] = {
         "invalid_input": "Сұраныстың бір бөлігі түсініксіз болды — жиналған параметрлер сақталды.",
         "invalid_generic": "«{field}» өрісінің мәнін тану мүмкін болмады.",
         "budget_mismatch": "«{country}» бағытына {nights} түнге {guests} қонаққа ең қолжетімді пакет (ұшақ + қонақ үй) {min} ₸ (~${usd}) бастап — {hotel}. Сіздің бюджет: {budget} ₸. Бюджетті арттырыңыз, түн санын азайтыңыз немесе басқа бағыт таңдаңыз.",
-        "complete": "Таңдау дайын ({n} нұсқа): {country}, {nights} түн ({check_in} – {check_out}), {party}. Барлығы {budget} ₸ бюджетке сыяды: толық пакет (ұшақ + тұру + тамақ) {min} – {max} ₸. Басты ұсыныс — {name} ({stars} жұлдыз, рейтинг {rating}), {total} ₸: {why}.",
+        "complete_head": "Таңдау дайын — {budget} ₸ дейінгі бюджетке сыятын {options} таптық:",
+        "complete_destination": "Бағыт: {country} ({departure})",
+        "complete_dates": "Күндері мен ұзақтығы: {check_in} – {check_out} ({nights})",
+        "complete_party": "Құрамы: {party}",
+        "complete_price": "Толық пакет құны: {min} – {max} ₸ (ұшақ + қонақ үй + тамақ)",
+        "complete_price_single": "Толық пакет құны: {min} ₸ (ұшақ + қонақ үй + тамақ)",
+        "complete_top": "Басты ұсыныс: {name} ({stars} жұлдыз, рейтинг {rating}) — {total} ₸",
         "note_departure": "Ұшу қаласы — {city} (әдепкі).",
         "note_meal": "Тамақтану — әр қонақ үйдің базалық тарифі; карточкада өзгертуге болады.",
         "note_relaxed": "Бюджетке сыятын {stars} жұлдыз және одан жоғары қонақ үйлер бестен аз, сондықтан қарапайым нұсқалар да көрсетілді.",
@@ -148,7 +166,8 @@ _MONTHS = {
 
 
 def money(value: int) -> str:
-    return f"{value:,}".replace(",", " ")
+    """Thousands separated by a non-breaking space, so a sum never wraps in the middle of a number."""
+    return f"{value:,}".replace(",", "\u00a0")
 
 
 def party(lang: str, adults: int, children: int) -> str:
@@ -158,6 +177,49 @@ def party(lang: str, adults: int, children: int) -> str:
         return f"ересек: {adults}" + (f", бала: {children}" if children else "")
     text = f"{adults} adult{'s' if adults != 1 else ''}"
     return text + (f", {children} child{'ren' if children != 1 else ''}" if children else "")
+
+
+def _plural_ru(n: int, one: str, few: str, many: str) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return few
+    return many
+
+
+def options_label(lang: str, n: int) -> str:
+    if lang == "ru":
+        return f"{n} {_plural_ru(n, 'вариант', 'варианта', 'вариантов')}"
+    if lang == "kk":
+        return f"{n} нұсқа"
+    return f"{n} option{'s' if n != 1 else ''}"
+
+
+def nights_label(lang: str, n: int) -> str:
+    if lang == "ru":
+        return f"{n} {_plural_ru(n, 'ночь', 'ночи', 'ночей')}"
+    if lang == "kk":
+        return f"{n} түн"
+    return f"{n} night{'s' if n != 1 else ''}"
+
+
+def party_line(lang: str, adults: int, children: int) -> str:
+    """Natural-language party for the structured reply: '2 взрослых, 1 ребёнок'."""
+    if lang == "ru":
+        text = f"{adults} {_plural_ru(adults, 'взрослый', 'взрослых', 'взрослых')}"
+        return text + (f", {children} {_plural_ru(children, 'ребёнок', 'ребёнка', 'детей')}" if children else "")
+    if lang == "kk":
+        return f"{adults} ересек" + (f", {children} бала" if children else "")
+    text = f"{adults} adult{'s' if adults != 1 else ''}"
+    return text + (f", {children} child{'ren' if children != 1 else ''}" if children else "")
+
+
+def departure_label(lang: str, city: str) -> str:
+    if lang == "ru":
+        return f"вылет из {CITY_FROM_RU[city]}"
+    if lang == "kk":
+        return f"ұшу қаласы: {CITY_NAMES['kk'][city]}"
+    return f"departing from {CITY_NAMES['en'][city]}"
 
 
 def passport_question(lang: str, until: date) -> str:

@@ -80,8 +80,12 @@ def test_get_session_does_not_write_to_db(client):
     assert client.app.state.db.count_sessions() == 0
 
 
-def test_session_ttl_and_cleanup(client):
-    db = client.app.state.db
+def test_session_ttl_and_cleanup(tmp_path):
+    # Own database: the app's background cleanup task would otherwise race the explicit purge below.
+    from db import Database
+
+    db = Database(tmp_path / "ttl.db")
+    db.migrate()
     db.save_session("s" * 43, SessionState(), ttl_s=100, now=1_000)
     assert db.get_session("s" * 43, now=1_050) is not None
     assert db.get_session("s" * 43, now=1_101) is None  # expired rows are invisible immediately

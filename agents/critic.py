@@ -162,15 +162,25 @@ class PydanticCriticAndValidatorAgent:
 
         top = options[0]
         totals = [o.total_price_kzt for o in options]
-        why = msg.BADGE_WHY[lang].get(top.badge, msg.BADGE_WHY[lang]["recommended"])
-        reply_parts = list(issue_lines)
-        reply_parts.append(msg.render(
-            lang, "complete", n=len(options), country=msg.COUNTRY_NAMES[lang][top.country], nights=top.nights,
-            check_in=msg.date_label(lang, top.check_in), check_out=msg.date_label(lang, top.check_out),
-            party=self._party(lang, top.adults, top.children), budget=msg.money(context.budget_kzt or 0),
-            min=msg.money(min(totals)), max=msg.money(max(totals)), name=top.hotel_name, stars=top.stars,
-            rating=top.rating, total=msg.money(top.total_price_kzt), why=why,
-        ))
+        lowest, highest = min(totals), max(totals)
+        bullets = [
+            msg.render(lang, "complete_destination", country=msg.COUNTRY_NAMES[lang][top.country],
+                       departure=msg.departure_label(lang, top.flight.departure_city)),
+            msg.render(lang, "complete_dates", check_in=msg.date_label(lang, top.check_in),
+                       check_out=msg.date_label(lang, top.check_out), nights=msg.nights_label(lang, top.nights)),
+            msg.render(lang, "complete_party", party=msg.party_line(lang, top.adults, top.children)),
+            msg.render(lang, "complete_price" if lowest != highest else "complete_price_single",
+                       min=msg.money(lowest), max=msg.money(highest)),
+            msg.render(lang, "complete_top", name=top.hotel_name, stars=top.stars, rating=top.rating,
+                       total=msg.money(top.total_price_kzt)),
+        ]
+        head = msg.render(lang, "complete_head", options=msg.options_label(lang, len(options)),
+                          budget=msg.money(context.budget_kzt or 0))
+        # Paragraphs are separated by blank lines; the key facts are one "• label: value" bullet per line.
+        reply_paragraphs: list[str] = []
+        if issue_lines:
+            reply_paragraphs.append("\n".join(issue_lines))
+        reply_paragraphs.append(head + "\n\n" + "\n".join(f"• {line}" for line in bullets))
         notes: list[str] = []
         if departure_assumed:
             city = (msg.CITY_FROM_RU if lang == "ru" else msg.CITY_NAMES[lang])[top.flight.departure_city]
@@ -180,10 +190,10 @@ class PydanticCriticAndValidatorAgent:
         if "stars_min" in result.relaxed and context.stars_min:
             notes.append(msg.render(lang, "note_relaxed", stars=context.stars_min))
         if notes:
-            reply_parts.append(" ".join(notes))
+            reply_paragraphs.append(" ".join(notes))
         meta = meta.model_copy(update={"relaxed": list(result.relaxed)})
         base["meta"] = meta
-        return self._response(state="COMPLETE", reply="\n".join(reply_parts), missing_fields=[], results=options, **base)
+        return self._response(state="COMPLETE", reply="\n\n".join(reply_paragraphs), missing_fields=[], results=options, **base)
 
     def _validated_options(self, options: list[HotelOption], ctx: TravelContext, today: date) -> list[HotelOption]:
         """Drop any option that violates budget / date / party rules."""
