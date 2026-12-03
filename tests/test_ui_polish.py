@@ -121,29 +121,29 @@ def test_new_vector_logo_replaces_the_letter_v():
     assert 'rel="apple-touch-icon"' in html
 
 
-def test_logo_is_a_wing_plus_an_a_whose_right_leg_ends_in_a_bird_head():
+def test_logo_is_the_traced_reference_emblem_not_a_hand_drawn_shape():
+    import json
+
     fav = (STATIC / "favicon.svg").read_text(encoding="utf-8")
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     sprite = html[html.index('<symbol id="logo-mark"'):html.index("</symbol>")]
+    traced = json.loads((ROOT / "tools" / "mark_path.json").read_text(encoding="utf-8"))["d"]
+    assert (ROOT / "tools" / "reference" / "altolite-reference.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    assert traced.count("M") >= 3 and traced.count("Z") == traced.count("M") and traced.count("C") > 60   # contours of the wing, A and head
     for svg in (fav, sprite):
-        for part in ("wing", "a", "head"):
-            assert svg.count(f'href="#altolite-{part}"') == 1 and f'id="altolite-{part}"' in svg
-        wing = re.search(r'id="altolite-wing" d="([^"]*)"', svg).group(1)
-        assert wing.count("M") == 4 and wing.count("Z") == 4 and wing.count("C") >= 12      # four curved feathers
-        assert re.search(r'id="altolite-a"[^>]*stroke-linecap="round"', svg)               # A: legs + rising-arc crossbar
-        assert "M21.6 38.3C" in svg                                                        # crossbar is a cubic arc from the left foot
-        assert 'id="altolite-head"' in svg and svg.count("L47.8 37.4") == 1                  # beak points right
-        assert "#0F172A" in svg and "#0EA5E9" in svg and "#0284C7" in svg
-        assert "<text" not in svg and "altolite-grad" in svg
-    assert "foreignObject" not in fav and len(fav) < 3500
-    assert 'viewBox="0 0 32 32"' not in html.split("</svg>")[0]                             # old bird-in-flight grid is gone
+        assert svg.count('href="#altolite-mark"') == 1 and svg.count('id="altolite-mark"') == 1
+        assert f'd="{traced}"' in svg and 'fill-rule="evenodd"' in svg                      # the exact traced geometry
+        assert "#0EA5E9" in svg and "#0284C7" in svg and "altolite-grad" in svg            # brand-gradient tile
+        assert "<text" not in svg and "altolite-bird" not in svg and "altolite-head" not in svg
+    assert "foreignObject" not in fav and len(fav) < 9000
+    assert 'viewBox="0 0 32 32"' not in html.split("</svg>")[0]
 
 
 def test_standalone_svg_marks_exist_for_light_and_dark_backgrounds():
     light = (STATIC / "brand" / "logo-mark-light.svg").read_text(encoding="utf-8")
     white = (STATIC / "brand" / "logo-mark-white.svg").read_text(encoding="utf-8")
-    assert "#0F172A" in light and "#0EA5E9" in light and "#0284C7" in light and "#FFFFFF" not in light.replace("#fff", "")
-    assert 'fill="#0F172A"' not in white and white.count('"#FFFFFF"') >= 3 and "#0EA5E9" in white   # gradient only in <defs>
+    assert 'fill="#0F172A"' in light and 'fill="#FFFFFF"' not in light
+    assert 'fill="#FFFFFF"' in white and 'fill="#0F172A"' not in white
     for svg in (light, white):
         assert "<rect" not in svg and "<text" not in svg                                    # transparent, text-free mark
 
