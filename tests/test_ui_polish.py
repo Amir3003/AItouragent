@@ -121,56 +121,57 @@ def test_new_vector_logo_replaces_the_letter_v():
     assert 'rel="apple-touch-icon"' in html
 
 
-def test_logo_is_the_original_reference_silhouette_smoothed_into_bezier_curves():
+def test_logo_is_the_approved_picture_vectorised_into_smooth_bezier_paths():
     import json
 
     fav = (STATIC / "favicon.svg").read_text(encoding="utf-8")
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     sprite = html[html.index('<symbol id="logo-mark"'):html.index("</symbol>")]
     trace = json.loads((ROOT / "tools" / "mark_path.json").read_text(encoding="utf-8"))
-    assert (ROOT / "tools" / "reference" / "altolite-reference.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
-    assert (ROOT / "tools" / "vectorize_logo.py").exists() and trace["wing_scale"] == 1.0          # original wing, not redrawn / resized
-    for part in ("wing", "body"):
-        d = trace[part]
-        assert d.count("Z") == d.count("M") >= 1 and d.count("C") > 80 and "L" not in d           # smooth cubic curves only, no pixel staircase
-    assert trace["body"].count("M") >= 2                                                           # A + swoosh, right leg, head
+    assert (ROOT / "tools" / "reference" / "altolite-final.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    d = trace["d"]
+    assert d.count("M") == d.count("Z") == trace["contours"] >= 3                              # wing+A body, head, right leg
+    assert d.count("C") >= 150 and "L" not in d and trace["corner_lines"] == 0                  # only smooth cubic curves, no pixel staircase
+    assert len(d) < 20_000                                                                      # compact: not a 3000-segment trace
     for svg in (fav, sprite):
-        assert svg.count('href="#altolite-wing"') == 1 and svg.count('href="#altolite-a"') == 1
-        assert f'd="{trace["wing"]}"' in svg and f'd="{trace["body"]}"' in svg and 'fill-rule="evenodd"' in svg
-        assert "#0EA5E9" in svg and "#0284C7" in svg and "altolite-grad" in svg                    # brand-gradient tile
-        assert "<text" not in svg and "altolite-mark" not in svg and "altolite-bird" not in svg and "stroke" not in svg
+        assert svg.count('href="#altolite-mark"') == 1 and svg.count('id="altolite-mark"') == 1
+        assert f'd="{d}"' in svg and 'fill-rule="evenodd"' in svg
+        assert "#0EA5E9" in svg and "#0284C7" in svg and "altolite-grad" in svg                # brand-gradient tile, white mark
+        assert 'color="#FFFFFF"' in svg and "<text" not in svg and "stroke" not in svg
+        assert "altolite-wing" not in svg and "altolite-bird" not in svg
     assert "foreignObject" not in fav and 'viewBox="0 0 32 32"' not in html.split("</svg>")[0]
 
 
-def test_whole_silhouette_is_centred_in_the_circle_with_10_to_12_percent_free_field():
+def test_avatars_reproduce_the_approved_picture_one_to_one():
     import json
     import numpy as np
     from PIL import Image
 
     m = json.loads((ROOT / "tools" / "mark_metrics.json").read_text(encoding="utf-8"))
-    assert m["mark_center_px"] == [512, 512] and "circle enclosing" in m["centre_of"]
-    assert 0.10 <= m["circle_free_share"] <= 0.12 and min(m["box_free_share"].values()) >= 0.10
+    x, y, w, h = m["frame_px"]
+    src = Image.open(ROOT / "tools" / "reference" / "altolite-final.png").convert("RGB").crop((x, y, x + w, y + h)).resize((1024, 1024), Image.LANCZOS)
+    src_mark = np.array(src).min(axis=2) > 135                                                  # the white mark of the approved picture
     brand = STATIC / "brand"
+    imgs = {n: np.array(Image.open(brand / f"avatar-{n}.png").convert("RGB")).astype(int) for n in ("gradient", "dark", "light")}
+    assert all(i.shape == (1024, 1024, 3) for i in imgs.values())
 
-    dark = np.array(Image.open(brand / "avatar-dark.png").convert("RGB")).astype(int)
-    mask = dark.min(axis=2) > 235                                                              # the pure-white mark on #0F172A
-    ys, xs = np.nonzero(mask)
-    assert len(xs) > 30_000
-    far = np.hypot(xs - 512, ys - 512)
-    assert 512 * 0.87 <= far.max() <= 512 * 0.91                                               # farthest point: ~11% from the circle edge
-    angles = np.degrees(np.arctan2(ys - 512, xs - 512))
-    near = far > far.max() - 6                                                                 # the extreme points touch the circle from several sides
-    assert (np.ptp(angles[near]) > 60) or near.sum() > 10
-    assert abs((xs.min() + xs.max()) / 2 - 512) < 45 and abs((ys.min() + ys.max()) / 2 - 512) < 45   # balanced, not shifted to one side
-    assert abs(xs.min() / 1024 - m["box_free_share"]["left"]) < 0.01 and abs(1 - (xs.max() + 1) / 1024 - m["box_free_share"]["right"]) < 0.01
-    assert (dark[mask].max(axis=1) - dark[mask].min(axis=1)).max() < 20                       # flat neutral white, no second colour
-    assert dark[8, 8].sum() < 150 and dark[1015, 1015].sum() < 150                            # deep navy ground
-    light = np.array(Image.open(brand / "avatar-light.png").convert("RGB")).astype(int)
-    navy = np.abs(light - np.array([15, 23, 42])).sum(axis=2) < 12
-    assert abs(int(navy.sum()) - int(mask.sum())) / mask.sum() < 0.03                          # same mark in navy #0F172A
-    grad = np.array(Image.open(brand / "avatar-gradient.png").convert("RGB")).astype(int)
-    white = grad.min(axis=2) > 245
-    assert abs(int(white.sum()) - int(mask.sum())) / mask.sum() < 0.03                         # same mark in white on the gradient
+    def iou(mask):
+        return (mask & src_mark).sum() / (mask | src_mark).sum()
+
+    assert iou(imgs["gradient"].min(axis=2) > 135) > 0.99                                       # same shape, scale and margins as the picture
+    assert iou(imgs["dark"].min(axis=2) > 200) > 0.99                                           # white mark on #0F172A
+    assert iou(np.abs(imgs["light"] - np.array([15, 23, 42])).sum(axis=2) < 60) > 0.99          # navy #0F172A mark on the light ground
+    dark = imgs["dark"]
+    assert dark[8, 8].sum() < 150 and dark[1015, 1015].sum() < 150
+    white = dark.min(axis=2) > 235
+    assert (dark[white].max(axis=1) - dark[white].min(axis=1)).max() < 20                      # flat white, no second colour
+    grad = imgs["gradient"]
+    top, bottom = grad[8, 8], grad[1015, 1015]
+    assert top[2] > 220 and top[1] > 150 and bottom[1] < 140 and bottom[2] < 205               # #0EA5E9 -> #0284C7, top to bottom
+    light = imgs["light"]
+    assert light[1015, 8].sum() > 690
+    ms = m["margins_share"]                                                                     # the approved composition: ~10% / 10% / 14% / 16%
+    assert 0.09 <= ms["left"] <= 0.11 and 0.09 <= ms["top"] <= 0.11 and 0.13 <= ms["right"] <= 0.15 and 0.15 <= ms["bottom"] <= 0.17
 
 
 def test_standalone_svg_marks_exist_for_light_and_dark_backgrounds():
