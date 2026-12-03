@@ -301,3 +301,35 @@ def test_admin_keeps_scan_upload_and_zip_export_and_asks_for_a_city():
     js = (Path(__file__).resolve().parent.parent / "static" / "admin.js").read_text(encoding="utf-8")
     assert "Загрузить сканы паспортов" in js and "export-zip" in js and "data-upload" in js
     assert "Город заказчика" in js and "Адрес заказчика" not in js
+
+
+# ── iOS Safari: no auto-zoom on field focus ──────────────────────────────────
+STATIC = Path(__file__).resolve().parent.parent / "static"
+
+
+@pytest.mark.parametrize("css", ["styles.css", "admin.css"])
+def test_phone_fields_are_16px_so_ios_safari_does_not_zoom(css):
+    text = (STATIC / css).read_text(encoding="utf-8")
+    assert re.search(r"@media \(max-width: 768px\)\s*\{\s*input, textarea, select, \.chat-input \{ font-size: 16px !important; \}", text)
+    assert re.search(r"@supports \(-webkit-touch-callout: none\)\s*\{\s*input, textarea, select, \.chat-input \{ font-size: 16px !important; \}", text)
+
+
+def test_booking_comment_field_is_not_below_16px():
+    text = (STATIC / "styles.css").read_text(encoding="utf-8")
+    rule = re.search(r"\.booking-comment textarea \{[^}]*\}", text).group(0)
+    assert "font-size: 16px" in rule
+
+
+@pytest.mark.parametrize("page", ["index.html", "admin.html"])
+def test_pages_load_the_zoom_reset_and_keep_pinch_zoom(page):
+    html = (STATIC / page).read_text(encoding="utf-8")
+    assert re.search(r'/static/ios-zoom\.js\?v=\d{8}-\d+', html)
+    viewport = re.search(r'<meta name="viewport" content="([^"]*)"', html).group(1)
+    assert "maximum-scale" not in viewport and "user-scalable" not in viewport     # manual zoom stays possible
+
+
+def test_zoom_reset_only_touches_ios_and_restores_the_viewport_tag():
+    js = (STATIC / "ios-zoom.js").read_text(encoding="utf-8")
+    assert "iP(hone|ad|od)" in js and "visualViewport" in js
+    assert "'focusout'" in js and "maximum-scale=1" in js
+    assert "meta.setAttribute('content', original)" in js                          # the tag is put back right after

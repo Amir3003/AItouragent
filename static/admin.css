@@ -299,3 +299,12 @@ textarea { min-height: 84px; resize: vertical; line-height: 1.45; }
   .tourist-grid { grid-template-columns: 1fr; }
   .operator-row { grid-template-columns: 1fr; }
 }
+
+/* iOS Safari zooms the page when a focused field has a font under 16px, and keeps the zoom after blur.
+   Keep every text field at 16px on phones and tablets; pinch zoom stays available (no maximum-scale). */
+@media (max-width: 768px) {
+  input, textarea, select, .chat-input { font-size: 16px !important; }
+}
+@supports (-webkit-touch-callout: none) {
+  input, textarea, select, .chat-input { font-size: 16px !important; }
+}
