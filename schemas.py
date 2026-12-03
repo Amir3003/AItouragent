@@ -22,7 +22,8 @@ SUPPORTED_COUNTRIES: tuple[str, ...] = (
     "Turkey", "Egypt", "UAE", "Thailand", "Maldives",
     "Vietnam", "Georgia", "Sri Lanka", "Indonesia", "Spain",
 )
-DEPARTURE_CITIES: tuple[str, ...] = ("Astana", "Almaty", "Shymkent")
+DEPARTURE_CITIES: tuple[str, ...] = ("Astana", "Almaty", "Shymkent", "Aktau", "Aktobe", "Karaganda")
+DepartureCity = Literal["Astana", "Almaty", "Shymkent", "Aktau", "Aktobe", "Karaganda"]
 
 MealPlan = Literal["RO", "BB", "HB", "FB", "AI", "UAI"]
 Lang = Literal["ru", "en", "kk"]
@@ -112,7 +113,7 @@ class LeadCreateRequest(BaseModel):
     children_ages: list[int] = Field(default_factory=list, max_length=MAX_CHILDREN)
     meal_plan: MealPlan = "BB"
     check_in: date
-    departure_city: Literal["Astana", "Almaty", "Shymkent"] = "Astana"
+    departure_city: DepartureCity = "Astana"
     room_id: Optional[str] = Field(default=None, max_length=32)
     comment: Optional[str] = Field(default=None, max_length=500)
     has_valid_passports: Optional[bool] = None
@@ -156,7 +157,7 @@ class RepriceRequest(BaseModel):
     children: int = Field(default=0, ge=0, le=MAX_CHILDREN)
     children_ages: list[int] = Field(default_factory=list, max_length=MAX_CHILDREN)
     meal_plan: MealPlan = "BB"
-    departure_city: Literal["Astana", "Almaty", "Shymkent"] = "Astana"
+    departure_city: DepartureCity = "Astana"
     room_id: Optional[str] = Field(default=None, max_length=32)
 
     @field_validator("children_ages")
@@ -290,7 +291,7 @@ class TravelContext(BaseModel):
 
     destination_country: Optional[str] = None
     destination_city: Optional[str] = Field(default=None, max_length=60)
-    departure_city: Optional[Literal["Astana", "Almaty", "Shymkent"]] = None
+    departure_city: Optional[DepartureCity] = None
     check_in: Optional[date] = None
     nights: Optional[int] = Field(default=None, ge=1, le=MAX_NIGHTS)
     adults: Optional[int] = Field(default=None, ge=1, le=MAX_ADULTS)

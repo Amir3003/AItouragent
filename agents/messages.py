@@ -15,13 +15,17 @@ COUNTRY_NAMES: dict[str, dict[str, str]] = {
            "Vietnam": "Вьетнам", "Georgia": "Грузия", "Sri Lanka": "Шри-Ланка", "Indonesia": "Индонезия", "Spain": "Испания"},
 }
 CITY_NAMES: dict[str, dict[str, str]] = {
-    "ru": {"Astana": "Астана", "Almaty": "Алматы", "Shymkent": "Шымкент"},
-    "en": {"Astana": "Astana", "Almaty": "Almaty", "Shymkent": "Shymkent"},
-    "kk": {"Astana": "Астана", "Almaty": "Алматы", "Shymkent": "Шымкент"},
+    "ru": {"Astana": "Астана", "Almaty": "Алматы", "Shymkent": "Шымкент", "Aktau": "Актау", "Aktobe": "Актобе",
+           "Karaganda": "Караганда"},
+    "en": {"Astana": "Astana", "Almaty": "Almaty", "Shymkent": "Shymkent", "Aktau": "Aktau", "Aktobe": "Aktobe",
+           "Karaganda": "Karaganda"},
+    "kk": {"Astana": "Астана", "Almaty": "Алматы", "Shymkent": "Шымкент", "Aktau": "Ақтау", "Aktobe": "Ақтөбе",
+           "Karaganda": "Қарағанды"},
 }
 
 # Genitive forms for "вылет из ..." in Russian sentences.
-CITY_FROM_RU = {"Astana": "Астаны", "Almaty": "Алматы", "Shymkent": "Шымкента"}
+CITY_FROM_RU = {"Astana": "Астаны", "Almaty": "Алматы", "Shymkent": "Шымкента", "Aktau": "Актау", "Aktobe": "Актобе",
+                "Karaganda": "Караганды"}
 
 FIELD_LABELS: dict[str, dict[str, str]] = {
     "ru": {"destination_country": "направление", "check_in": "дату вылета", "nights": "количество ночей",
@@ -55,7 +59,7 @@ T: dict[str, dict[str, str]] = {
         "ask_children_ages": "Укажите, пожалуйста, возраст каждого ребёнка ({n}) — от этого зависят стоимость перелёта и размещения.",
         "ask_destination": "Какое направление рассмотрим? Доступно: {list}.",
         "unsupported_destination": "По направлению «{name}» у нас пока нет пакетных туров. Доступно: {list}.",
-        "unsupported_departure": "Вылет из «{name}» пока недоступен. Доступные города вылета: Астана, Алматы, Шымкент.",
+        "unsupported_departure": "Вылет из «{name}» пока недоступен. Доступные города вылета: Астана, Алматы, Шымкент, Актау, Актобе, Караганда.",
         "date_past": "Дата {date} уже прошла — укажите, пожалуйста, будущую дату вылета.",
         "date_too_far": "Дата {date} слишком далеко (поиск доступен на {days} дней вперёд). Укажите ближайшую дату.",
         "invalid_date": "Даты «{value}» не существует в календаре — проверьте, пожалуйста.",
@@ -91,7 +95,7 @@ T: dict[str, dict[str, str]] = {
         "ask_children_ages": "Please tell me the age of each child ({n}) — flight and room pricing depends on it.",
         "ask_destination": "Which destination should we consider? Available: {list}.",
         "unsupported_destination": "We don't have package tours to \"{name}\" yet. Available: {list}.",
-        "unsupported_departure": "Departures from \"{name}\" aren't available yet. Departure cities: Astana, Almaty, Shymkent.",
+        "unsupported_departure": "Departures from \"{name}\" aren't available yet. Departure cities: Astana, Almaty, Shymkent, Aktau, Aktobe, Karaganda.",
         "date_past": "{date} is in the past — please give a future departure date.",
         "date_too_far": "{date} is too far ahead (search covers {days} days). Please choose a nearer date.",
         "invalid_date": "The date \"{value}\" does not exist in the calendar — please check it.",
@@ -127,7 +131,7 @@ T: dict[str, dict[str, str]] = {
         "ask_children_ages": "Әр баланың жасын көрсетіңіз ({n}) — ұшақ пен орналасу бағасы соған байланысты.",
         "ask_destination": "Қай бағытты қарастырамыз? Қолжетімді: {list}.",
         "unsupported_destination": "«{name}» бағыты бойынша пакеттік турлар әзірге жоқ. Қолжетімді: {list}.",
-        "unsupported_departure": "«{name}» қаласынан ұшу әзірге қолжетімсіз. Ұшу қалалары: Астана, Алматы, Шымкент.",
+        "unsupported_departure": "«{name}» қаласынан ұшу әзірге қолжетімсіз. Ұшу қалалары: Астана, Алматы, Шымкент, Ақтау, Ақтөбе, Қарағанды.",
         "date_past": "{date} күні өтіп кетті — болашақ ұшу күнін көрсетіңіз.",
         "date_too_far": "{date} күні тым алыс (іздеу {days} күнге дейін). Жақынырақ күнді таңдаңыз.",
         "invalid_date": "«{value}» күні күнтізбеде жоқ — тексеріп көріңіз.",

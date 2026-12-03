@@ -177,8 +177,15 @@ _CITY_FORMS: dict[str, list[str]] = {
     "Astana": ["astana", "астана", "астаны", "астане", "астану", "астаной", "нур султан", "нурсултан", "nur sultan", "астанадан"],
     "Almaty": ["almaty", "алматы", "алмате", "алмату", "алма ата", "алмаата", "алматыдан"],
     "Shymkent": ["shymkent", "шымкент", "шымкента", "шымкенте", "шымкенту", "шымкенттен"],
+    "Aktau": ["aktau", "актау", "ақтау", "актаудан", "ақтаудан"],
+    "Aktobe": ["aktobe", "aktyubinsk", "актобе", "актобеден", "ақтөбе", "ақтөбеден", "актюбинск", "актюбинска",
+               "актюбинске"],
+    "Karaganda": ["karaganda", "qaraghandy", "караганда", "караганды", "караганде", "караганду", "карагандой",
+                  "қарағанды", "қарағандыдан", "карагандыдан"],
 }
-_CITY_IATA: dict[str, str] = {"nqz": "Astana", "ala": "Almaty", "cit": "Shymkent"}
+_CITY_IATA: dict[str, str] = {
+    "nqz": "Astana", "ala": "Almaty", "cit": "Shymkent", "sco": "Aktau", "akx": "Aktobe", "kgf": "Karaganda",
+}
 _DEPARTURE_EXACT: dict[str, str] = {}
 for _city, _forms in _CITY_FORMS.items():
     for _a in _forms:
@@ -187,8 +194,7 @@ for _city, _forms in _CITY_FORMS.items():
 # Other departure cities users may name; recognised only to explain they are unsupported.
 _OTHER_DEPARTURES: dict[str, str] = {
     "москва": "Moscow", "москвы": "Moscow", "moscow": "Moscow", "ташкент": "Tashkent", "tashkent": "Tashkent",
-    "бишкек": "Bishkek", "bishkek": "Bishkek", "актау": "Aktau", "aktau": "Aktau", "актобе": "Aktobe",
-    "aktobe": "Aktobe", "караганда": "Karaganda", "караганды": "Karaganda", "павлодар": "Pavlodar",
+    "бишкек": "Bishkek", "bishkek": "Bishkek", "павлодар": "Pavlodar",
     "костанай": "Kostanay", "атырау": "Atyrau", "семей": "Semey", "петербург": "Saint Petersburg",
 }
 

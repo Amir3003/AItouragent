@@ -121,23 +121,45 @@ def test_new_vector_logo_replaces_the_letter_v():
     assert 'rel="apple-touch-icon"' in html
 
 
-def test_logo_is_a_bird_wing_monogram_a():
+def test_logo_is_a_bird_in_flight_drawn_with_two_bezier_shapes():
     fav = (STATIC / "favicon.svg").read_text(encoding="utf-8")
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     sprite = html[html.index('<symbol id="logo-mark"'):html.index("</symbol>")]
     for svg in (fav, sprite):
-        assert svg.count('href="#altolite-wing"') == 2          # one wing definition used for both legs of the A
-        assert 'transform="matrix(-1 0 0 1 32 0)"' in svg       # mirrored wing
+        assert svg.count('href="#altolite-bird"') == 1 and svg.count('href="#altolite-wing"') == 1
+        assert 'id="altolite-bird"' in svg and 'id="altolite-wing"' in svg
+        assert re.search(r'id="altolite-bird" d="[^"]*C[^"]*"', svg)             # smooth cubic curves, no clip-art
         assert "#0F172A" in svg and "#0EA5E9" in svg and "#0284C7" in svg
-        assert "<text" not in svg                                # a drawn mark, not a letter in a font
+        assert "<text" not in svg and "altolite-grad" in svg
     assert "foreignObject" not in fav and len(fav) < 2000
+    assert "matrix(-1 0 0 1 32 0)" not in html                                    # the old mirrored-wing "A" is gone
 
 
 def test_favicon_routes_serve_the_new_logo(client):
-    for path in ("/favicon.ico", "/static/favicon.svg"):
-        r = client.get(path)
-        assert r.status_code == 200 and "svg" in r.headers["content-type"] and "#0EA5E9" in r.text
+    svg = client.get("/static/favicon.svg")
+    assert svg.status_code == 200 and "svg" in svg.headers["content-type"] and "#0EA5E9" in svg.text
+    ico = client.get("/favicon.ico")
+    assert ico.status_code == 200 and ico.headers["content-type"].startswith("image/x-icon") and ico.content[:4] == b"\x00\x00\x01\x00"
     assert client.get("/static/apple-touch-icon.png").headers["content-type"] == "image/png"
+    assert 'href="/favicon.ico"' in (STATIC / "index.html").read_text(encoding="utf-8")
+
+
+def test_social_avatar_pack_is_present_square_and_unrounded():
+    from PIL import Image
+
+    brand = STATIC / "brand"
+    for name in ("avatar-light", "avatar-dark", "avatar-gradient"):
+        img = Image.open(brand / f"{name}.png").convert("RGB")
+        assert img.size == (1024, 1024), name
+        corners = [img.getpixel(p) for p in ((0, 0), (1023, 0), (0, 1023), (1023, 1023))]   # opaque to the corners: not rounded
+        assert all(c != (255, 255, 255) or name == "avatar-light" for c in corners)
+    light, dark, grad = (Image.open(brand / f"avatar-{n}.png").convert("RGB") for n in ("light", "dark", "gradient"))
+    assert sum(light.getpixel((8, 8))) > 700                                        # #F8FAFC-ish
+    assert dark.getpixel((1000, 1000))[0] < 40 and dark.getpixel((1000, 1000))[2] < 70   # deep navy
+    assert grad.getpixel((8, 8))[2] > 200 and grad.getpixel((8, 8))[0] < 40         # sky-blue gradient start
+    show = Image.open(brand / "logo-showcase.png")
+    assert show.size[0] >= 1200 and show.size[1] >= 600
+    assert (STATIC / "apple-touch-icon.png").stat().st_size > 1000
 
 
 def test_narrow_screen_header_and_footer_cannot_overflow():
@@ -165,16 +187,33 @@ def test_every_supported_country_has_a_real_local_photo_and_a_vector_fallback(cl
 
 def test_backdrop_uses_the_light_veil_and_loads_images_safely():
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    band = css[css.index(".results-band::before"):css.index(".results-band.has-country::before")]
-    assert "--country-image" in band and "mask-image" in band and "rgba(241, 245, 249, 0.88)" not in css
-    veils = [float(x) for x in re.findall(r"rgba\(248, 250, 252, (0\.\d+)\)", band)]
-    assert veils and all(0.40 <= v <= 0.86 for v in veils)             # light veil: the landscape stays visible
-    assert "::after" in band and "scaleX(-1)" in band and "intersect" in band   # side strips: landmark beside the cards, centre stays clean
+    assert "rgba(241, 245, 249, 0.88)" not in css
+    mobile = css[css.index(".results-band::before"):css.index(".results-band.has-country::before")]
+    assert "--country-image" in mobile and "mask-image" in mobile
+    veils = [float(x) for x in re.findall(r"rgba\(248, 250, 252, (0\.\d+)\)", mobile)]
+    assert veils and all(0.72 <= v <= 0.86 for v in veils)             # light veil: the landscape stays visible
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "probe.onload" in js and "probe.onerror" in js and "setCountryBackdrop(null)" in js
     assert "['jpg', 'svg']" in js                                       # photo first, vector landscape as the fallback
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert 'id="results-band"' in html and html.index('id="results-band"') < html.index('id="results-section"')
+
+
+def test_desktop_side_landscapes_are_fixed_and_fade_with_the_results_section():
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert 'id="country-side"' in html and 'class="cs cs-left"' in html and 'class="cs cs-right"' in html
+    desktop = css[css.index("@media (min-width: 1024px)"):css.index("@media (prefers-reduced-motion: reduce) { .results-band::before")]
+    side = re.search(r"\.country-side \{[^}]*position: fixed[^}]*\}", desktop)
+    assert side and all(token in side.group(0) for token in ("top: 0", "bottom: 0", "z-index: 0", "pointer-events: none", "opacity: 0", "0.4s"))
+    assert ".country-side.has-country.in-view { opacity: 1; }" in desktop       # hidden over the hero/chat, shown over the cards
+    assert "scaleX(-1)" in desktop and "mask-composite: intersect" in desktop and "transparent 96%" in desktop   # mirrored, dissolves to the centre/bottom
+    assert re.search(r"main, \.site-footer \{ position: relative; z-index: 1; \}", desktop)   # content paints above the fixed layer
+    assert ".results-band::before { display: none; }" in desktop                 # no scrolling duplicate on desktop
+    assert ".country-side { display: none; }" in css                             # phones: top banner only, no fixed layer
+    assert "IntersectionObserver" in js and "'in-view'" in js and "results-section" in js
+    assert "overflow-x: clip" not in css or "results-band" not in css[css.index("overflow-x: clip") - 60:css.index("overflow-x: clip")]
 
 
 # ── collapsible example requests ─────────────────────────────────────────────

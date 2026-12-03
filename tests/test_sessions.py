@@ -193,4 +193,4 @@ def test_hotels_with_a_past_trip_date_are_not_restored(client):
 
 def test_favicon_ico_does_not_404(client):
     r = client.get("/favicon.ico")
-    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/x-icon") and r.content[:4] == b"\x00\x00\x01\x00"

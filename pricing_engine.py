@@ -26,8 +26,37 @@ from schemas import (
     PriceBreakdown,
 )
 
-ORIGIN_IATA: dict[str, str] = {"Astana": "NQZ", "Almaty": "ALA", "Shymkent": "CIT"}
-ORIGIN_FACTOR: dict[str, float] = {"Astana": 1.00, "Almaty": 1.03, "Shymkent": 1.06}
+ORIGIN_IATA: dict[str, str] = {
+    "Astana": "NQZ", "Almaty": "ALA", "Shymkent": "CIT", "Aktau": "SCO", "Aktobe": "AKX", "Karaganda": "KGF",
+}
+ORIGIN_FACTOR: dict[str, float] = {
+    "Astana": 1.00, "Almaty": 1.03, "Shymkent": 1.06, "Aktau": 1.04, "Aktobe": 1.07, "Karaganda": 1.05,
+}
+# Route-specific adjustment on top of the origin factor (the Caspian ports are closer to the west, farther from Asia).
+ROUTE_FACTOR: dict[tuple[str, str], float] = {
+    ("Aktau", "Turkey"): 0.94, ("Aktau", "Georgia"): 0.90, ("Aktau", "UAE"): 0.97, ("Aktau", "Egypt"): 0.96,
+    ("Aktau", "Spain"): 0.96, ("Aktau", "Maldives"): 1.04, ("Aktau", "Thailand"): 1.06, ("Aktau", "Vietnam"): 1.08,
+    ("Aktau", "Sri Lanka"): 1.04, ("Aktau", "Indonesia"): 1.07,
+    ("Aktobe", "Turkey"): 0.95, ("Aktobe", "Georgia"): 0.93, ("Aktobe", "Spain"): 0.96, ("Aktobe", "Egypt"): 0.97,
+    ("Aktobe", "UAE"): 1.00, ("Aktobe", "Maldives"): 1.03, ("Aktobe", "Thailand"): 1.05, ("Aktobe", "Vietnam"): 1.06,
+    ("Aktobe", "Sri Lanka"): 1.03, ("Aktobe", "Indonesia"): 1.05,
+    ("Karaganda", "Turkey"): 1.00, ("Karaganda", "Georgia"): 1.02, ("Karaganda", "Spain"): 1.02,
+    ("Karaganda", "Egypt"): 1.01, ("Karaganda", "UAE"): 1.00, ("Karaganda", "Maldives"): 0.99,
+    ("Karaganda", "Thailand"): 0.99, ("Karaganda", "Vietnam"): 0.98, ("Karaganda", "Sri Lanka"): 0.99,
+    ("Karaganda", "Indonesia"): 0.99,
+}
+# Flight-time delta in minutes versus the Astana-based table.
+ROUTE_MINUTES_DELTA: dict[tuple[str, str], int] = {
+    ("Aktau", "Turkey"): -75, ("Aktau", "Georgia"): -80, ("Aktau", "UAE"): -55, ("Aktau", "Egypt"): -55,
+    ("Aktau", "Spain"): -55, ("Aktau", "Maldives"): 35, ("Aktau", "Thailand"): 70, ("Aktau", "Vietnam"): 80,
+    ("Aktau", "Sri Lanka"): 35, ("Aktau", "Indonesia"): 80,
+    ("Aktobe", "Turkey"): -55, ("Aktobe", "Georgia"): -55, ("Aktobe", "UAE"): -30, ("Aktobe", "Egypt"): -40,
+    ("Aktobe", "Spain"): -40, ("Aktobe", "Maldives"): 25, ("Aktobe", "Thailand"): 50, ("Aktobe", "Vietnam"): 60,
+    ("Aktobe", "Sri Lanka"): 25, ("Aktobe", "Indonesia"): 60,
+    ("Karaganda", "Turkey"): 10, ("Karaganda", "Georgia"): 10, ("Karaganda", "UAE"): 5, ("Karaganda", "Egypt"): 10,
+    ("Karaganda", "Spain"): 10, ("Karaganda", "Maldives"): -5, ("Karaganda", "Thailand"): -10,
+    ("Karaganda", "Vietnam"): -10, ("Karaganda", "Sri Lanka"): -5, ("Karaganda", "Indonesia"): -10,
+}
 ORIGIN_TZ_HOURS = 5.0
 
 # Per person per night, KZT, relative to room-only.
@@ -125,7 +154,8 @@ def flight_cost(
         return round100(fare_per_adult_kzt * persons * fare_multiplier)
     base = _route(origin, country)[6]
     weekday = WEEKDAY_FACTOR[depart_date.weekday()] if depart_date else 1.0
-    return round100(base * persons * ORIGIN_FACTOR.get(origin, 1.0) * weekday * fare_multiplier)
+    route = ROUTE_FACTOR.get((origin, country), 1.0)
+    return round100(base * persons * ORIGIN_FACTOR.get(origin, 1.0) * route * weekday * fare_multiplier)
 
 
 def _clock(minutes: float) -> str:
@@ -155,6 +185,7 @@ def build_flight(
     """Deterministic indicative round-trip flight for the party."""
     ages = list(children_ages)
     city, iata, airline, code, aircraft, minutes, _base, tz = _route(origin, country)
+    minutes += ROUTE_MINUTES_DELTA.get((origin, country), 0)
     fare_mult = 1.0
     cabin = "Economy"
     if variant == 1:

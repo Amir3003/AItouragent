@@ -476,29 +476,33 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 .reply-list strong { color: var(--ink); font-weight: 700; }
 
 /* Dynamic country backdrop behind the result cards.
-   Desktop: the photo is split into two side strips (the skyline/landmark sits in the margin beside the card grid,
-   the right strip is mirrored) and the centre stays clean; both strips dissolve downwards and towards the middle.
-   Phones: one full-width layer anchored to the top of the band. */
-.results-band { position: relative; isolation: isolate; overflow-x: clip; }
-.results-band::before, .results-band::after {
-  content: ""; position: absolute; top: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.6s ease;
-  width: 38%; height: min(100%, 1100px);
-  background: linear-gradient(180deg, rgba(248, 250, 252, 0.52) 0%, rgba(248, 250, 252, 0.46) 50%, rgba(248, 250, 252, 0.52) 100%), var(--country-image, none) 50% 40% / cover no-repeat;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 calc(100% - 340px), transparent 100%), linear-gradient(90deg, #000 0, #000 52%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 calc(100% - 340px), transparent 100%), linear-gradient(90deg, #000 0, #000 52%, transparent 100%);
-  -webkit-mask-composite: source-in; mask-composite: intersect;
+   Desktop (>= 1024px): two FIXED side strips (#country-side) stay put while the cards scroll over them. The landmark (the
+   centre of the photo) sits in the free margin next to the 1240px card grid, the right strip is mirrored, both dissolve
+   towards the page centre and towards the bottom edge, and they fade in only once the results section is on screen.
+   Phones / tablets: a top banner behind the results heading, no fixed layer. */
+.country-side { display: none; }
+.results-band { position: relative; isolation: isolate; }
+.results-band::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: min(100%, 760px); z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.6s ease;
+  background: linear-gradient(180deg, rgba(248, 250, 252, 0.80) 0%, rgba(248, 250, 252, 0.72) 50%, rgba(248, 250, 252, 0.78) 100%), var(--country-image, none) center / cover no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 calc(100% - 340px), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 calc(100% - 340px), transparent 100%);
 }
-/* the landmark (centre of the photo) lands in the middle of the free margin next to the 1240px card grid */
-.results-band::before { left: max(-19%, calc((100% - 1240px) / 4 - 19%)); }
-.results-band::after { right: max(-19%, calc((100% - 1240px) / 4 - 19%)); transform: scaleX(-1); }
-.results-band.has-country::before, .results-band.has-country::after { opacity: 1; }
-@media (max-width: 900px) {
-  .results-band::before {
-    left: 0; right: 0; width: auto; height: min(100%, 760px);
-    background: linear-gradient(180deg, rgba(248, 250, 252, 0.80) 0%, rgba(248, 250, 252, 0.72) 50%, rgba(248, 250, 252, 0.78) 100%), var(--country-image, none) center / cover no-repeat;
-    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 calc(100% - 340px), transparent 100%);
-    mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 calc(100% - 340px), transparent 100%);
+.results-band.has-country::before { opacity: 1; }
+@media (min-width: 1024px) {
+  .results-band::before { display: none; }
+  .country-side { display: block; position: fixed; top: 0; bottom: 0; left: 0; right: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s ease; overflow: hidden; }
+  .country-side.has-country.in-view { opacity: 1; }
+  .cs {
+    position: absolute; top: 0; bottom: 0; width: 38vw; pointer-events: none;
+    background: linear-gradient(180deg, rgba(248, 250, 252, 0.50) 0%, rgba(248, 250, 252, 0.44) 55%, rgba(248, 250, 252, 0.52) 100%), var(--country-image, none) 50% 40% / cover no-repeat;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 90px, #000 52%, transparent 96%), linear-gradient(90deg, #000 0, #000 52%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, #000 90px, #000 52%, transparent 96%), linear-gradient(90deg, #000 0, #000 52%, transparent 100%);
+    -webkit-mask-composite: source-in; mask-composite: intersect;
   }
-  .results-band::after { display: none; }
+  .cs-left { left: max(-19vw, calc((100vw - 1240px) / 4 - 19vw)); }
+  .cs-right { right: max(-19vw, calc((100vw - 1240px) / 4 - 19vw)); transform: scaleX(-1); }
+  /* page content paints above the fixed landscape */
+  main, .site-footer { position: relative; z-index: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .results-band::before, .results-band::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .results-band::before, .country-side { transition: none; } }

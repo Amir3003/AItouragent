@@ -421,23 +421,35 @@ function loadBackdrop(slug, exts, onLoad, onFail) {
   probe.src = url;
 }
 
+// Desktop (>= 1024px): the landscape lives in two FIXED side strips (#country-side) that stay put while the cards scroll over
+// them; they fade in only once the results section is on screen (hero and chat stay clean) and fade out on reset.
+// Phones: a top banner behind the results heading (.results-band::before) - no fixed layer, no horizontal scroll.
 function setCountryBackdrop(country) {
   const band = $('results-band');
+  const side = $('country-side');
+  const layers = [band, side].filter(Boolean);
   const slug = COUNTRY_SLUGS[country] || null;
   if (slug === backdropCountry) return;
   backdropCountry = slug;
-  if (!slug) { band.classList.remove('has-country'); return; }
+  if (!slug) { layers.forEach((el) => el.classList.remove('has-country')); return; }
   loadBackdrop(slug, ['jpg', 'svg'], (url) => {
     if (backdropCountry !== slug) return; // the selection changed while the image was loading
     // soft cross-fade: dim the old landscape, swap it, bring the new one up
-    band.classList.remove('has-country');
+    layers.forEach((el) => el.classList.remove('has-country'));
     setTimeout(() => {
       if (backdropCountry !== slug) return;
-      band.style.setProperty('--country-image', `url("${url}")`);
-      band.dataset.country = slug;
-      band.classList.add('has-country');
+      layers.forEach((el) => { el.style.setProperty('--country-image', `url("${url}")`); el.dataset.country = slug; el.classList.add('has-country'); });
     }, band.dataset.country && band.dataset.country !== slug ? 320 : 0);
-  }, () => { if (backdropCountry === slug) band.classList.remove('has-country'); });
+  }, () => { if (backdropCountry === slug) layers.forEach((el) => el.classList.remove('has-country')); });
+}
+
+function initBackdropVisibility() {
+  const section = $('results-section');
+  const side = $('country-side');
+  if (!section || !side) return;
+  if (!('IntersectionObserver' in window)) { side.classList.add('in-view'); return; }
+  new IntersectionObserver(([entry]) => side.classList.toggle('in-view', entry.isIntersecting),
+    { rootMargin: '-18% 0px -8% 0px', threshold: 0 }).observe(section);
 }
 
 function renderEmpty(status) {
@@ -888,6 +900,7 @@ async function init() {
   renderEmpty('awaiting');
   renderStatus();
   initSplineHeroScene();
+  initBackdropVisibility();
 
   try {
     const meta = await apiFetch('/api/v1/meta');
