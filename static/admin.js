@@ -274,22 +274,72 @@
     } catch (ex) { fail(ex); }
   }
 
-  function renderRates() {
-    const r = state.rates; if (!r) return;
-    $('#rate-usd').value = r.usd_kzt; $('#rate-eur').value = r.eur_kzt;
-    $('#rates-hint').textContent = `Курс по умолчанию (из настроек сервера): 1 $ = ${r.usd_kzt_default} ₸.`;
+  const fxNum = (n) => (n == null ? '—' : `${nf.format(Math.round(Number(n) * 100) / 100).replace(/\u00a0|\u202f/g, ' ')} ₸`);
+  let fxMode = 'auto';
+
+  function showFxMode(mode) {
+    fxMode = mode;
+    document.querySelectorAll('[data-fx-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.fxMode === mode)));
+    $('#fx-auto').hidden = mode !== 'auto'; $('#rates-form').hidden = mode !== 'manual';
   }
 
-  $('#rates-form').addEventListener('submit', async (e) => {
+  function renderRates() {
+    const r = state.rates; if (!r) return;
+    showFxMode(r.fx_mode === 'manual' ? 'manual' : 'auto');
+    $('#rate-usd').value = r.usd_kzt; $('#rate-eur').value = r.eur_kzt;
+    $('#nbk-usd').textContent = fxNum(r.nbk_usd_kzt); $('#nbk-eur').textContent = fxNum(r.nbk_eur_kzt);
+    $('#eff-usd').textContent = fxNum(r.effective_usd_kzt); $('#eff-eur').textContent = fxNum(r.effective_eur_kzt);
+    $('#fx-spread').value = r.fx_spread_kzt;
+    const src = r.fx_source === 'er-api' ? 'резервный источник (НБ РК недоступен)' : 'НБ РК';
+    let upd = r.fx_updated_at ? `Обновлено: ${ruDateTime(r.fx_updated_at)}, источник: ${src}${r.fx_rate_date && r.fx_source !== 'er-api' ? `, курс на ${r.fx_rate_date}` : ''}.` : 'Курс Нацбанка ещё не загружен — нажмите «Обновить с НБ РК сейчас».';
+    if (r.fx_error) upd += ' Последняя попытка обновления не удалась, действует сохранённый курс.';
+    $('#fx-updated').textContent = upd;
+    $('#rates-hint').textContent = fxMode === 'manual'
+      ? `Сейчас на сайте: 1 $ = ${fxNum(r.effective_usd_kzt)}, 1 € = ${fxNum(r.effective_eur_kzt)}. Курс по умолчанию из настроек сервера: 1 $ = ${r.usd_kzt_default} ₸.`
+      : `Курс на сайте = курс НБ РК + надбавка ${fxNum(r.fx_spread_kzt)}. Нацбанк опрашивается автоматически раз в 6 часов.`;
+  }
+
+  async function refreshHotelsAfterRates() {
+    const h = await api('/api/admin/hotels'); state.hotels = h.hotels; renderHotels();   // $/night shown at the new rate
+  }
+
+  async function patchSettings(body, okText, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      state.rates = await api('/api/admin/settings', { method: 'PATCH', body });
+      renderRates(); toast(okText); await refreshHotelsAfterRates();
+    } catch (ex) { fail(ex); } finally { if (btn) btn.disabled = false; }
+  }
+
+  document.querySelectorAll('[data-fx-mode]').forEach((b) => b.addEventListener('click', async () => {
+    const mode = b.dataset.fxMode; if (mode === fxMode) return;
+    showFxMode(mode);
+    await patchSettings({ fx_mode: mode }, mode === 'auto' ? 'Включён автоматический курс' : 'Включён ручной курс');
+  }));
+
+  $('#spread-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = Number($('#fx-spread').value);
+    if (!Number.isFinite(v) || v < 0 || v > 20) { toast('Надбавка — число от 0 до 20 ₸', true); return; }
+    patchSettings({ fx_spread_kzt: v }, 'Надбавка сохранена и применена', $('#spread-save'));
+  });
+
+  $('#fx-sync').addEventListener('click', async () => {
+    const btn = $('#fx-sync'); btn.disabled = true; btn.classList.add('busy');
+    try {
+      state.rates = await api('/api/admin/settings/sync-nbk', { method: 'POST' });
+      renderRates(); toast('Курсы обновлены с НБ РК'); await refreshHotelsAfterRates();
+    } catch (ex) {
+      fail(ex);
+      try { state.rates = await api('/api/admin/settings'); renderRates(); } catch (_) { /* keep the old view */ }
+    } finally { btn.disabled = false; btn.classList.remove('busy'); }
+  });
+
+  $('#rates-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const usdV = Number($('#rate-usd').value); const eurV = Number($('#rate-eur').value);
-    if (!Number.isInteger(usdV) || !Number.isInteger(eurV) || usdV < 50 || eurV < 50) { toast('Введите курсы целыми числами от 50 до 5000', true); return; }
-    const btn = $('#rates-save'); btn.disabled = true;
-    try {
-      state.rates = await api('/api/admin/settings', { method: 'PATCH', body: { usd_kzt: usdV, eur_kzt: eurV } });
-      renderRates(); toast('Курсы сохранены и применены');
-      const h = await api('/api/admin/hotels'); state.hotels = h.hotels; renderHotels();   // $/night shown at the new rate
-    } catch (ex) { fail(ex); } finally { btn.disabled = false; }
+    if (!Number.isInteger(usdV) || !Number.isInteger(eurV) || usdV < 50 || eurV < 50 || usdV > 5000 || eurV > 5000) { toast('Введите курсы целыми числами от 50 до 5000', true); return; }
+    patchSettings({ usd_kzt: usdV, eur_kzt: eurV }, 'Курсы сохранены и применены', $('#rates-save'));
   });
 
   const stars = (n) => `${esc(n)}${icon('i-star')}`;

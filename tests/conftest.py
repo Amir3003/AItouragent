@@ -41,9 +41,9 @@ def _reset_exchange_rates():
     """The manager's USD/EUR override lives in module state: every test starts and ends on the configured default."""
     import pricing_engine as pe
 
-    pe.set_rates(None, None)
+    pe.reset_rates()
     yield
-    pe.set_rates(None, None)
+    pe.reset_rates()
 
 
 _PG_SCHEMAS: list[tuple[str, str]] = []
@@ -87,6 +87,7 @@ def _drop_postgres_schemas():
 def make_settings(tmp_path, **overrides) -> Settings:
     database_url = _postgres_url_for(tmp_path) if os.environ.get("TEST_POSTGRES_URL") else f"sqlite:///{tmp_path}/test.db"
     values = dict(
+        fx_sync_enabled=False,          # tests never reach the network; FX tests switch it on with a mock transport
         database_url=database_url,
         session_secret_key=SECRET,
         environment="development",

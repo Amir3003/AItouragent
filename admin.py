@@ -7,24 +7,27 @@ from __future__ import annotations
 
 import hmac
 import logging
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any, Literal, Optional
 from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
 import pricing_engine as pe
 from catalog import MEAL_LABELS
 from db import LEAD_STATUSES
+from providers.fx_rates import FxRateService, FxSnapshot, FxUnavailable
 from schemas import Amenity, Hotel
 from security import ADMIN_COOKIE, AdminSigner
 
 logger = logging.getLogger("altolite_ai.admin")
 
 LeadStatus = Literal["new", "in_progress", "booked", "rejected"]
-RATE_KEYS = {"usd_kzt": "USD_KZT", "eur_kzt": "EUR_KZT"}
+RATE_KEYS = {"usd_kzt": "USD_KZT", "eur_kzt": "EUR_KZT", "fx_mode": "FX_MODE", "fx_spread_kzt": "FX_SPREAD_KZT"}
+FxMode = Literal["auto", "manual"]
 NOT_FIRST_LINE_BEACH_M = 150  # distance used when the manager clears the "first line" flag
 
 
@@ -47,13 +50,15 @@ class LeadPatch(BaseModel):
 
 class SettingsPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    usd_kzt: Optional[int] = Field(default=None, ge=50, le=5_000)
+    usd_kzt: Optional[int] = Field(default=None, ge=50, le=5_000)      # manual rates
     eur_kzt: Optional[int] = Field(default=None, ge=50, le=5_000)
+    fx_mode: Optional[FxMode] = None
+    fx_spread_kzt: Optional[float] = Field(default=None, ge=0, le=50)   # operator margin over the National Bank rate
 
     @model_validator(mode="after")
     def _something(self) -> "SettingsPatch":
-        if self.usd_kzt is None and self.eur_kzt is None:
-            raise ValueError("provide usd_kzt and/or eur_kzt")
+        if all(v is None for v in (self.usd_kzt, self.eur_kzt, self.fx_mode, self.fx_spread_kzt)):
+            raise ValueError("provide usd_kzt, eur_kzt, fx_mode and/or fx_spread_kzt")
         return self
 
 
@@ -153,13 +158,33 @@ def apply_hotel_patch(hotel: Hotel, patch: HotelPatch, rate: int) -> Hotel:
 
 
 def load_rates_into_engine(stored: dict[str, str]) -> None:
-    def num(key: str) -> Optional[int]:
+    def num(key: str, cast=int):
         try:
-            return int(stored[key]) if key in stored else None
+            return cast(stored[key]) if key in stored else None
         except ValueError:
             return None
 
     pe.set_rates(num("USD_KZT"), num("EUR_KZT"))
+    snapshot = FxSnapshot.from_settings(stored)
+    mode = stored.get("FX_MODE", "auto")
+    spread = num("FX_SPREAD_KZT", float)
+    pe.set_fx(mode if mode in pe.FX_MODES else "auto", pe.DEFAULT_FX_SPREAD_KZT if spread is None else spread,
+              snapshot.usd_kzt if snapshot else None, snapshot.eur_kzt if snapshot else None)
+
+
+async def sync_fx_rates(app, *, force: bool = False) -> Optional[FxSnapshot]:
+    """Fetch the official rates (cached 6 h unless forced), persist them and apply them to every new quote.
+    Returns the new snapshot, or None when the cache was still fresh. Raises FxUnavailable when no source answers."""
+    snapshot = await app.state.fx.refresh(force=force)
+    if snapshot is None:
+        return None
+    db = app.state.db
+    before = (pe.usd_kzt(), pe.eur_kzt())
+    await run_in_threadpool(db.set_settings, snapshot.to_settings())
+    load_rates_into_engine(await run_in_threadpool(db.get_settings))
+    if (pe.usd_kzt(), pe.eur_kzt()) != before:
+        app.state.hybrid.cache.clear()      # provider answers cached under the old rate
+    return snapshot
 
 
 # ── router ───────────────────────────────────────────────────────────────────
@@ -237,13 +262,29 @@ def build_admin_router(settings, signer_holder: dict[str, Any]) -> APIRouter:
         return {"status": "ok", "stats": await run_in_threadpool(db(request).lead_stats)}
 
     # ── exchange rates ───────────────────────────────────────────────────────
-    def rates_payload() -> dict[str, Any]:
-        return {"usd_kzt": pe.usd_kzt(settings.kzt_per_usd), "eur_kzt": pe.eur_kzt(settings.kzt_per_usd),
-                "usd_kzt_default": settings.kzt_per_usd}
+    def rates_payload(request: Request) -> dict[str, Any]:
+        fx = request.app.state.fx
+        snap = fx.snapshot
+        nbk_usd, nbk_eur = pe.nbk_rates()
+        manual_usd = pe._RATE_OVERRIDES["USD_KZT"] or settings.kzt_per_usd
+        manual_eur = pe._RATE_OVERRIDES["EUR_KZT"] or round(manual_usd * pe.DEFAULT_EUR_PER_USD)
+        return {
+            # manual rates (what "manual" mode would use)
+            "usd_kzt": manual_usd, "eur_kzt": manual_eur, "usd_kzt_default": settings.kzt_per_usd,
+            # automatic mode
+            "fx_mode": pe.fx_mode(), "fx_spread_kzt": pe.fx_spread(),
+            "nbk_usd_kzt": None if nbk_usd is None else round(nbk_usd, 2),
+            "nbk_eur_kzt": None if nbk_eur is None else round(nbk_eur, 2),
+            "fx_updated_at": None if snap is None else datetime.fromtimestamp(snap.fetched_at, timezone.utc).isoformat(timespec="seconds"),
+            "fx_source": None if snap is None else snap.source, "fx_rate_date": None if snap is None else snap.rate_date,
+            "fx_sync_enabled": settings.fx_sync_enabled, "fx_error": fx.last_error,
+            # what the site actually uses right now
+            "effective_usd_kzt": pe.usd_kzt(settings.kzt_per_usd), "effective_eur_kzt": pe.eur_kzt(settings.kzt_per_usd),
+        }
 
     @guarded.get("/settings")
     async def get_settings(request: Request) -> dict[str, Any]:
-        return rates_payload()
+        return rates_payload(request)
 
     @guarded.patch("/settings")
     async def patch_settings(body: SettingsPatch, request: Request) -> dict[str, Any]:
@@ -253,7 +294,20 @@ def build_admin_router(settings, signer_holder: dict[str, Any]) -> APIRouter:
         load_rates_into_engine(stored)            # applied instantly to every new quote
         request.app.state.hybrid.cache.clear()    # cached provider answers were converted with the old rate
         logger.info("admin_rates_updated %s", values)
-        return rates_payload()
+        return rates_payload(request)
+
+    @guarded.post("/settings/sync-nbk")
+    async def sync_nbk(request: Request) -> Any:
+        """Fetch the official rates right now (ignores the 6 h cache)."""
+        try:
+            await sync_fx_rates(request.app, force=True)
+        except FxUnavailable as exc:
+            logger.warning("admin_fx_sync_failed %s", exc)
+            return JSONResponse(status_code=502, content={
+                "status": "error", "message": "Не удалось получить курс: Нацбанк РК и резервный источник недоступны. Действует последний сохранённый курс.",
+                **rates_payload(request)})
+        logger.info("admin_fx_synced")
+        return rates_payload(request)
 
     # ── hotel price list ─────────────────────────────────────────────────────
     @guarded.get("/hotels")

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import zlib
 from datetime import date, timedelta
-from typing import Iterable, Optional
+from typing import Any, Iterable, Optional
 
 from schemas import (
     DEPARTURE_CITIES,
@@ -30,8 +30,13 @@ from schemas import (
 # The manager can set USD→KZT and EUR→KZT in /admin (stored in the `app_settings` table). The app loads them at
 # startup and after every change; every conversion reads the rate through `usd_kzt()` / `eur_kzt()`, falling back to
 # the configured default (`KZT_PER_USD`) when nothing was set.
-_RATE_OVERRIDES: dict[str, Optional[int]] = {"USD_KZT": None, "EUR_KZT": None}
+_RATE_OVERRIDES: dict[str, Optional[int]] = {"USD_KZT": None, "EUR_KZT": None}   # the manager's manual rates
 DEFAULT_EUR_PER_USD = 1.08  # only used to show a sensible EUR rate before the manager sets one
+DEFAULT_FX_SPREAD_KZT = 9.0  # operator margin over the National Bank rate (market standard in Kazakhstan: 8-10 KZT)
+FX_MODES = ("auto", "manual")
+# "auto": official rate + spread; "manual": the fixed rates above. `nbk_*` stay None until a rate was fetched, and
+# `auto` then behaves like `manual` (and, with nothing set there either, like the configured default).
+_FX: dict[str, Any] = {"mode": "auto", "spread": DEFAULT_FX_SPREAD_KZT, "nbk_usd": None, "nbk_eur": None}
 
 
 def set_rates(usd_kzt_rate: Optional[int] = None, eur_kzt_rate: Optional[int] = None) -> None:
@@ -39,11 +44,45 @@ def set_rates(usd_kzt_rate: Optional[int] = None, eur_kzt_rate: Optional[int] = 
     _RATE_OVERRIDES["EUR_KZT"] = int(eur_kzt_rate) if eur_kzt_rate else None
 
 
+def set_fx(mode: str = "auto", spread: float = DEFAULT_FX_SPREAD_KZT, nbk_usd: Optional[float] = None,
+           nbk_eur: Optional[float] = None) -> None:
+    _FX["mode"] = mode if mode in FX_MODES else "auto"
+    _FX["spread"] = max(0.0, float(spread))
+    _FX["nbk_usd"] = float(nbk_usd) if nbk_usd else None
+    _FX["nbk_eur"] = float(nbk_eur) if nbk_eur else None
+
+
+def reset_rates() -> None:
+    """Back to the configured defaults (used by tests)."""
+    set_rates(None, None)
+    set_fx()
+
+
+def fx_mode() -> str:
+    return _FX["mode"]
+
+
+def fx_spread() -> float:
+    return _FX["spread"]
+
+
+def nbk_rates() -> tuple[Optional[float], Optional[float]]:
+    return _FX["nbk_usd"], _FX["nbk_eur"]
+
+
+def _with_spread(official: float) -> int:
+    return int(official + _FX["spread"] + 0.5)   # whole tenge, half up
+
+
 def usd_kzt(default: int = 500) -> int:
+    if _FX["mode"] == "auto" and _FX["nbk_usd"]:
+        return _with_spread(_FX["nbk_usd"])
     return _RATE_OVERRIDES["USD_KZT"] or default
 
 
 def eur_kzt(default_usd: int = 500) -> int:
+    if _FX["mode"] == "auto" and _FX["nbk_eur"]:
+        return _with_spread(_FX["nbk_eur"])
     return _RATE_OVERRIDES["EUR_KZT"] or round(usd_kzt(default_usd) * DEFAULT_EUR_PER_USD)
 
 

@@ -180,6 +180,26 @@ textarea { min-height: 84px; resize: vertical; line-height: 1.45; }
 .block { padding: 18px 16px; display: grid; gap: 14px; }
 .block-head { display: grid; gap: 4px; }
 .rates-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg-btn { display: grid; gap: 2px; align-content: center; justify-items: start; text-align: left; min-height: 56px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: #fff; color: var(--ink-2); }
+.seg-btn b { font-size: 0.95rem; color: var(--ink); }
+.seg-btn span { font-size: 0.78rem; line-height: 1.25; color: var(--muted); }
+.seg-btn:hover { background: var(--slate-soft); }
+.seg-btn[aria-checked="true"] { background: var(--ink); border-color: var(--ink); }
+.seg-btn[aria-checked="true"] b { color: #fff; }
+.seg-btn[aria-checked="true"] span { color: #cbd5e1; }
+.seg-btn:focus-visible { outline: 3px solid rgba(2, 132, 199, 0.45); outline-offset: 2px; }
+.fx-panel { display: grid; gap: 12px; }
+.fx-panel[hidden] { display: none; }
+.fx-nbk, .fx-eff { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fx-rate { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; }
+.fx-rate b { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.fx-rate.eff { background: var(--slate-soft); }
+.spread-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+#fx-sync { justify-self: start; }
+#fx-sync.busy .icon { animation: fx-spin 0.9s linear infinite; }
+@keyframes fx-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #fx-sync.busy .icon { animation: none; } }
 .hotels { display: grid; gap: 8px; }
 .hotel-row { display: grid; grid-template-columns: minmax(0, 1.6fr) 130px 100px auto auto; gap: 10px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; }
 .hotel-name { display: grid; gap: 2px; min-width: 0; }
@@ -224,5 +244,8 @@ textarea { min-height: 84px; resize: vertical; line-height: 1.45; }
   .lead-actions .btn { flex: 1 1 100%; }
   .rates-grid { grid-template-columns: 1fr 1fr; }
   .rates-grid .btn { grid-column: 1 / -1; }
+  .seg { grid-template-columns: 1fr; }
+  .spread-row { grid-template-columns: 1fr; }
+  #fx-sync { justify-self: stretch; }
   .filter-label { min-width: 100%; }
 }

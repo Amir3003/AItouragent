@@ -38,7 +38,8 @@ def make_lead(client, **over):
 # ── auth ─────────────────────────────────────────────────────────────────────
 ENDPOINTS = [("get", "/api/admin/leads"), ("patch", "/api/admin/leads/1"), ("delete", "/api/admin/leads/1"),
              ("get", "/api/admin/settings"), ("patch", "/api/admin/settings"), ("get", "/api/admin/hotels"),
-             ("patch", "/api/admin/hotels/htl-011"), ("get", "/api/admin/me")]
+             ("patch", "/api/admin/hotels/htl-011"), ("get", "/api/admin/me"),
+             ("post", "/api/admin/settings/sync-nbk")]
 
 
 @pytest.mark.parametrize("method,path", ENDPOINTS)
@@ -193,7 +194,9 @@ def test_rates_apply_instantly_and_survive_a_restart(tmp_path):
         c.post("/api/admin/login", json={"password": PASSWORD})
         before = c.post("/api/v1/reprice", json=body).json()["price"]
         r = c.patch("/api/admin/settings", json={"usd_kzt": 1000, "eur_kzt": 1100})
-        assert r.json() == {"usd_kzt": 1000, "eur_kzt": 1100, "usd_kzt_default": 500}
+        out = r.json()
+        assert {k: out[k] for k in ("usd_kzt", "eur_kzt", "usd_kzt_default")} == {"usd_kzt": 1000, "eur_kzt": 1100, "usd_kzt_default": 500}
+        assert out["effective_usd_kzt"] == 1000 and out["effective_eur_kzt"] == 1100   # no official rate yet: manual values apply
         after = c.post("/api/v1/reprice", json=body).json()["price"]
         assert after["total_price_kzt"] == before["total_price_kzt"]                     # tenge prices are unchanged
         assert after["total_price_usd"] == round(before["total_price_kzt"] / 1000) != before["total_price_usd"]

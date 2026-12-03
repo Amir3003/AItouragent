@@ -61,7 +61,8 @@ SQLite (WAL, версия схемы в PRAGMA user_version): hotels, sessions, 
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | необязательно: уведомления о заявках |
 | `ADMIN_PASSWORD` | пароль менеджера для `/admin`. В production без него панель отключена (вход возвращает 503); в development используется локальный пароль по умолчанию |
 | `HOTELS_LIVE_ENABLED`, `HOTELS_LIVE_BASE_URL` | живые цены отелей (по умолчанию выключено): адрес совместимого с Hotellook `cache.json` API + `TRAVELPAYOUTS_TOKEN`. Hotellook закрыт 20.10.2025, поэтому без рабочего источника поиск идёт по каталогу из 50 отелей |
-| `KZT_PER_USD` | индикативный курс по умолчанию; менеджер может переопределить USD и EUR в `/admin` (хранится в БД) |
+| `KZT_PER_USD` | индикативный курс по умолчанию, пока курс Нацбанка ещё не загружен; менеджер может переопределить USD и EUR в `/admin` (хранится в БД) |
+| `FX_SYNC_ENABLED`, `FX_NBK_URL`, `FX_FALLBACK_URL`, `FX_TIMEOUT_S`, `FX_TTL_S` | автокурс USD/EUR к ₸: фид Нацбанка РК (`rates_all.xml`), резерв `open.er-api.com`, таймаут источника ≤ 4 с, кэш 6 ч; последний успешный курс сохраняется в БД. В `/admin` режим «Авто» = курс НБ РК + надбавка туроператора (по умолчанию 9 ₸, 0–20 ₸), режим «Ручной курс» = фиксированные значения |
 | `ALLOWED_ORIGINS` | origin'ы для CORS (интерфейс на том же домене в них не нуждается) |
 | `PORT` | порт приложения; Render и Railway задают его сами, по умолчанию 7860 (порт Hugging Face Spaces); в `docker-compose.yml` закреплён 8000 |
 | `FORWARDED_ALLOW_IPS` | чьим заголовкам `X-Forwarded-For` доверять. За прокси облака — `*`; на VPS с nginx/Caddy — IP прокси |

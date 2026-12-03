@@ -60,6 +60,13 @@ class Settings(BaseSettings):
 
     # Pluggable live hotel prices (Hotellook-compatible `cache.json` API). OFF by default: Travelpayouts closed
     # Hotellook on 2025-10-20, so there is no public endpoint to point this at today.
+    # Exchange rates: official National Bank of Kazakhstan feed + operator spread (see providers/fx_rates.py)
+    fx_sync_enabled: bool = True
+    fx_nbk_url: str = "https://nationalbank.kz/rss/rates_all.xml"
+    fx_fallback_url: str = "https://open.er-api.com/v6/latest/USD"
+    fx_timeout_s: float = Field(default=4.0, gt=0, le=4.0)
+    fx_ttl_s: int = Field(default=21600, ge=60)
+
     hotels_live_enabled: bool = False
     hotels_live_base_url: str = ""
     hotels_live_ttl_s: int = Field(default=1800, ge=1)

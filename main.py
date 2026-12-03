@@ -23,7 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import notifications
 import pricing_engine as pe
-from admin import build_admin_router, load_rates_into_engine
+from admin import build_admin_router, load_rates_into_engine, sync_fx_rates
 from agents import messages as msg
 from agents.critic import PydanticCriticAndValidatorAgent
 from agents.extractor import IntentAndSlotExtractorAgent
@@ -35,6 +35,7 @@ from config import Settings, get_settings
 from db import Database
 from flight_service import FlightSearchError, FlightService
 from providers import HybridSearchService, LiveFares, build_hybrid_service
+from providers.fx_rates import FxRateService, FxSnapshot, FxUnavailable
 from providers.hotels_live import HotellookCacheProvider, HybridHotelService
 from schemas import (
     DEPARTURE_CITIES,
@@ -105,8 +106,13 @@ def create_app(
         if seeded:
             logger.info("catalog_seeded hotels=%d", seeded)
         hotels = await run_in_threadpool(db.load_hotels)
-        load_rates_into_engine(await run_in_threadpool(db.get_settings))   # manager's USD/EUR rates survive restarts
+        stored_settings = await run_in_threadpool(db.get_settings)
+        load_rates_into_engine(stored_settings)   # manager's rates and the last official rate survive restarts
         http = http_client or httpx.AsyncClient()
+        fx = FxRateService(http, nbk_url=settings.fx_nbk_url, fallback_url=settings.fx_fallback_url,
+                           timeout_s=settings.fx_timeout_s, ttl_s=settings.fx_ttl_s)
+        fx.restore(FxSnapshot.from_settings(stored_settings))
+        app.state.fx = fx
         llm = llm_client or LLMClient(providers_from_settings(settings), http=http, timeout_s=settings.llm_timeout_s)
         app.state.db = db
         app.state.http = http
@@ -145,12 +151,27 @@ def create_app(
                     logger.warning("cleanup_failed error=%s", type(exc).__name__)
                 await asyncio.sleep(settings.session_cleanup_interval_s)
 
+        async def fx_loop() -> None:
+            """Refresh the official rate when the stored one is older than the cache TTL; never blocks startup."""
+            while True:
+                try:
+                    if await sync_fx_rates(app):
+                        logger.info("fx_rates_synced")
+                except FxUnavailable:
+                    pass   # already logged; the last stored rate stays in force
+                except Exception as exc:  # keep the loop alive
+                    logger.warning("fx_sync_error error=%s", type(exc).__name__)
+                await asyncio.sleep(1800)
+
         task = asyncio.create_task(cleanup_loop())
+        fx_task = asyncio.create_task(fx_loop()) if settings.fx_sync_enabled else None
         try:
             yield
         finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            for running in (task, fx_task):
+                if running:
+                    running.cancel()
+            await asyncio.gather(*(x for x in (task, fx_task) if x), return_exceptions=True)
             await llm.aclose()
             await app.state.flights.aclose()
             await hybrid.registry.aclose()
