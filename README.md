@@ -141,3 +141,7 @@ pytest -v        # временная БД, боевая не затрагива
 ```
 
 Без ключей LLM работает локальный движок, ничего дополнительно настраивать не нужно.
+
+## Image credits
+
+Country backdrops in `static/countries/*.jpg` are landscape photographs from [Unsplash](https://unsplash.com) (free to use under the Unsplash License), resized and compressed for the web. The matching `*.svg` files are offline vector fallbacks. The Altolite AI mark (bird wings forming the letter A) is original artwork (`static/favicon.svg`).

@@ -390,13 +390,24 @@ if (heroCta) {
 // ── results ──────────────────────────────────────────────────────────────────
 const resultsEl = $('results');
 
-// ── country backdrop behind the result cards ─────────────────────────────────
-// Local vector landscapes (no network needed). The image is applied only after it loaded, so a failure never shows a broken box.
+// ── country backdrop behind the result cards ────────────────────────────────
+// Real landscape photos are served locally (static/countries/<slug>.jpg); the vector landscape (.svg) is the offline fallback.
+// An image is applied only after it loaded, so a failure never shows a broken box, and the fade-out/fade-in swaps countries smoothly.
 const COUNTRY_SLUGS = {
   Turkey: 'turkey', Egypt: 'egypt', UAE: 'uae', Thailand: 'thailand', Maldives: 'maldives', Vietnam: 'vietnam',
   Georgia: 'georgia', 'Sri Lanka': 'sri-lanka', Indonesia: 'indonesia', Spain: 'spain',
 };
 let backdropCountry = null;
+
+function loadBackdrop(slug, exts, onLoad, onFail) {
+  const [ext, ...rest] = exts;
+  if (!ext) { onFail(); return; }
+  const url = `/static/countries/${slug}.${ext}`;
+  const probe = new Image();
+  probe.onload = () => onLoad(url);
+  probe.onerror = () => loadBackdrop(slug, rest, onLoad, onFail);
+  probe.src = url;
+}
 
 function setCountryBackdrop(country) {
   const band = $('results-band');
@@ -404,16 +415,17 @@ function setCountryBackdrop(country) {
   if (slug === backdropCountry) return;
   backdropCountry = slug;
   if (!slug) { band.classList.remove('has-country'); return; }
-  const url = `/static/countries/${slug}.svg`;
-  const probe = new Image();
-  probe.onload = () => {
+  loadBackdrop(slug, ['jpg', 'svg'], (url) => {
     if (backdropCountry !== slug) return; // the selection changed while the image was loading
-    band.style.setProperty('--country-image', `url("${url}")`);
-    band.dataset.country = slug;
-    band.classList.add('has-country');
-  };
-  probe.onerror = () => { if (backdropCountry === slug) band.classList.remove('has-country'); };
-  probe.src = url;
+    // soft cross-fade: dim the old landscape, swap it, bring the new one up
+    band.classList.remove('has-country');
+    setTimeout(() => {
+      if (backdropCountry !== slug) return;
+      band.style.setProperty('--country-image', `url("${url}")`);
+      band.dataset.country = slug;
+      band.classList.add('has-country');
+    }, band.dataset.country && band.dataset.country !== slug ? 320 : 0);
+  }, () => { if (backdropCountry === slug) band.classList.remove('has-country'); });
 }
 
 function renderEmpty(status) {

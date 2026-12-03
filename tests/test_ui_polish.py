@@ -100,6 +100,16 @@ def test_hero_fades_smoothly_into_the_chat_section():
     assert fade.count("rgba(241, 245, 249") >= 6 and "#f1f5f9 100%" in fade   # eased multi-stop gradient to the page colour
 
 
+def test_hero_photo_extends_underneath_the_chat_heading():
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    hero = css[css.index(".hero-section {"):css.index(".hero-section::after")]
+    assert re.search(r"margin-bottom:\s*-\d{3}px", hero)                      # the hero box reaches into the chat section
+    fade = css[css.index(".hero-section::after"):css.index(".hero-copy {")]
+    assert int(re.search(r"height:\s*(\d+)px", fade).group(1)) >= 420          # long fade, dissolves inside the chat area
+    assert re.search(r"\.ai-section \{[^}]*position: relative[^}]*z-index: 1", css)  # heading stays above the photo
+    assert "0.99" in fade                                                       # practically solid under the heading text
+
+
 # ── logo ─────────────────────────────────────────────────────────────────────
 def test_new_vector_logo_replaces_the_letter_v():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -109,6 +119,18 @@ def test_new_vector_logo_replaces_the_letter_v():
     assert "<title>Altolite AI |" in html and len(re.search(r"<title>(.*?)</title>", html).group(1)) <= 32
     assert (STATIC / "apple-touch-icon.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert 'rel="apple-touch-icon"' in html
+
+
+def test_logo_is_a_bird_wing_monogram_a():
+    fav = (STATIC / "favicon.svg").read_text(encoding="utf-8")
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    sprite = html[html.index('<symbol id="logo-mark"'):html.index("</symbol>")]
+    for svg in (fav, sprite):
+        assert svg.count('href="#altolite-wing"') == 2          # one wing definition used for both legs of the A
+        assert 'transform="matrix(-1 0 0 1 32 0)"' in svg       # mirrored wing
+        assert "#0F172A" in svg and "#0EA5E9" in svg and "#0284C7" in svg
+        assert "<text" not in svg                                # a drawn mark, not a letter in a font
+    assert "foreignObject" not in fav and len(fav) < 2000
 
 
 def test_favicon_routes_serve_the_new_logo(client):
@@ -125,12 +147,17 @@ def test_narrow_screen_header_and_footer_cannot_overflow():
 
 
 # ── country backdrops ────────────────────────────────────────────────────────
-def test_every_supported_country_has_a_local_landscape(client):
+def test_every_supported_country_has_a_real_local_photo_and_a_vector_fallback(client):
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     for country in SUPPORTED_COUNTRIES:
-        path = STATIC / "countries" / f"{_slug(country)}.svg"
-        assert path.is_file() and path.stat().st_size < 12_000, country
+        photo = STATIC / "countries" / f"{_slug(country)}.jpg"
+        assert photo.is_file() and 40_000 < photo.stat().st_size < 400_000, country
+        assert photo.read_bytes()[:3] == b"\xff\xd8\xff"                      # a genuine JPEG
         assert f"'{country}': '{_slug(country)}'" in js.replace('"', "'") or f"{country}: '{_slug(country)}'" in js
+        r = client.get(f"/static/countries/{_slug(country)}.jpg")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+        svg = STATIC / "countries" / f"{_slug(country)}.svg"                    # offline fallback
+        assert svg.is_file() and svg.stat().st_size < 12_000, country
         r = client.get(f"/static/countries/{_slug(country)}.svg")
         assert r.status_code == 200 and r.text.lstrip().startswith("<svg")
         assert "http" not in re.sub(r'xmlns="[^"]+"', "", r.text)   # self-contained: no external requests
@@ -138,9 +165,13 @@ def test_every_supported_country_has_a_local_landscape(client):
 
 def test_backdrop_uses_the_light_veil_and_loads_images_safely():
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    assert "rgba(241, 245, 249, 0.88)" in css and "--country-image" in css and "mask-image" in css
+    band = css[css.index(".results-band::before"):css.index(".results-band.has-country::before")]
+    assert "--country-image" in band and "mask-image" in band and "rgba(241, 245, 249, 0.88)" not in css
+    veils = [float(x) for x in re.findall(r"rgba\(248, 250, 252, (0\.\d+)\)", band)]
+    assert veils and all(0.72 <= v <= 0.86 for v in veils)             # light veil: the landscape stays visible
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "probe.onload" in js and "probe.onerror" in js and "setCountryBackdrop(null)" in js
+    assert "['jpg', 'svg']" in js                                       # photo first, vector landscape as the fallback
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert 'id="results-band"' in html and html.index('id="results-band"') < html.index('id="results-section"')
 
