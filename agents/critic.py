@@ -11,6 +11,7 @@ import logging
 from datetime import date
 from typing import Optional
 
+import pricing_engine as pe
 from agents import messages as msg
 from agents.optimizer import OptimizerResult
 from schemas import (
@@ -30,8 +31,12 @@ _BLOCKING_MISSING_ORDER = ["destination_country", "check_in", "nights", "adults"
 
 
 class PydanticCriticAndValidatorAgent:
+    @property
+    def kzt_per_usd(self) -> int:
+        return pe.usd_kzt(self._kzt_per_usd)
+
     def __init__(self, kzt_per_usd: int = 500) -> None:
-        self.kzt_per_usd = kzt_per_usd
+        self._kzt_per_usd = kzt_per_usd
 
     # ── helpers ──────────────────────────────────────────────────────────────
     def _issue_text(self, lang: Lang, issue: Issue) -> str:

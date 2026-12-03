@@ -26,6 +26,27 @@ from schemas import (
     PriceBreakdown,
 )
 
+# ── exchange rates ───────────────────────────────────────────────────────────
+# The manager can set USD→KZT and EUR→KZT in /admin (stored in the `app_settings` table). The app loads them at
+# startup and after every change; every conversion reads the rate through `usd_kzt()` / `eur_kzt()`, falling back to
+# the configured default (`KZT_PER_USD`) when nothing was set.
+_RATE_OVERRIDES: dict[str, Optional[int]] = {"USD_KZT": None, "EUR_KZT": None}
+DEFAULT_EUR_PER_USD = 1.08  # only used to show a sensible EUR rate before the manager sets one
+
+
+def set_rates(usd_kzt_rate: Optional[int] = None, eur_kzt_rate: Optional[int] = None) -> None:
+    _RATE_OVERRIDES["USD_KZT"] = int(usd_kzt_rate) if usd_kzt_rate else None
+    _RATE_OVERRIDES["EUR_KZT"] = int(eur_kzt_rate) if eur_kzt_rate else None
+
+
+def usd_kzt(default: int = 500) -> int:
+    return _RATE_OVERRIDES["USD_KZT"] or default
+
+
+def eur_kzt(default_usd: int = 500) -> int:
+    return _RATE_OVERRIDES["EUR_KZT"] or round(usd_kzt(default_usd) * DEFAULT_EUR_PER_USD)
+
+
 ORIGIN_IATA: dict[str, str] = {
     "Astana": "NQZ", "Almaty": "ALA", "Shymkent": "CIT", "Aktau": "SCO", "Aktobe": "AKX", "Karaganda": "KGF",
 }
@@ -244,6 +265,18 @@ def simulate_offers(
 ) -> list[FlightInfo]:
     ages = list(children_ages)
     return [build_flight(origin, country, depart, ret, adults, ages, kzt_per_usd, variant=v) for v in range(3)]
+
+
+def apply_live_hotel_rate(hotel: Hotel, price_total_kzt: int, nights: int, *, stars: Optional[int] = None,
+                          rating: Optional[float] = None) -> Hotel:
+    """Catalog hotel re-priced from a live stay quote (whole stay, one room, 2 adults, base board): the nightly
+    rate scales to the 7-night base the rest of the engine works with. Stars / rating are taken only when valid."""
+    update: dict = {"base_price_kzt": max(100, round100(price_total_kzt / max(1, nights) * 7))}
+    if stars is not None and 3 <= stars <= 5:
+        update["stars"] = stars
+    if rating is not None and 0 < rating <= 5:
+        update["rating"] = rating
+    return hotel.model_copy(update=update)
 
 
 # ── package ──────────────────────────────────────────────────────────────────

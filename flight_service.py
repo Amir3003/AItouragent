@@ -92,7 +92,7 @@ class FlightService:
             code = first["carrierCode"]
             price = float(raw["price"]["grandTotal"])
             currency = raw["price"]["currency"]
-            kzt = round(price * self.settings.kzt_per_usd) if currency == "USD" else round(price)
+            kzt = round(price * pe.usd_kzt(self.settings.kzt_per_usd)) if currency == "USD" else round(price)
             return FlightInfo(
                 offer_id=str(raw.get("id", "")),
                 airline=carriers.get(code, code),
@@ -114,7 +114,7 @@ class FlightService:
                 cabin_class="Economy",
                 aircraft=str(first.get("aircraft", {}).get("code", "")),
                 flight_price_kzt=kzt,
-                flight_price_usd=round(kzt / self.settings.kzt_per_usd),
+                flight_price_usd=round(kzt / pe.usd_kzt(self.settings.kzt_per_usd)),
                 source="AMADEUS",
             )
         except (KeyError, IndexError, TypeError, ValueError) as exc:
@@ -170,5 +170,5 @@ class FlightService:
             note = "Live provider unavailable; showing indicative fares. " + note
         if country is None:
             raise FlightSearchError("Unsupported destination airport.")
-        offers = pe.simulate_offers(origin, country, p.depart_date, p.return_date, p.adults, [7] * p.children, self.settings.kzt_per_usd)
+        offers = pe.simulate_offers(origin, country, p.depart_date, p.return_date, p.adults, [7] * p.children, pe.usd_kzt(self.settings.kzt_per_usd))
         return {"source": "INDICATIVE", "offers": offers, "meta": meta, "note": note}

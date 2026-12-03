@@ -18,6 +18,7 @@ from typing import Any, Optional, Sequence
 from pydantic import ValidationError
 
 import geo
+import pricing_engine as pe
 from agents.llm import Deadline, LLMClient, LLMUnavailable
 from agents.rule_parser import ParseResult, parse_message
 from schemas import ChatTurn, ExtractedTravelSlots, Issue, SessionMessage
@@ -89,9 +90,13 @@ def _merge(llm: ExtractedTravelSlots, rules: ExtractedTravelSlots) -> tuple[Extr
 
 
 class IntentAndSlotExtractorAgent:
+    @property
+    def kzt_per_usd(self) -> int:
+        return pe.usd_kzt(self._kzt_per_usd)
+
     def __init__(self, llm: Optional[LLMClient], *, kzt_per_usd: int = 500) -> None:
         self.llm = llm
-        self.kzt_per_usd = kzt_per_usd
+        self._kzt_per_usd = kzt_per_usd
 
     def _normalize(self, slots: ExtractedTravelSlots) -> ExtractedTravelSlots:
         updates: dict[str, Any] = {}

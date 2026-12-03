@@ -20,7 +20,7 @@ _ENV_KEYS = [
     "OPENROUTER_API_KEY", "GEMINI_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID",
     "AMADEUS_CLIENT_ID", "AMADEUS_CLIENT_SECRET", "ENVIRONMENT", "DATABASE_URL", "SESSION_SECRET_KEY",
     "TRAVELPAYOUTS_TOKEN", "TRAVELPAYOUTS_MARKER", "LIVE_DATA_ENABLED", "FLIGHT_PROVIDERS", "PROVIDER_TIMEOUT_S",
-    "PROVIDER_CACHE_TTL_S",
+    "PROVIDER_CACHE_TTL_S", "ADMIN_PASSWORD", "HOTELS_LIVE_ENABLED", "HOTELS_LIVE_BASE_URL",
 ]
 
 
@@ -28,6 +28,16 @@ _ENV_KEYS = [
 def _clean_env(monkeypatch):
     for key in _ENV_KEYS:
         monkeypatch.delenv(key, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _reset_exchange_rates():
+    """The manager's USD/EUR override lives in module state: every test starts and ends on the configured default."""
+    import pricing_engine as pe
+
+    pe.set_rates(None, None)
+    yield
+    pe.set_rates(None, None)
 
 
 def make_settings(tmp_path, **overrides) -> Settings:

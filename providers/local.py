@@ -22,7 +22,11 @@ class LocalCatalogProvider(FlightProvider, BaseHotelProvider):
 
     def __init__(self, hotels: Optional[list[Hotel]] = None, kzt_per_usd: int = 500) -> None:
         self._hotels = hotels
-        self.kzt_per_usd = kzt_per_usd
+        self._kzt_per_usd = kzt_per_usd
+
+    @property
+    def kzt_per_usd(self) -> int:
+        return pe.usd_kzt(self._kzt_per_usd)
 
     @property
     def hotels(self) -> list[Hotel]:

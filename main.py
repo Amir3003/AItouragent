@@ -23,6 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import notifications
 import pricing_engine as pe
+from admin import build_admin_router, load_rates_into_engine
 from agents import messages as msg
 from agents.critic import PydanticCriticAndValidatorAgent
 from agents.extractor import IntentAndSlotExtractorAgent
@@ -34,6 +35,7 @@ from config import Settings, get_settings
 from db import Database
 from flight_service import FlightSearchError, FlightService
 from providers import HybridSearchService, LiveFares, build_hybrid_service
+from providers.hotels_live import HotellookCacheProvider, HybridHotelService
 from schemas import (
     DEPARTURE_CITIES,
     SUPPORTED_COUNTRIES,
@@ -52,6 +54,7 @@ from schemas import (
 )
 from security import (
     SESSION_COOKIE,
+    AdminSigner,
     BodySizeLimitMiddleware,
     RateLimiter,
     SecurityHeadersMiddleware,
@@ -102,6 +105,7 @@ def create_app(
         if seeded:
             logger.info("catalog_seeded hotels=%d", seeded)
         hotels = await run_in_threadpool(db.load_hotels)
+        load_rates_into_engine(await run_in_threadpool(db.get_settings))   # manager's USD/EUR rates survive restarts
         http = http_client or httpx.AsyncClient()
         llm = llm_client or LLMClient(providers_from_settings(settings), http=http, timeout_s=settings.llm_timeout_s)
         app.state.db = db
@@ -109,15 +113,24 @@ def create_app(
         app.state.flights = FlightService(settings, http)
         hybrid = build_hybrid_service(settings, http=http, flight_service=app.state.flights, hotels=hotels)
         app.state.hybrid = hybrid
+        hotel_live = None
+        if settings.hotels_live_active:
+            hotel_live = HybridHotelService(
+                HotellookCacheProvider(settings.travelpayouts_token, settings.travelpayouts_marker,
+                                       base_url=settings.hotels_live_base_url, http=http,
+                                       timeout_s=settings.hotels_live_timeout_s, kzt_per_usd=settings.kzt_per_usd),
+                ttl_s=settings.hotels_live_ttl_s, timeout_s=settings.hotels_live_timeout_s)
+        app.state.hotel_live = hotel_live
         app.state.pipeline = AltolitePipeline(
             IntentAndSlotExtractorAgent(llm, kzt_per_usd=settings.kzt_per_usd),
-            RouteAndBudgetOptimizerAgent(hotels, settings.kzt_per_usd, hybrid=hybrid),
+            RouteAndBudgetOptimizerAgent(hotels, settings.kzt_per_usd, hybrid=hybrid, hotel_live=hotel_live),
             PydanticCriticAndValidatorAgent(settings.kzt_per_usd),
             deadline_s=settings.pipeline_deadline_s,
         )
         logger.info("startup environment=%s hotels=%d llm=%s live_flights=%s", settings.environment, len(hotels),
                     [p.name for p in llm.providers] or "rules-only",
                     [p.name for p in hybrid.registry.flight_providers()] or "indicative-only")
+        logger.info("live_hotels=%s", "hotellook" if hotel_live else "catalog-only")
 
         async def cleanup_loop() -> None:
             while True:
@@ -140,6 +153,8 @@ def create_app(
             await llm.aclose()
             await app.state.flights.aclose()
             await hybrid.registry.aclose()
+            if app.state.hotel_live is not None:
+                await app.state.hotel_live.provider.aclose()
             if http_client is None:
                 await http.aclose()
 
@@ -154,14 +169,19 @@ def create_app(
         "chat_session": RateLimiter(settings.chat_rate_limit, settings.chat_rate_window_s),
         "leads": RateLimiter(settings.lead_rate_limit, settings.lead_rate_window_s),
         "api": RateLimiter(settings.api_rate_limit, settings.api_rate_window_s),
+        "admin_login": RateLimiter(8, 600),
     }
+    admin_password = settings.resolve_admin_password()
+    admin_holder: dict[str, Any] = {"password": admin_password,
+                                    "signer": AdminSigner(secret, admin_password) if admin_password else None}
+    app.include_router(build_admin_router(settings, admin_holder))
 
     # Middleware: last added = outermost.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type"],
     )
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_body_bytes)
@@ -188,6 +208,9 @@ def create_app(
         return JSONResponse(status_code=500, content={"status": "error", "message": "Internal server error."})
 
     # ── helpers ──────────────────────────────────────────────────────────────
+    def usd_rate() -> int:
+        return pe.usd_kzt(settings.kzt_per_usd)
+
     def today() -> date:
         return app.state.today()
 
@@ -216,6 +239,10 @@ def create_app(
     @app.get("/", include_in_schema=False)
     async def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/admin", include_in_schema=False)
+    async def admin_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "admin.html", headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"})
 
     @app.get("/favicon.ico", include_in_schema=False)
     async def favicon() -> FileResponse:
@@ -305,19 +332,36 @@ def create_app(
             logger.exception("live_fares_failed")
             return None
 
+    async def _live_hotel_rate(body: RepriceRequest | LeadCreateRequest):
+        """The live stay price the search card showed (same 30-min cache), or None -> the curated catalog price."""
+        service = app.state.hotel_live
+        hotel = app.state.pipeline.optimizer.hotel_by_id(body.hotel_id)
+        if service is None or hotel is None:
+            return None
+        try:
+            rates = await service.rates_for([hotel], check_in=body.check_in, nights=body.nights, adults=body.adults,
+                                            budget_s=settings.hotels_live_timeout_s)
+        except Exception:
+            logger.exception("live_hotel_rate_failed")
+            return None
+        return rates.get(hotel.id)
+
     def _flight_for(body: RepriceRequest | LeadCreateRequest, hotel, price, fares: Optional[LiveFares]):
         if fares is not None:
             return FlightInfo.model_validate(pe.party_flight(
                 fares.best, origin=body.departure_city, country=hotel.country, adults=body.adults,
-                children_ages=body.children_ages, kzt_per_usd=settings.kzt_per_usd).model_dump())
+                children_ages=body.children_ages, kzt_per_usd=usd_rate()).model_dump())
         return pe.build_flight(body.departure_city, hotel.country, price.check_in, price.check_out,
-                               body.adults, body.children_ages, settings.kzt_per_usd)
+                               body.adults, body.children_ages, usd_rate())
 
-    def _quote(body: RepriceRequest | LeadCreateRequest, fares: Optional[LiveFares] = None):
+    def _quote(body: RepriceRequest | LeadCreateRequest, fares: Optional[LiveFares] = None, live_rate=None):
         optimizer: RouteAndBudgetOptimizerAgent = app.state.pipeline.optimizer
         hotel = optimizer.hotel_by_id(body.hotel_id)
         if hotel is None:
             raise HTTPException(status_code=404, detail="Unknown hotel_id.")
+        if live_rate is not None:
+            hotel = pe.apply_live_hotel_rate(hotel, live_rate.price_total_kzt, body.nights, stars=live_rate.stars,
+                                             rating=live_rate.rating)
         if body.room_id is not None and body.room_id not in {r.id for r in hotel.rooms}:
             raise HTTPException(status_code=422, detail="Unknown room_id for this hotel.")
         if body.adults + body.children > hotel.max_guests:
@@ -325,7 +369,7 @@ def create_app(
         price = pe.price_package(
             hotel, origin=body.departure_city, check_in=body.check_in, nights=body.nights, adults=body.adults,
             children_ages=body.children_ages, meal_plan=body.meal_plan, room_id=body.room_id,
-            kzt_per_usd=settings.kzt_per_usd, fare_per_adult_kzt=fares.fare_per_adult_kzt if fares else None,
+            kzt_per_usd=usd_rate(), fare_per_adult_kzt=fares.fare_per_adult_kzt if fares else None,
         )
         return hotel, price
 
@@ -334,9 +378,10 @@ def create_app(
         """Exact server-side re-quote after the user changes meal plan, room or date."""
         _enforce(request, "api", _client_ip(request))
         fares = await _live_fares(body)
+        live_rate = await _live_hotel_rate(body)
 
         def work() -> RepriceResponse:
-            hotel, price = _quote(body, fares)
+            hotel, price = _quote(body, fares, live_rate)
             flight = _flight_for(body, hotel, price, fares)
             fare = fares.fare_per_adult_kzt if fares else None
             rooms = []
@@ -344,11 +389,11 @@ def create_app(
                 rq = pe.price_package(
                     hotel, origin=body.departure_city, check_in=body.check_in, nights=body.nights, adults=body.adults,
                     children_ages=body.children_ages, meal_plan=body.meal_plan, room_id=room.id,
-                    kzt_per_usd=settings.kzt_per_usd, fare_per_adult_kzt=fare,
+                    kzt_per_usd=usd_rate(), fare_per_adult_kzt=fare,
                 )
                 rooms.append(RoomPrice(id=room.id, price_delta_kzt=rq.total_price_kzt - price.total_price_kzt,
                                        total_price_kzt=rq.total_price_kzt))
-            flex = pe.flexible_dates(hotel, price, origin=body.departure_city, kzt_per_usd=settings.kzt_per_usd, today=today(),
+            flex = pe.flexible_dates(hotel, price, origin=body.departure_city, kzt_per_usd=usd_rate(), today=today(),
                                      selected_fare=fare, fare_by_date=fares.by_date if fares else None)
             return RepriceResponse(price=price, flight=flight, flexible_dates=flex, rooms=rooms,
                                    meal_totals=pe.meal_totals(hotel, price))
@@ -381,9 +426,10 @@ def create_app(
         _enforce(request, "leads", _client_ip(request))
         sid = app.state.signer.verify(request.cookies.get(SESSION_COOKIE))
         fares = await _live_fares(body)
+        live_rate = await _live_hotel_rate(body)
 
         def work() -> tuple[int, dict[str, Any], bool]:
-            hotel, price = _quote(body, fares)
+            hotel, price = _quote(body, fares, live_rate)
             flight = _flight_for(body, hotel, price, fares)
             room = next(r for r in hotel.rooms if r.id == price.room_id)
             digits = "".join(ch for ch in body.phone if ch.isdigit())

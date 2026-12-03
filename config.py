@@ -19,6 +19,7 @@ logger = logging.getLogger("altolite_ai.config")
 
 BASE_DIR = Path(__file__).resolve().parent
 SESSION_SECRET_PLACEHOLDER = "change-me-to-random-32-bytes-hex"
+LOCAL_ADMIN_PASSWORD = "altolite-admin-local"  # development only; production needs ADMIN_PASSWORD
 
 
 class Settings(BaseSettings):
@@ -52,6 +53,17 @@ class Settings(BaseSettings):
     provider_cache_ttl_s: int = Field(default=1800, ge=1)
 
     kzt_per_usd: int = Field(default=500, ge=1, le=100_000)
+
+    # Manager CRM (/admin). Unset in production = the panel is disabled; in development a local default is used.
+    admin_password: str = ""
+    admin_session_days: int = Field(default=30, ge=1, le=90)
+
+    # Pluggable live hotel prices (Hotellook-compatible `cache.json` API). OFF by default: Travelpayouts closed
+    # Hotellook on 2025-10-20, so there is no public endpoint to point this at today.
+    hotels_live_enabled: bool = False
+    hotels_live_base_url: str = ""
+    hotels_live_ttl_s: int = Field(default=1800, ge=1)
+    hotels_live_timeout_s: float = Field(default=3.0, gt=0, le=3.0)
     allowed_origins: str = "http://localhost:8000,http://127.0.0.1:8000"
 
     # Embedding (e.g. the Hugging Face Space page shows the app in an iframe). Strict by default.
@@ -109,6 +121,16 @@ class Settings(BaseSettings):
     @property
     def telegram_enabled(self) -> bool:
         return bool(self.telegram_bot_token and self.telegram_chat_id)
+
+    @property
+    def hotels_live_active(self) -> bool:
+        return bool(self.hotels_live_enabled and self.hotels_live_base_url.strip() and self.travelpayouts_token)
+
+    def resolve_admin_password(self) -> str:
+        """The manager password; empty means "admin disabled" (production without ADMIN_PASSWORD)."""
+        if self.admin_password.strip():
+            return self.admin_password.strip()
+        return "" if self.is_production else LOCAL_ADMIN_PASSWORD
 
     def resolve_secret(self) -> str:
         """Return the HMAC secret; refuse weak secrets in production."""

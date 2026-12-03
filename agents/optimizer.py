@@ -7,6 +7,7 @@ and rating, and assembles the top-5 cards (with ±3-day flexible dates).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -26,7 +27,9 @@ from schemas import (
 )
 
 if TYPE_CHECKING:  # pragma: no cover
+    from providers.hotels_live import HybridHotelService
     from providers.registry import HybridSearchService, LiveFares
+    from providers.schemas import LiveHotelRate
 
 logger = logging.getLogger("altolite_ai.optimizer")
 
@@ -80,10 +83,17 @@ def _pref_score(hotel: Hotel, prefs: tuple[str, ...], city: Optional[str]) -> in
 
 
 class RouteAndBudgetOptimizerAgent:
-    def __init__(self, catalog: list[Hotel], kzt_per_usd: int = 500, hybrid: "Optional[HybridSearchService]" = None) -> None:
+    def __init__(self, catalog: list[Hotel], kzt_per_usd: int = 500, hybrid: "Optional[HybridSearchService]" = None,
+                 hotel_live: "Optional[HybridHotelService]" = None) -> None:
         self.catalog = catalog
-        self.kzt_per_usd = kzt_per_usd
+        self.hotel_live = hotel_live  # live hotel prices (None / disabled: the curated catalog prices only)
+        self._kzt_per_usd = kzt_per_usd
         self.hybrid = hybrid  # live fares (None: indicative tariffs only, exactly the pre-provider behaviour)
+
+    @property
+    def kzt_per_usd(self) -> int:
+        """Current USD→KZT rate: the manager's value from /admin, else the configured default."""
+        return pe.usd_kzt(self._kzt_per_usd)
 
     def hotel_by_id(self, hotel_id: str) -> Optional[Hotel]:
         return next((h for h in self.catalog if h.id == hotel_id), None)
@@ -93,19 +103,37 @@ class RouteAndBudgetOptimizerAgent:
         """Async entry: fetch the route's live fares once (cache, timeout and circuit breaker inside the hybrid
         service), then price every hotel with the same engine. Any live failure degrades to the indicative run."""
         today = today or date.today()
-        fares = None
-        if self.hybrid is not None:
+
+        async def get_fares():
+            if self.hybrid is None:
+                return None
             try:
-                fares = await self.hybrid.live_fares(
+                return await self.hybrid.live_fares(
                     origin=c.origin, country=c.country, depart=c.check_in, ret=c.check_in + timedelta(days=c.nights),
                     adults=c.adults, children_ages=c.children_ages, budget_s=budget_s,
                 )
             except Exception:
                 logger.exception("live_fares_failed")
-        return await run_in_threadpool(self.run, c, today, fares)
+                return None
 
-    def run(self, c: SearchCriteria, today: Optional[date] = None, fares: "Optional[LiveFares]" = None) -> OptimizerResult:
+        async def get_rates():
+            if self.hotel_live is None or not self.hotel_live.enabled:
+                return {}
+            try:
+                candidates = [h for h in self.catalog if h.country == c.country and h.max_guests >= c.guests]
+                return await self.hotel_live.rates_for(candidates, check_in=c.check_in, nights=c.nights, adults=c.adults,
+                                                       budget_s=budget_s)
+            except Exception:
+                logger.exception("live_hotels_failed")
+                return {}
+
+        fares, rates = await asyncio.gather(get_fares(), get_rates())   # both bounded by their own timeouts
+        return await run_in_threadpool(self.run, c, today, fares, rates)
+
+    def run(self, c: SearchCriteria, today: Optional[date] = None, fares: "Optional[LiveFares]" = None,
+            rates: "Optional[dict[str, LiveHotelRate]]" = None) -> OptimizerResult:
         today = today or date.today()
+        rates = rates or {}
         fare = fares.fare_per_adult_kzt if fares else None
         ages = list(c.children_ages)
         candidates = [h for h in self.catalog if h.country == c.country and h.max_guests >= c.guests]
@@ -113,7 +141,10 @@ class RouteAndBudgetOptimizerAgent:
             return OptimizerResult("NO_RESULTS")
 
         priced = []
-        for hotel in candidates:
+        for catalog_hotel in candidates:
+            live = rates.get(catalog_hotel.id)
+            hotel = (pe.apply_live_hotel_rate(catalog_hotel, live.price_total_kzt, c.nights, stars=live.stars, rating=live.rating)
+                     if live else catalog_hotel)
             plan: MealPlan = c.meal_plan or hotel.base_meal
             quote = pe.price_package(
                 hotel, origin=c.origin, check_in=c.check_in, nights=c.nights, adults=c.adults,
@@ -141,7 +172,7 @@ class RouteAndBudgetOptimizerAgent:
         prefs = tuple(c.preferences)
         ranked = sorted(pool, key=lambda hq: (-_pref_score(hq[0], prefs, c.city), -hq[0].rating, hq[1].total_price_kzt))
         picked = self._diversify(ranked)
-        options = self._to_options(picked, c, today, fares)
+        options = self._to_options(picked, c, today, fares, rates)
         return OptimizerResult("OK", options=options, relaxed=relaxed)
 
     @staticmethod
@@ -187,9 +218,11 @@ class RouteAndBudgetOptimizerAgent:
             out.append(choice)
         return out
 
-    def _to_options(self, picked: list, c: SearchCriteria, today: date, fares: "Optional[LiveFares]" = None) -> list[HotelOption]:
+    def _to_options(self, picked: list, c: SearchCriteria, today: date, fares: "Optional[LiveFares]" = None,
+                    rates: "Optional[dict[str, LiveHotelRate]]" = None) -> list[HotelOption]:
         ages = list(c.children_ages)
         fare = fares.fare_per_adult_kzt if fares else None
+        rates = rates or {}
         badges = self._badges(picked)
         options: list[HotelOption] = []
         for (hotel, quote), badge in zip(picked, badges):
@@ -213,6 +246,7 @@ class RouteAndBudgetOptimizerAgent:
                     amenities_included=room.amenities_included, amenities_excluded=room.amenities_excluded,
                     price_delta_kzt=rq.total_price_kzt - quote.total_price_kzt, total_price_kzt=rq.total_price_kzt,
                 ))
+            live = rates.get(hotel.id)
             pros_en, pros_ru = catalog_text.pros(hotel)
             cons_en, cons_ru = catalog_text.cons(hotel)
             sum_en, sum_ru = catalog_text.summary(hotel)
@@ -247,5 +281,8 @@ class RouteAndBudgetOptimizerAgent:
                     hotel, quote, origin=c.origin, kzt_per_usd=self.kzt_per_usd, today=today,
                     selected_fare=fare, fare_by_date=fares.by_date if fares else None,
                 ),
+                hotel_price_source=live.price_source if live else "indicative",
+                hotel_fetched_at=live.fetched_at if live else None,
+                booking_url=live.booking_url if live else None,
             ))
         return options

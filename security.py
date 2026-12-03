@@ -48,6 +48,38 @@ class SessionSigner:
         return session_id
 
 
+# ── manager (admin) session ──────────────────────────────────────────────────
+
+ADMIN_COOKIE = "altolite_admin"
+
+
+class AdminSigner:
+    """Stateless admin session: cookie = `<expires_at>.<HMAC-SHA256>`. The key is derived from the server secret AND
+    the admin password, so changing ADMIN_PASSWORD signs every manager out."""
+
+    def __init__(self, secret: str, password: str) -> None:
+        self._key = hashlib.sha256(f"admin|{secret}|{password}".encode()).digest()
+
+    def _mac(self, expires_at: int) -> str:
+        digest = hmac.new(self._key, f"admin:{expires_at}".encode(), hashlib.sha256).digest()
+        return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+    def issue(self, ttl_s: int, now: Optional[float] = None) -> str:
+        expires_at = int((time.time() if now is None else now) + ttl_s)
+        return f"{expires_at}.{self._mac(expires_at)}"
+
+    def verify(self, cookie: Optional[str], now: Optional[float] = None) -> bool:
+        if not cookie or len(cookie) > 128 or "." not in cookie:
+            return False
+        raw, _, tag = cookie.partition(".")
+        if not raw.isdigit():
+            return False
+        expires_at = int(raw)
+        if expires_at <= (time.time() if now is None else now):
+            return False
+        return hmac.compare_digest(tag, self._mac(expires_at))
+
+
 # ── rate limiting ────────────────────────────────────────────────────────────
 
 

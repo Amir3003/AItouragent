@@ -59,6 +59,16 @@ const fmtDuration = (d) => {
 };
 const fmtBaggage = (b) => (state.lang !== 'en' && /^23 kg check-in \+ 8 kg cabin baggage/.test(b || '')
   ? 'Багаж 23 кг + ручная кладь 8 кг на человека' : (b || ''));
+const isLiveHotel = (h) => !!h && (h.hotel_price_source === 'live' || h.hotel_price_source === 'cached_live') && !!safeUrl(h.booking_url);
+const hotelAgeMin = (h) => {
+  const ts = h && h.hotel_fetched_at ? Date.parse(h.hotel_fetched_at) : NaN;
+  return Number.isFinite(ts) ? Math.max(0, Math.round((Date.now() - ts) / 60000)) : null;
+};
+const hotelBadge = (h) => { const age = hotelAgeMin(h); return age === null ? t('hotel_live_badge') : `${t('hotel_live_badge')} · ${t('flight_fresh', age)}`; };
+const ICON_EXTERNAL = '<svg class="icon" viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M6.5 3.5H4a1.5 1.5 0 0 0-1.5 1.5v7A1.5 1.5 0 0 0 4 13.5h7a1.5 1.5 0 0 0 1.5-1.5V9.5M9 2.5h4.5V7M13.2 2.8 7.5 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// Secondary, opens in a new tab with our partner marker; the primary CTA stays "leave a request".
+const hotellookLink = (h) => (isLiveHotel(h)
+  ? `<a class="hotellook-link" href="${esc(safeUrl(h.booking_url))}" target="_blank" rel="noopener noreferrer sponsored">${ICON_EXTERNAL}<span>${esc(t('hotel_check_hotellook'))}</span></a>` : '');
 const isLiveFlight = (f) => !!f && (f.price_source === 'live' || f.price_source === 'cached_live');
 const flightStops = (f) => ((f.stops || 0) > 0 ? t('flight_transfers', f.stops) : t('flight_nonstop'));
 const flightAgeMin = (f) => {
@@ -510,6 +520,7 @@ function cardHtml(h, index) {
         <span class="hfl-text"><b>${esc(f.departure_airport)}</b> – <b>${esc(f.arrival_airport)}</b> · ${esc(flightStops(f))}${f.duration ? ` · ${esc(fmtDuration(f.duration))}` : ''}</span>
         ${isLiveFlight(f) ? `<span class="hfc-badge hfc-badge-live">${esc(flightBadge(f))}</span>` : ''}
       </div>
+      ${isLiveHotel(h) ? `<div class="hotel-rate-line"><span class="hfc-badge hfc-badge-live">${esc(hotelBadge(h))}</span></div>` : ''}
       <div class="card-flex-dates">
         <span class="cfd-label">${esc(t('flex_dates_label'))}</span>
         <div class="cfd-pills">${flexPills(h, 'card')}</div>
@@ -530,6 +541,7 @@ function cardHtml(h, index) {
         <button class="primary-cta card-book" type="button" data-action="book" data-hotel-id="${esc(h.id)}" ${h._loading ? 'disabled' : ''}>${esc(t('card_book_cta'))}</button>
         <button class="secondary-cta card-details" type="button" data-action="explore" data-hotel-id="${esc(h.id)}">${esc(t('explore_suites'))}</button>
       </div>
+      ${hotellookLink(h)}
     </div>`;
 }
 
@@ -711,6 +723,7 @@ function renderHotelModal() {
         <strong>${h._loading ? esc(t('price_updating')) : `${esc(kzt(h.total_price_kzt))} (${esc(usd(h.total_price_usd))})`}</strong>
       </div>
       <button class="primary-cta" type="button" data-action="book" ${h._loading ? 'disabled' : ''}>${esc(t('modal_reserve_btn'))}</button>
+      ${hotellookLink(h)}
     </div>`;
   hotelContent.scrollTop = scrollTop;
 }

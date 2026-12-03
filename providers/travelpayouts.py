@@ -17,6 +17,7 @@ from typing import Any, Optional
 
 import httpx
 
+import pricing_engine as pe
 from providers.airports import AIRLINE_NAMES, CITY_BY_IATA, ORIGIN_CITY_BY_IATA, UTC_OFFSET_BY_IATA
 from providers.base import FlightProvider
 from providers.schemas import FlightOption, FlightQuery, ProviderResult
@@ -77,9 +78,13 @@ class TravelpayoutsFlightProvider(FlightProvider):
         self.live_enabled = live_enabled
         self.base_url = base_url.rstrip("/")
         self.timeout_s = timeout_s
-        self.kzt_per_usd = kzt_per_usd
+        self._kzt_per_usd = kzt_per_usd
         self._http = http or httpx.AsyncClient()
         self._owns_http = http is None
+
+    @property
+    def kzt_per_usd(self) -> int:
+        return pe.usd_kzt(self._kzt_per_usd)
 
     @property
     def is_active(self) -> bool:

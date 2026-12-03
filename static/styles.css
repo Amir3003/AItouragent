@@ -506,3 +506,14 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
   main, .site-footer { position: relative; z-index: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .results-band::before, .country-side { transition: none; } }
+
+/* Live hotel rate: badge under the flight line + a secondary external link (the primary CTA stays "request") */
+.hotel-rate-line { display: flex; margin: -4px 0 12px; }
+.hotel-rate-line .hfc-badge { margin-left: 0; }
+.hotellook-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; margin-top: 10px;
+  padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface);
+  color: var(--primary-dark); font-size: 0.9rem; font-weight: 600; width: 100%;
+}
+.hotellook-link:hover { background: var(--primary-soft); }
+.hotellook-link .icon { flex: none; }

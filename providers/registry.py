@@ -82,15 +82,19 @@ class HybridSearchService:
         kzt_per_usd: int = 500,
     ) -> None:
         self.registry = registry
-        self.cache = cache or TTLCache()
+        self.cache = cache if cache is not None else TTLCache()
         self.local = local or LocalCatalogProvider(kzt_per_usd=kzt_per_usd)
         self.timeout_s = timeout_s
         self.flight_ttl_s = flight_ttl_s
-        self.kzt_per_usd = kzt_per_usd
+        self._kzt_per_usd = kzt_per_usd
         self._breakers: dict[str, CircuitBreaker] = {}
         # route + trip length -> {departure date: (stored at, cheapest live offer)}. A date pill on a card and the
         # re-quote after clicking it read the SAME fare, so the price never changes under the user's finger.
         self._fare_book: OrderedDict[tuple, dict[date, tuple[float, FlightOption]]] = OrderedDict()
+
+    @property
+    def kzt_per_usd(self) -> int:
+        return pe.usd_kzt(self._kzt_per_usd)
 
     # ── plumbing ─────────────────────────────────────────────────────────────
     def breaker(self, name: str) -> CircuitBreaker:

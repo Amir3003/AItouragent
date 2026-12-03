@@ -519,6 +519,10 @@ class HotelOption(PriceBreakdown):
     meal_totals: dict[str, int]
     flight: FlightInfo
     flexible_dates: list[FlexDate]
+    # Live hotel pricing (filled only when a live hotel source answered; otherwise the curated catalog price)
+    hotel_price_source: Literal["live", "cached_live", "indicative"] = "indicative"
+    hotel_fetched_at: Optional[datetime] = None
+    booking_url: Optional[str] = None
 
 
 class BudgetMismatch(BaseModel):
