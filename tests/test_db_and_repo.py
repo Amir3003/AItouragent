@@ -35,6 +35,22 @@ def test_seed_never_wipes_existing_catalog(tmp_path):
         assert conn.execute("SELECT name FROM hotels WHERE hotel_id='htl-001'").fetchone()[0] == "EDITED BY MANAGER"
 
 
+def test_seed_refreshes_photos_but_keeps_manager_edits(tmp_path):
+    db = Database(tmp_path / "x.db")
+    db.migrate()
+    catalog = build_catalog()
+    db.seed_hotels(catalog)
+    with db.session() as conn:
+        conn.execute("UPDATE hotels SET name = 'EDITED BY MANAGER' WHERE hotel_id = 'htl-001'")
+        stale = db.load_hotels()[1].model_copy(update={"image_url": "https://example.invalid/old.jpg"})
+        conn.execute("UPDATE hotels SET data = ? WHERE hotel_id = ?", (stale.model_dump_json(), stale.id))
+    assert db.seed_hotels(catalog) == 0
+    stored = {h.id: h for h in db.load_hotels()}
+    assert stored[catalog[1].id].image_url == catalog[1].image_url      # old photo replaced with the code-owned one
+    with db.session() as conn:
+        assert conn.execute("SELECT name FROM hotels WHERE hotel_id='htl-001'").fetchone()[0] == "EDITED BY MANAGER"
+
+
 def test_restart_keeps_leads_and_sessions(client_factory, tmp_path):
     first = client_factory()
     first.post("/api/agent/chat", json={"message": "Turkey for 7 nights", "lang": "en"})

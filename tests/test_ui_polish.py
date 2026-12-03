@@ -168,7 +168,8 @@ def test_backdrop_uses_the_light_veil_and_loads_images_safely():
     band = css[css.index(".results-band::before"):css.index(".results-band.has-country::before")]
     assert "--country-image" in band and "mask-image" in band and "rgba(241, 245, 249, 0.88)" not in css
     veils = [float(x) for x in re.findall(r"rgba\(248, 250, 252, (0\.\d+)\)", band)]
-    assert veils and all(0.72 <= v <= 0.86 for v in veils)             # light veil: the landscape stays visible
+    assert veils and all(0.40 <= v <= 0.86 for v in veils)             # light veil: the landscape stays visible
+    assert "::after" in band and "scaleX(-1)" in band and "intersect" in band   # side strips: landmark beside the cards, centre stays clean
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "probe.onload" in js and "probe.onerror" in js and "setCountryBackdrop(null)" in js
     assert "['jpg', 'svg']" in js                                       # photo first, vector landscape as the fallback

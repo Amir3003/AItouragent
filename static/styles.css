@@ -252,10 +252,12 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 .hotel-card p { margin: 6px 0 0; color: var(--muted); font-size: 0.9rem; }
 .rating-badge { flex: none; padding: 6px 12px; border-radius: 12px; background: var(--green-soft); color: var(--green-ink); font-weight: 800; font-size: 0.95rem; }
 
-.hotel-flight-line { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); font-size: 0.9rem; color: var(--ink); min-width: 0; }
+.hotel-flight-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); font-size: 0.9rem; color: var(--ink); min-width: 0; }
 .hfl-text b { font-weight: 800; }
 .hfc-code { flex: none; padding: 3px 9px; border-radius: 8px; background: var(--primary); color: #fff; font-weight: 800; font-size: 0.78rem; }
 .hfc-badge { padding: 4px 10px; border-radius: 999px; background: var(--teal-soft); color: #115e59; font-size: 0.72rem; font-weight: 700; }
+.hfc-badge-live { background: #eaf4ff; color: #075985; }
+.hotel-flight-line .hfc-badge { margin-left: auto; text-align: right; line-height: 1.25; }
 .card-flex-dates { display: flex; flex-direction: column; gap: 8px; }
 .cfd-label, .meal-selector-label { color: var(--muted); font-size: 0.82rem; font-weight: 600; }
 .cfd-pills, .modal-flex-dates, .meal-btns { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -473,15 +475,30 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 .reply-list li::before { content: ""; position: absolute; left: 2px; top: 0.62em; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
 .reply-list strong { color: var(--ink); font-weight: 700; }
 
-/* Dynamic country backdrop behind the result cards */
-.results-band { position: relative; isolation: isolate; }
-.results-band::before {
-  /* the landscape lives in the top part of the band and dissolves downwards, so it stays recognisable on tall (mobile) result lists */
-  content: ""; position: absolute; top: 0; left: 0; right: 0; height: min(100%, 1100px); z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.6s ease;
-  background: linear-gradient(180deg, rgba(248, 250, 252, 0.80) 0%, rgba(248, 250, 252, 0.72) 50%, rgba(248, 250, 252, 0.78) 100%), var(--country-image, none) center / cover no-repeat;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 calc(100% - 340px), transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 calc(100% - 340px), transparent 100%);
+/* Dynamic country backdrop behind the result cards.
+   Desktop: the photo is split into two side strips (the skyline/landmark sits in the margin beside the card grid,
+   the right strip is mirrored) and the centre stays clean; both strips dissolve downwards and towards the middle.
+   Phones: one full-width layer anchored to the top of the band. */
+.results-band { position: relative; isolation: isolate; overflow-x: clip; }
+.results-band::before, .results-band::after {
+  content: ""; position: absolute; top: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.6s ease;
+  width: 38%; height: min(100%, 1100px);
+  background: linear-gradient(180deg, rgba(248, 250, 252, 0.52) 0%, rgba(248, 250, 252, 0.46) 50%, rgba(248, 250, 252, 0.52) 100%), var(--country-image, none) 50% 40% / cover no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 calc(100% - 340px), transparent 100%), linear-gradient(90deg, #000 0, #000 52%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 calc(100% - 340px), transparent 100%), linear-gradient(90deg, #000 0, #000 52%, transparent 100%);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
 }
-.results-band.has-country::before { opacity: 1; }
-@media (max-width: 640px) { .results-band::before { height: min(100%, 760px); } }
-@media (prefers-reduced-motion: reduce) { .results-band::before { transition: none; } }
+/* the landmark (centre of the photo) lands in the middle of the free margin next to the 1240px card grid */
+.results-band::before { left: max(-19%, calc((100% - 1240px) / 4 - 19%)); }
+.results-band::after { right: max(-19%, calc((100% - 1240px) / 4 - 19%)); transform: scaleX(-1); }
+.results-band.has-country::before, .results-band.has-country::after { opacity: 1; }
+@media (max-width: 900px) {
+  .results-band::before {
+    left: 0; right: 0; width: auto; height: min(100%, 760px);
+    background: linear-gradient(180deg, rgba(248, 250, 252, 0.80) 0%, rgba(248, 250, 252, 0.72) 50%, rgba(248, 250, 252, 0.78) 100%), var(--country-image, none) center / cover no-repeat;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 calc(100% - 340px), transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, #000 120px, #000 calc(100% - 340px), transparent 100%);
+  }
+  .results-band::after { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .results-band::before, .results-band::after { transition: none; } }

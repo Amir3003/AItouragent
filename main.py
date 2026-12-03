@@ -7,7 +7,7 @@ import logging
 import time
 import weakref
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Optional
 
@@ -33,10 +33,12 @@ from catalog import build_catalog
 from config import Settings, get_settings
 from db import Database
 from flight_service import FlightSearchError, FlightService
+from providers import HybridSearchService, LiveFares, build_hybrid_service
 from schemas import (
     DEPARTURE_CITIES,
     SUPPORTED_COUNTRIES,
     ChatRequest,
+    FlightInfo,
     FlightSearchParams,
     Lang,
     LeadCreateRequest,
@@ -105,14 +107,17 @@ def create_app(
         app.state.db = db
         app.state.http = http
         app.state.flights = FlightService(settings, http)
+        hybrid = build_hybrid_service(settings, http=http, flight_service=app.state.flights, hotels=hotels)
+        app.state.hybrid = hybrid
         app.state.pipeline = AltolitePipeline(
             IntentAndSlotExtractorAgent(llm, kzt_per_usd=settings.kzt_per_usd),
-            RouteAndBudgetOptimizerAgent(hotels, settings.kzt_per_usd),
+            RouteAndBudgetOptimizerAgent(hotels, settings.kzt_per_usd, hybrid=hybrid),
             PydanticCriticAndValidatorAgent(settings.kzt_per_usd),
             deadline_s=settings.pipeline_deadline_s,
         )
-        logger.info("startup environment=%s hotels=%d llm=%s", settings.environment, len(hotels),
-                    [p.name for p in llm.providers] or "rules-only")
+        logger.info("startup environment=%s hotels=%d llm=%s live_flights=%s", settings.environment, len(hotels),
+                    [p.name for p in llm.providers] or "rules-only",
+                    [p.name for p in hybrid.registry.flight_providers()] or "indicative-only")
 
         async def cleanup_loop() -> None:
             while True:
@@ -134,6 +139,7 @@ def create_app(
             await asyncio.gather(task, return_exceptions=True)
             await llm.aclose()
             await app.state.flights.aclose()
+            await hybrid.registry.aclose()
             if http_client is None:
                 await http.aclose()
 
@@ -283,7 +289,31 @@ def create_app(
         return result
 
     # ── pricing ──────────────────────────────────────────────────────────────
-    def _quote(body: RepriceRequest | LeadCreateRequest):
+    async def _live_fares(body: RepriceRequest | LeadCreateRequest) -> Optional[LiveFares]:
+        """Same cached live fare the search cards used, so a card, a re-quote and a lead show one price."""
+        hybrid: HybridSearchService = app.state.hybrid
+        hotel = app.state.pipeline.optimizer.hotel_by_id(body.hotel_id)
+        if hotel is None or not hybrid.live_enabled:
+            return None
+        try:
+            return await hybrid.live_fares(
+                origin=body.departure_city, country=hotel.country, depart=body.check_in,
+                ret=body.check_in + timedelta(days=body.nights), adults=body.adults,
+                children_ages=body.children_ages, budget_s=settings.provider_timeout_s,
+            )
+        except Exception:
+            logger.exception("live_fares_failed")
+            return None
+
+    def _flight_for(body: RepriceRequest | LeadCreateRequest, hotel, price, fares: Optional[LiveFares]):
+        if fares is not None:
+            return FlightInfo.model_validate(pe.party_flight(
+                fares.best, origin=body.departure_city, country=hotel.country, adults=body.adults,
+                children_ages=body.children_ages, kzt_per_usd=settings.kzt_per_usd).model_dump())
+        return pe.build_flight(body.departure_city, hotel.country, price.check_in, price.check_out,
+                               body.adults, body.children_ages, settings.kzt_per_usd)
+
+    def _quote(body: RepriceRequest | LeadCreateRequest, fares: Optional[LiveFares] = None):
         optimizer: RouteAndBudgetOptimizerAgent = app.state.pipeline.optimizer
         hotel = optimizer.hotel_by_id(body.hotel_id)
         if hotel is None:
@@ -295,7 +325,7 @@ def create_app(
         price = pe.price_package(
             hotel, origin=body.departure_city, check_in=body.check_in, nights=body.nights, adults=body.adults,
             children_ages=body.children_ages, meal_plan=body.meal_plan, room_id=body.room_id,
-            kzt_per_usd=settings.kzt_per_usd,
+            kzt_per_usd=settings.kzt_per_usd, fare_per_adult_kzt=fares.fare_per_adult_kzt if fares else None,
         )
         return hotel, price
 
@@ -303,21 +333,23 @@ def create_app(
     async def reprice(body: RepriceRequest, request: Request) -> RepriceResponse:
         """Exact server-side re-quote after the user changes meal plan, room or date."""
         _enforce(request, "api", _client_ip(request))
+        fares = await _live_fares(body)
 
         def work() -> RepriceResponse:
-            hotel, price = _quote(body)
-            flight = pe.build_flight(body.departure_city, hotel.country, price.check_in, price.check_out,
-                                     body.adults, body.children_ages, settings.kzt_per_usd)
+            hotel, price = _quote(body, fares)
+            flight = _flight_for(body, hotel, price, fares)
+            fare = fares.fare_per_adult_kzt if fares else None
             rooms = []
             for room in hotel.rooms:
                 rq = pe.price_package(
                     hotel, origin=body.departure_city, check_in=body.check_in, nights=body.nights, adults=body.adults,
                     children_ages=body.children_ages, meal_plan=body.meal_plan, room_id=room.id,
-                    kzt_per_usd=settings.kzt_per_usd,
+                    kzt_per_usd=settings.kzt_per_usd, fare_per_adult_kzt=fare,
                 )
                 rooms.append(RoomPrice(id=room.id, price_delta_kzt=rq.total_price_kzt - price.total_price_kzt,
                                        total_price_kzt=rq.total_price_kzt))
-            flex = pe.flexible_dates(hotel, price, origin=body.departure_city, kzt_per_usd=settings.kzt_per_usd, today=today())
+            flex = pe.flexible_dates(hotel, price, origin=body.departure_city, kzt_per_usd=settings.kzt_per_usd, today=today(),
+                                     selected_fare=fare, fare_by_date=fares.by_date if fares else None)
             return RepriceResponse(price=price, flight=flight, flexible_dates=flex, rooms=rooms,
                                    meal_totals=pe.meal_totals(hotel, price))
 
@@ -348,11 +380,11 @@ def create_app(
     async def create_lead(body: LeadCreateRequest, request: Request, response: Response, background: BackgroundTasks) -> dict[str, Any]:
         _enforce(request, "leads", _client_ip(request))
         sid = app.state.signer.verify(request.cookies.get(SESSION_COOKIE))
+        fares = await _live_fares(body)
 
         def work() -> tuple[int, dict[str, Any], bool]:
-            hotel, price = _quote(body)
-            flight = pe.build_flight(body.departure_city, hotel.country, price.check_in, price.check_out,
-                                     body.adults, body.children_ages, settings.kzt_per_usd)
+            hotel, price = _quote(body, fares)
+            flight = _flight_for(body, hotel, price, fares)
             room = next(r for r in hotel.rooms if r.id == price.room_id)
             digits = "".join(ch for ch in body.phone if ch.isdigit())
             now = int(time.time())
@@ -363,6 +395,8 @@ def create_app(
                                              "hotel_name": existing["hotel_name"]}, True
             flight_info = (f"{flight.airline} {flight.flight_number_outbound} {flight.departure_airport}->{flight.arrival_airport} "
                            f"{flight.departure_date} {flight.departure_time}; return {flight.return_date} {flight.return_departure_time}")
+            if flight.price_source != "indicative":
+                flight_info += " [cached search fare, to be confirmed by a manager]"
             values = {
                 "created_ts": now, "client_name": body.client_name, "phone": body.phone, "phone_digits": digits,
                 "hotel_id": hotel.id, "hotel_name": hotel.name, "destination": hotel.country_city,

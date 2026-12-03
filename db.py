@@ -132,11 +132,31 @@ class Database:
         rows = [(h.id, h.country, h.name, h.model_dump_json()) for h in hotels]
         with self.session() as conn:
             if conn.execute("SELECT COUNT(*) FROM hotels").fetchone()[0] > 0:
+                self._refresh_media(conn, hotels)
                 return 0
             conn.executemany(
                 "INSERT OR IGNORE INTO hotels (hotel_id, country, name, data) VALUES (?, ?, ?, ?)", rows
             )
             return len(rows)
+
+    @staticmethod
+    def _refresh_media(conn: sqlite3.Connection, hotels: Iterable[Hotel]) -> None:
+        """Photos are code-owned: refresh only the image fields of stored hotels, leave every other edit alone."""
+        for h in hotels:
+            row = conn.execute("SELECT data FROM hotels WHERE hotel_id = ?", (h.id,)).fetchone()
+            if row is None:
+                continue
+            data = json.loads(row["data"])
+            media = {"image_url": h.image_url, "gallery_images": list(h.gallery_images),
+                     "rooms": data.get("rooms", [])}
+            fresh_rooms = {r.id: list(r.images) for r in h.rooms}
+            for room in media["rooms"]:
+                if room.get("id") in fresh_rooms:
+                    room["images"] = fresh_rooms[room["id"]]
+            if all(data.get(k) == v for k, v in media.items()):
+                continue
+            data.update(media)
+            conn.execute("UPDATE hotels SET data = ? WHERE hotel_id = ?", (json.dumps(data, ensure_ascii=False), h.id))
 
     def load_hotels(self) -> list[Hotel]:
         with self.session() as conn:

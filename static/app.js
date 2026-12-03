@@ -59,6 +59,18 @@ const fmtDuration = (d) => {
 };
 const fmtBaggage = (b) => (state.lang !== 'en' && /^23 kg check-in \+ 8 kg cabin baggage/.test(b || '')
   ? 'Багаж 23 кг + ручная кладь 8 кг на человека' : (b || ''));
+const isLiveFlight = (f) => !!f && (f.price_source === 'live' || f.price_source === 'cached_live');
+const flightStops = (f) => ((f.stops || 0) > 0 ? t('flight_transfers', f.stops) : t('flight_nonstop'));
+const flightAgeMin = (f) => {
+  const ts = f && f.fetched_at ? Date.parse(f.fetched_at) : NaN;
+  return Number.isFinite(ts) ? Math.max(0, Math.round((Date.now() - ts) / 60000)) : null;
+};
+// Live fares are cached search results, so the badge says "fare guide" (and how fresh it is); local fallback stays "indicative".
+const flightBadge = (f) => {
+  if (!isLiveFlight(f)) return t('flight_indicative');
+  const age = flightAgeMin(f);
+  return age === null ? t('flight_live_badge') : `${t('flight_live_badge')} · ${t('flight_fresh', age)}`;
+};
 const pickLang = (hotel, base) => (state.lang === 'en' ? hotel[`${base}_en`] : hotel[`${base}_ru`]);
 
 // ── API ──────────────────────────────────────────────────────────────────────
@@ -483,7 +495,8 @@ function cardHtml(h, index) {
       </div>
       <div class="hotel-flight-line">
         <span class="hfc-code">${esc(f.airline_code)}</span>
-        <span class="hfl-text"><b>${esc(f.departure_airport)}</b> – <b>${esc(f.arrival_airport)}</b> · ${esc(t('flight_nonstop'))} · ${esc(fmtDuration(f.duration))}</span>
+        <span class="hfl-text"><b>${esc(f.departure_airport)}</b> – <b>${esc(f.arrival_airport)}</b> · ${esc(flightStops(f))}${f.duration ? ` · ${esc(fmtDuration(f.duration))}` : ''}</span>
+        ${isLiveFlight(f) ? `<span class="hfc-badge hfc-badge-live">${esc(flightBadge(f))}</span>` : ''}
       </div>
       <div class="card-flex-dates">
         <span class="cfd-label">${esc(t('flex_dates_label'))}</span>
@@ -648,11 +661,11 @@ function renderHotelModal() {
           </div>
         </div>
         <div class="modal-flight-box">
-          <div class="modal-flight-box-title"><span>${esc(t('modal_flight_title'))}</span><span class="hfc-badge">${esc(t('flight_indicative'))}</span></div>
-          <div class="mfb-row"><span>${esc(f.airline)} (${esc(f.airline_code)}) · ${esc(f.aircraft)}</span><span class="mfb-accent">${esc(fmtDuration(f.duration))} (${esc(t('flight_nonstop'))})</span></div>
+          <div class="modal-flight-box-title"><span>${esc(t('modal_flight_title'))}</span><span class="hfc-badge${isLiveFlight(f) ? ' hfc-badge-live' : ''}">${esc(flightBadge(f))}</span></div>
+          <div class="mfb-row"><span>${esc(f.airline)} (${esc(f.airline_code)})${f.aircraft ? ` · ${esc(f.aircraft)}` : ''}</span><span class="mfb-accent">${f.duration ? `${esc(fmtDuration(f.duration))} (${esc(flightStops(f))})` : esc(flightStops(f))}</span></div>
           <div class="mfb-sub">${esc(f.departure_city)} (${esc(f.departure_airport)}) ${esc(f.departure_time)} – ${esc(f.arrival_city)} (${esc(f.arrival_airport)}) ${esc(f.arrival_time)} · ${esc(f.departure_date)}</div>
           <div class="mfb-sub">${esc(t('return_flight'))}: ${esc(f.arrival_airport)} – ${esc(f.departure_airport)} · ${esc(f.return_date)} (${esc(f.return_departure_time)} – ${esc(f.return_arrival_time)})</div>
-          <div class="mfb-sub">${esc(fmtBaggage(f.baggage))}</div>
+          ${f.baggage ? `<div class="mfb-sub">${esc(fmtBaggage(f.baggage))}</div>` : ''}
         </div>
         <div class="modal-flight-box">
           <div class="modal-flight-box-title"><span>${esc(t('modal_flex_title'))}</span><small>${esc(t('modal_flex_sub'))}</small></div>

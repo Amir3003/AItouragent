@@ -100,6 +100,11 @@ def _child_fare_factor(age: int) -> float:
 # ── flights ──────────────────────────────────────────────────────────────────
 
 
+def party_persons(adults: int, children_ages: Iterable[int]) -> float:
+    """Fare-paying persons: an adult counts 1, children by their age discount."""
+    return adults + sum(_child_fare_factor(a) for a in children_ages)
+
+
 def _route(origin: str, country: str) -> tuple[str, str, str, str, str, int, int, float]:
     return ROUTE_OVERRIDES.get((origin, country)) or FLIGHT_ROUTES[country]
 
@@ -111,9 +116,14 @@ def flight_cost(
     children_ages: Iterable[int],
     depart_date: Optional[date] = None,
     fare_multiplier: float = 1.0,
+    fare_per_adult_kzt: Optional[int] = None,
 ) -> int:
+    """Flight cost for the whole party. A real per-adult fare (from a live provider) replaces the tariff table;
+    it already reflects the origin and the weekday, so those factors are not applied on top of it."""
+    persons = party_persons(adults, children_ages)
+    if fare_per_adult_kzt is not None:
+        return round100(fare_per_adult_kzt * persons * fare_multiplier)
     base = _route(origin, country)[6]
-    persons = adults + sum(_child_fare_factor(a) for a in children_ages)
     weekday = WEEKDAY_FACTOR[depart_date.weekday()] if depart_date else 1.0
     return round100(base * persons * ORIGIN_FACTOR.get(origin, 1.0) * weekday * fare_multiplier)
 
@@ -188,6 +198,16 @@ def build_flight(
     )
 
 
+def party_flight(
+    option: FlightInfo, *, origin: str, country: str, adults: int, children_ages: Iterable[int], kzt_per_usd: int
+) -> FlightInfo:
+    """Live flight offer priced for the whole party. The one place a live fare becomes a package flight price."""
+    if option.price_per_pax is None:
+        return option
+    price = flight_cost(origin, country, adults, list(children_ages), fare_per_adult_kzt=option.price_per_pax)
+    return option.model_copy(update={"flight_price_kzt": price, "flight_price_usd": round(price / kzt_per_usd)})
+
+
 def simulate_offers(
     origin: str, country: str, depart: date, ret: date, adults: int, children_ages: Iterable[int], kzt_per_usd: int
 ) -> list[FlightInfo]:
@@ -209,6 +229,7 @@ def price_package(
     meal_plan: MealPlan,
     room_id: Optional[str],
     kzt_per_usd: int,
+    fare_per_adult_kzt: Optional[int] = None,
 ) -> PriceBreakdown:
     if origin not in DEPARTURE_CITIES:
         raise ValueError(f"unsupported departure city: {origin}")
@@ -220,7 +241,7 @@ def price_package(
         hotel.base_price_kzt * nights / 7.0 * guest_multiplier(adults, children_ages) * (1.0 + room.price_multiplier)
     )
     meal_price = meal_supplement(meal_plan, nights, guests, hotel.base_meal)
-    flight_price = flight_cost(origin, hotel.country, adults, children_ages, check_in)
+    flight_price = flight_cost(origin, hotel.country, adults, children_ages, check_in, fare_per_adult_kzt=fare_per_adult_kzt)
     total = hotel_price + meal_price + flight_price
     return PriceBreakdown(
         hotel_id=hotel.id,
@@ -256,13 +277,23 @@ def flexible_dates(
     kzt_per_usd: int,
     today: date,
     spread: int = 3,
+    selected_fare: Optional[int] = None,
+    fare_by_date: Optional[dict[date, int]] = None,
 ) -> list[FlexDate]:
-    """±`spread` days around the selected check-in, priced by the same engine."""
+    """±`spread` days around the selected check-in, priced by the same engine.
+
+    With live data, `fare_by_date` holds the real per-adult fare of a neighbouring date; a date the provider
+    did not return is derived from the selected fare with the weekday curve, so the deltas stay consistent."""
     out: list[FlexDate] = []
     for offset in range(-spread, spread + 1):
         start = selected.check_in + timedelta(days=offset)
         if start < today:
             continue
+        fare: Optional[int] = None
+        if selected_fare is not None and offset != 0:
+            fare = (fare_by_date or {}).get(start)
+            if fare is None:
+                fare = round(selected_fare * WEEKDAY_FACTOR[start.weekday()] / WEEKDAY_FACTOR[selected.check_in.weekday()])
         quote = selected if offset == 0 else price_package(
             hotel,
             origin=origin,
@@ -273,6 +304,7 @@ def flexible_dates(
             meal_plan=selected.meal_plan,
             room_id=selected.room_id,
             kzt_per_usd=kzt_per_usd,
+            fare_per_adult_kzt=fare,
         )
         out.append(FlexDate(
             check_in=start,

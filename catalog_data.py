@@ -8,106 +8,98 @@ from __future__ import annotations
 
 from schemas import Amenity
 
-# Verified, permanent Unsplash CDN photographic assets
-HOTEL_IMAGES = {
-    "Turkey": [
-        "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1564501049412-61c2a3083791?auto=format&fit=crop&w=1200&h=800&q=80",
-    ],
-    "Egypt": [
-        "https://images.unsplash.com/photo-1571003123894-1f0594d2b5d9?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1584132967334-10e028bd69f7?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1561501900-3701fa6a0864?auto=format&fit=crop&w=1200&h=800&q=80",
-    ],
-    "UAE": [
-        "https://images.unsplash.com/photo-1518684079-3c830dcef090?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&h=800&q=80",
-    ],
-    "Thailand": [
-        "https://images.unsplash.com/photo-1539367628448-4bc5c9d171c8?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&h=800&q=80",
-    ],
-    "Maldives": [
-        "https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1584132967334-10e028bd69f7?auto=format&fit=crop&w=1200&h=800&q=80",
-    ],
-    "Vietnam": [
-        "https://images.unsplash.com/photo-1560347876-aeef00ee58a1?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1571902943202-507ec2618e8f?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=1200&h=800&q=80",
-    ],
-    "Georgia": [
-        "https://images.unsplash.com/photo-1445019980597-93fa8acb246c?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1587985064135-0366536eab42?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1564501049412-61c2a3083791?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1602002418082-a4443e081dd1?auto=format&fit=crop&w=1200&h=800&q=80",
-    ],
-    "Sri Lanka": [
-        "https://images.unsplash.com/photo-1561501900-3701fa6a0864?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1571003123894-1f0594d2b5d9?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1591088398332-8a7791972843?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1200&h=800&q=80",
-    ],
-    "Indonesia": [
-        "https://images.unsplash.com/photo-1539367628448-4bc5c9d171c8?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&h=800&q=80",
-    ],
-    "Spain": [
-        "https://images.unsplash.com/photo-1564501049412-61c2a3083791?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1200&h=800&q=80",
-        "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&h=800&q=80",
-    ],
+# ── Hotel photographs (Unsplash, free licence) ────────────────────────────────
+# Every photo was reviewed by eye: resort pools, beach villas and sea-facing facades only (no gyms, office blocks
+# or interiors as a cover). `HOTEL_PHOTO_IDS` is the approved list; tests refuse any other id.
+def _photo(photo_id: str) -> str:
+    return f"https://images.unsplash.com/photo-{photo_id}?auto=format&fit=crop&w=1200&h=800&q=80"
+
+
+P = {
+    "pool_sea": "1540541338287-41700207dee6",        # infinity pool above the sea, umbrellas
+    "white_pool": "1564501049412-61c2a3083791",      # white luxury hotel with a blue pool
+    "courtyard": "1535827841776-24afc1e255ac",       # palm courtyard with a pool
+    "cliff_resort": "1561501900-3701fa6a0864",       # cliff-top resort at sunset
+    "pool_deck": "1582719508461-905c673771fd",       # pool deck with umbrellas facing the sea
+    "infinity_deck": "1584132967334-10e028bd69f7",   # infinity pool, wooden deck, palms
+    "dusk_hotel": "1551882547-ff40c63fe5fa",         # white hotel with palms and a pool at dusk
+    "cabana_pool": "1439130490301-25e322d88054",     # pool with cabanas and palms
+    "palm_hotel": "1455587734955-081b22074882",      # white hotel building with palms
+    "dusk_pool": "1506059612708-99d6c258160e",       # tropical pool at dusk
+    "thatched": "1520250497591-112f2f40a3f4",        # pool and thatched-roof villas
+    "villa_vn": "1596178065887-1198b6148b2b",        # reflecting pool between pavilions
+    "villa_green": "1582610116397-edb318620f90",     # garden pool villa
+    "villa_modern": "1582268611958-ebfd161ef9cf",    # modern villa with a pool
+    "villa_white": "1602343168117-bb8ffe3e2e9f",     # modern white villa and pool
+    "lodge_pool": "1566073771259-6a8506099945",      # timber lodge with a pool and loungers
+    "evening_pool": "1571896349842-33c89424de2d",    # resort pool in the evening
+    "sunset_cabanas": "1571003123894-1f0594d2b5d9",  # sunset cabanas by an infinity pool
+    "night_pool": "1542314831-068cd1dbfeeb",         # resort pool at dusk
+    "palm_resort": "1549294413-26f195200c16",        # beach resort with palms
+    "villa_pool": "1512917774080-9991f1c4c750",      # modern villa and pool
+    "lagoon_tower": "1568084680786-a84f91d1153c",    # resort tower over a lagoon pool
+    "burj": "1518684079-3c830dcef090",               # Burj Al Arab from the sea
+    "mv_villas": "1514282401047-d79a71a590e8",       # water villas, turquoise lagoon
+    "mv_resort": "1573843981267-be1999ff37cd",       # overwater resort
+    "mv_sandbank": "1499793983690-e29da59ef1c2",     # bungalow on a sandbank
+    "mv_villa": "1540202404-a2f29016b523",           # single water villa
+    "palm_beach": "1468413253725-0d5181091126",      # palm-fringed beach
+}
+HOTEL_PHOTO_IDS = frozenset(P.values())
+
+# Cover photo for each hotel (unique within a country).
+SPECIFIC_HOTEL_IMAGES = {
+    "Rixos Premium Belek": _photo(P["pool_sea"]), "Maxx Royal Belek Golf Resort": _photo(P["white_pool"]),
+    "Delphin Imperial Lara": _photo(P["courtyard"]), "Titanic Mardan Palace": _photo(P["cliff_resort"]),
+    "Cullinan Belek Golf & Spa": _photo(P["pool_deck"]),
+    "Rixos Premium Seagate": _photo(P["dusk_hotel"]), "Four Seasons Resort Sharm El Sheikh": _photo(P["cabana_pool"]),
+    "Steigenberger ALDAU Beach Hotel": _photo(P["palm_hotel"]), "Baron Palms Resort": _photo(P["infinity_deck"]),
+    "Albatros Laguna Vista Resort": _photo(P["dusk_pool"]),
+    "Atlantis The Royal Dubai": _photo(P["lagoon_tower"]), "Burj Al Arab Jumeirah": _photo(P["burj"]),
+    "One&Only Royal Mirage": _photo(P["sunset_cabanas"]), "Jumeirah Beach Hotel": _photo(P["villa_pool"]),
+    "Address Beach Resort JBR": _photo(P["evening_pool"]),
+    "Banyan Tree Phuket": _photo(P["thatched"]), "Amanpuri Phuket": _photo(P["villa_green"]),
+    "Katathani Phuket Beach Resort": _photo(P["lodge_pool"]), "Centara Grand Beach Resort": _photo(P["palm_resort"]),
+    "Rosewood Phuket": _photo(P["night_pool"]),
+    "Soneva Fushi": _photo(P["mv_villas"]), "The Ritz-Carlton Maldives Fari Islands": _photo(P["mv_resort"]),
+    "The Westin Maldives Miriandhoo": _photo(P["mv_sandbank"]), "Lily Beach Resort & Spa": _photo(P["mv_villa"]),
+    "Kuramathi Maldives": _photo(P["palm_beach"]),
+    "InterContinental Danang Sun Peninsula": _photo(P["villa_vn"]), "Four Seasons Resort The Nam Hai": _photo(P["thatched"]),
+    "Furama Resort Danang": _photo(P["lagoon_tower"]), "Hyatt Regency Danang Resort & Spa": _photo(P["villa_modern"]),
+    "Vinpearl Resort & Spa Da Nang": _photo(P["dusk_pool"]),
+    "Paragraph Resort & Spa Shekvetili": _photo(P["white_pool"]), "Le Méridien Batumi": _photo(P["palm_hotel"]),
+    "Radisson Blu Hotel Batumi": _photo(P["palm_resort"]), "Courtyard by Marriott Batumi": _photo(P["courtyard"]),
+    "Georgia Palace Hotel & Spa Kobuleti": _photo(P["villa_white"]),
+    "Cape Weligama Luxury Resort": _photo(P["cliff_resort"]), "Anantara Peace Haven Tangalle": _photo(P["pool_deck"]),
+    "Taj Bentota Resort & Spa": _photo(P["infinity_deck"]), "Heritance Ahungalla": _photo(P["lodge_pool"]),
+    "Cinnamon Bey Beruwala": _photo(P["evening_pool"]),
+    "AYANA Resort Bali": _photo(P["pool_sea"]), "Bulgari Resort Bali": _photo(P["sunset_cabanas"]),
+    "The Mulia Nusa Dua Bali": _photo(P["dusk_hotel"]), "Padma Resort Legian": _photo(P["cabana_pool"]),
+    "Mandapa, a Ritz-Carlton Reserve": _photo(P["villa_green"]),
+    "W Barcelona": _photo(P["villa_pool"]), "Hotel Arts Barcelona (Ritz-Carlton)": _photo(P["lagoon_tower"]),
+    "Mandarin Oriental Barcelona": _photo(P["villa_white"]), "Iberostar Selection Paseo de Gracia": _photo(P["villa_modern"]),
+    "Majestic Hotel & Spa Barcelona": _photo(P["dusk_hotel"]),
 }
 
-# ── Specific Verified Architectural Hotel Photos ──────────────────────────────
-SPECIFIC_HOTEL_IMAGES = {
-    # UAE: distinct architecture for each property
-    "Atlantis The Royal Dubai": "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&h=800&q=80",  # Modern stepped luxury architecture
-    "Burj Al Arab Jumeirah": "https://images.unsplash.com/photo-1518684079-3c830dcef090?auto=format&fit=crop&w=1200&h=800&q=80",     # Iconic sail-shaped facade
-    "One&Only Royal Mirage": "https://images.unsplash.com/photo-1571003123894-1f0594d2b5d9?auto=format&fit=crop&w=1200&h=800&q=80",     # Arabian palace & palm court
-    "Jumeirah Beach Hotel": "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=1200&h=800&q=80",      # Oceanfront wave-design resort
-    "Address Beach Resort JBR": "https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=1200&h=800&q=80",  # Twin high-rise infinity pool tower
-
-    # Turkey: resort beach, luxury pools & Turkish palaces
-    "Rixos Premium Belek": "https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1200&h=800&q=80",       # Mediterranean luxury pool & cabanas
-    "Maxx Royal Belek Golf Resort": "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&h=800&q=80",# Grand golf resort estate
-    "Delphin Imperial Lara": "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&h=800&q=80",      # Waterfront resort terraces
-    "Titanic Mardan Palace": "https://images.unsplash.com/photo-1564501049412-61c2a3083791?auto=format&fit=crop&w=1200&h=800&q=80",      # Palatial grand Turkish facade
-    "Cullinan Belek Golf & Spa": "https://images.unsplash.com/photo-1571003123894-1f0594d2b5d9?auto=format&fit=crop&w=1200&h=800&q=80",  # Waterfront villas & turquoise lagoon
-
-    # Thailand: tropical greenery & private villas
-    "Banyan Tree Phuket": "https://images.unsplash.com/photo-1539367628448-4bc5c9d171c8?auto=format&fit=crop&w=1200&h=800&q=80",         # Tropical greenery & pool villa
-    "Amanpuri Phuket": "https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1200&h=800&q=80",            # Private coconut grove sanctuary
-    "Katathani Phuket Beach Resort": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&h=800&q=80", # White sand beach cove
-    "Centara Grand Beach Resort": "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1200&h=800&q=80", # Seaside resort suites
-    "Rosewood Phuket": "https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1200&h=800&q=80",            # Emerald bay luxury retreat
-
-    # Maldives: unique per-property photos to eliminate duplicates
-    "Soneva Fushi": "https://images.unsplash.com/photo-1514282401047-d79a71a590e8?auto=format&fit=crop&w=1200&h=800&q=80",              # Overwater villa, turquoise lagoon
-    "The Ritz-Carlton Maldives Fari Islands": "https://images.unsplash.com/photo-1573843981267-be1999ff37cd?auto=format&fit=crop&w=1200&h=800&q=80",  # Tropical bungalow & palm-fringed
-    "The Westin Maldives Miriandhoo": "https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1200&h=800&q=80",  # Island overwater deck
-    "Lily Beach Resort & Spa": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&h=800&q=80",    # Tropical beach & bungalow cove
-    "Kuramathi Maldives": "https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=1200&h=800&q=80",         # Famous sandbank spit into ocean
+# Gallery pools: extra photos shown after the cover (same resort feel as the country).
+HOTEL_IMAGES = {
+    "Turkey": [_photo(P[k]) for k in ("pool_sea", "white_pool", "courtyard", "cliff_resort", "pool_deck", "infinity_deck", "palm_hotel", "evening_pool")],
+    "Egypt": [_photo(P[k]) for k in ("dusk_hotel", "cabana_pool", "palm_hotel", "infinity_deck", "dusk_pool", "pool_sea", "pool_deck", "villa_modern")],
+    "UAE": [_photo(P[k]) for k in ("lagoon_tower", "burj", "sunset_cabanas", "villa_pool", "evening_pool", "cabana_pool", "dusk_hotel", "pool_deck")],
+    "Thailand": [_photo(P[k]) for k in ("thatched", "villa_green", "lodge_pool", "palm_resort", "night_pool", "dusk_pool", "infinity_deck", "villa_vn")],
+    "Maldives": [_photo(P[k]) for k in ("mv_villas", "mv_resort", "mv_sandbank", "mv_villa", "palm_beach", "sunset_cabanas", "pool_deck", "infinity_deck")],
+    "Vietnam": [_photo(P[k]) for k in ("villa_vn", "thatched", "lagoon_tower", "villa_modern", "dusk_pool", "villa_green", "infinity_deck", "palm_resort")],
+    "Georgia": [_photo(P[k]) for k in ("white_pool", "palm_hotel", "palm_resort", "courtyard", "villa_white", "evening_pool", "pool_sea", "cliff_resort")],
+    "Sri Lanka": [_photo(P[k]) for k in ("cliff_resort", "pool_deck", "infinity_deck", "lodge_pool", "evening_pool", "villa_green", "palm_beach", "thatched")],
+    "Indonesia": [_photo(P[k]) for k in ("pool_sea", "sunset_cabanas", "dusk_hotel", "cabana_pool", "villa_green", "thatched", "villa_vn", "infinity_deck")],
+    "Spain": [_photo(P[k]) for k in ("villa_pool", "lagoon_tower", "villa_white", "villa_modern", "dusk_hotel", "white_pool", "pool_sea", "courtyard")],
 }
 
 # ── Professional room images (actual hotel interiors) ─────────────────────────
 ROOM_IMAGES = [
     # Luxury hotel bedroom interiors
     "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=1000&q=80",
-    "https://images.unsplash.com/photo-1582719508461-905c673771fd?auto=format&fit=crop&w=1000&q=80",
+    "https://images.unsplash.com/photo-1571508601891-ca5e7a713859?auto=format&fit=crop&w=1000&q=80",
     "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1000&q=80",
     "https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1000&q=80",
     "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1000&q=80",

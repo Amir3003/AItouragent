@@ -84,6 +84,9 @@ def build_catalog() -> list[Hotel]:
         images = HOTEL_IMAGES.get(country, HOTEL_IMAGES["Turkey"])
         for name, stars, base_price, rating, reviews, extras in group["hotels"]:
             cover = SPECIFIC_HOTEL_IMAGES.get(name, images[index % len(images)])
+            extra_photos = [img for img in images if img != cover]
+            shift = index % len(extra_photos)
+            extra_photos = (extra_photos[shift:] + extra_photos[:shift])[:3]
             beach_m, center_km = HOTEL_GEO.get(name, (0, 5.0))
             has_ai = Amenity.ALL_INCLUSIVE in extras
             base_meal: MealPlan = "AI" if has_ai else ("BB" if group_meal == "AI" else group_meal)
@@ -94,7 +97,7 @@ def build_catalog() -> list[Hotel]:
                 resort=resort,
                 country_city=f"{country}, {resort}",
                 image_url=cover,
-                gallery_images=[cover] + [images[(index + k) % len(images)] for k in (1, 2, 3)],
+                gallery_images=[cover, *extra_photos],
                 stars=stars,
                 rating=rating,
                 reviews_count=reviews,

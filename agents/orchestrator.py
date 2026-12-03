@@ -12,7 +12,6 @@ import time
 from datetime import date, timedelta
 from typing import Optional, Sequence
 
-from starlette.concurrency import run_in_threadpool
 
 import geo
 import agents.messages as msg
@@ -127,7 +126,7 @@ class AltolitePipeline:
         probe = state.model_copy(update={"context": ctx})
         if not ctx.missing_fields():
             criteria, assumed = criteria_from_context(probe)
-            result = await run_in_threadpool(self.optimizer.run, criteria, today)
+            result = await self.optimizer.arun(criteria, today, budget_s=max(0.0, deadline.remaining() - 0.5))
 
         response = self.critic.review(
             lang=lang, context=ctx, issues=issues, result=result, meta=meta, today=today, departure_assumed=assumed

@@ -7,7 +7,7 @@ import re
 import secrets
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Optional
 
 from dotenv import load_dotenv
 from pydantic import Field, field_validator
@@ -42,6 +42,14 @@ class Settings(BaseSettings):
     amadeus_client_id: str = ""
     amadeus_client_secret: str = ""
     amadeus_base_url: str = "https://test.api.amadeus.com"
+
+    # Live flight data (Travelpayouts / Aviasales Data API). Without a token the app keeps its indicative tariffs.
+    live_data_enabled: bool = True
+    flight_providers: str = "travelpayouts,amadeus"
+    travelpayouts_token: Optional[str] = None
+    travelpayouts_marker: Optional[str] = None
+    provider_timeout_s: float = Field(default=3.5, gt=0, le=30)
+    provider_cache_ttl_s: int = Field(default=1800, ge=1)
 
     kzt_per_usd: int = Field(default=500, ge=1, le=100_000)
     allowed_origins: str = "http://localhost:8000,http://127.0.0.1:8000"
@@ -93,6 +101,10 @@ class Settings(BaseSettings):
         raw = self.database_url[len(prefix):]
         path = Path(raw)
         return path if path.is_absolute() else (BASE_DIR / path).resolve()
+
+    @property
+    def flight_provider_names(self) -> list[str]:
+        return [n.strip().lower() for n in self.flight_providers.split(",") if n.strip()]
 
     @property
     def telegram_enabled(self) -> bool:

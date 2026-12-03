@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 from typing import Any, Literal, Optional, get_args
 
@@ -430,6 +430,14 @@ class FlightInfo(BaseModel):
     flight_price_kzt: int = Field(ge=0)
     flight_price_usd: int = Field(ge=0)
     source: str = "INDICATIVE"
+    # Live-data metadata (filled by `providers/`; defaults describe an indicative, locally computed flight)
+    provider: str = "local"
+    price_per_pax: Optional[int] = Field(default=None, ge=0)
+    currency: str = "KZT"
+    fetched_at: Optional[datetime] = None
+    stale: bool = False
+    deeplink: Optional[str] = None
+    price_source: Literal["live", "cached_live", "indicative"] = "indicative"
 
 
 class PriceBreakdown(BaseModel):
