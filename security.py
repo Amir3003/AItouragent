@@ -10,7 +10,6 @@ import re
 import secrets
 import time
 from collections import deque
-from pathlib import Path
 from typing import Callable, Optional
 
 SESSION_COOKIE = "altolite_session"
@@ -179,29 +178,15 @@ class BodySizeLimitMiddleware:
                 await _json_response(send, 413, too_large)
 
 
-_INDEX_HTML = Path(__file__).resolve().parent / "static" / "index.html"
-_TP_INLINE = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>(?P<body>(?:(?!</script>).)*?https://tpembars\.com/(?:(?!</script>).)*?)</script>", re.S)
-
-
-def partner_inline_script_hashes(index_html: Path = _INDEX_HTML) -> list[str]:
-    """CSP hashes for the one inline Travelpayouts Drive loader in index.html (inline scripts stay otherwise forbidden)."""
-    try:
-        html = index_html.read_text(encoding="utf-8")
-    except OSError:
-        return []
-    return ["'sha256-" + base64.b64encode(hashlib.sha256(m.group("body").encode("utf-8")).digest()).decode() + "'"
-            for m in _TP_INLINE.finditer(html)]
-
-
 def build_csp(frame_ancestors: str = "'none'") -> str:
     return "; ".join([
         "default-src 'self'",
-        " ".join(["script-src 'self' https://unpkg.com https://tpembars.com", *partner_inline_script_hashes()]),
+        "script-src 'self' https://unpkg.com",
         "style-src 'self' https://fonts.googleapis.com",
         "style-src-attr 'unsafe-inline'",  # inline style="" attributes only; scripts stay strict
         "font-src 'self' https://fonts.gstatic.com data:",
         "img-src 'self' data: blob: https://images.unsplash.com",
-        "connect-src 'self' https://prod.spline.design https://unpkg.com https://tpembars.com",
+        "connect-src 'self' https://prod.spline.design https://unpkg.com",
         f"frame-ancestors {frame_ancestors}",
         "object-src 'none'",
         "base-uri 'self'",

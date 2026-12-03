@@ -271,7 +271,7 @@ def test_admin_ui_follows_the_project_standards():
     assert "100dvh" in css and "viewport-fit=cover" in html and "overflow-x: hidden" in css
     assert not [m for m in __import__("re").findall(r"<script(?![^>]*\bsrc=)[^>]*>", html)]      # no inline scripts: strict CSP
     assert "onclick=" not in html and "onclick=" not in js
-    assert "tpembars" not in html                                                              # the partner script belongs to the public site only
+    assert "tpembars" not in html                                                              # no third-party partner script anywhere
     assert 'href="/"' in html and "На сайт" in html and "Открыть в WhatsApp" in js
 
 
