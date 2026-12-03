@@ -173,7 +173,11 @@ const Modals = {
 };
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { Modals.closeTop(); return; }
+  if (e.key === 'Escape') {
+    const top = Modals.stack[Modals.stack.length - 1];
+    if (top && top.id === 'passport-modal') { passportEscape(); return; }   // never drops half-typed passport data
+    Modals.closeTop(); return;
+  }
   if (e.key === 'Tab' && Modals.stack.length) {
     const top = Modals.stack[Modals.stack.length - 1];
     const items = [...top.querySelectorAll('button, input, [href], select, textarea, [tabindex]:not([tabindex="-1"])')]
@@ -186,11 +190,21 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// A backdrop click closes a modal only when the press AND the release both happened on the backdrop:
+// selecting text inside a field and letting go outside the card yields a click whose target is the overlay.
+let pressedOn = null;
+document.addEventListener('pointerdown', (e) => { pressedOn = e.target; }, true);
 document.addEventListener('click', (e) => {
   const overlay = e.target.classList && e.target.classList.contains('overlay') ? e.target : null;
-  if (overlay) { Modals.close(overlay); return; }
+  if (overlay) {
+    if (overlay.id === 'passport-modal') return;                      // passport form: only its own buttons close it
+    if (pressedOn === overlay) Modals.close(overlay);
+    return;
+  }
   const closer = e.target.closest('[data-close-modal]');
-  if (closer) Modals.close($(closer.dataset.closeModal));
+  if (!closer) return;
+  if (closer.dataset.closeModal === 'passport-modal') { requestClosePassport(); return; }
+  Modals.close($(closer.dataset.closeModal));
 });
 
 // Broken hotel photos must not leave empty boxes (error events do not bubble -> capture).
@@ -216,6 +230,7 @@ function applyStaticI18n() {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); }); // trusted dictionary only
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
   document.querySelectorAll('.lang-btn').forEach((btn) => {
     const active = btn.dataset.lang.toLowerCase() === state.lang;
     btn.classList.toggle('active', active);
@@ -974,6 +989,57 @@ function showPassportError(text) {
 function renderPassportFiles() {
   $('pp-file-list').innerHTML = ppFiles.map((f, i) => `<li><span>${esc(f.name)}</span><button type="button" data-pp-remove="${i}" aria-label="×">×</button></li>`).join('');
 }
+const PP_DEFAULT_CITIZENSHIP = 'Казахстан';
+const ppDraftKey = () => (state.passportLead ? `lead_passport_draft_${state.passportLead.id}` : null);
+
+function readPassportForm() {
+  return {
+    iin: $('pp-iin').value,
+    address: $('pp-address').value,
+    tourists: [...document.querySelectorAll('[data-pp-tourist]')].map((box) => {
+      const row = {}; box.querySelectorAll('[data-pp]').forEach((inp) => { row[inp.dataset.pp] = inp.value; }); return row;
+    }),
+  };
+}
+function savePassportDraft() {
+  const key = ppDraftKey(); if (!key) return;
+  try { sessionStorage.setItem(key, JSON.stringify(readPassportForm())); } catch (_) { /* storage unavailable: the form still works */ }
+}
+function loadPassportDraft() {
+  const key = ppDraftKey(); if (!key) return null;
+  try { const raw = sessionStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch (_) { return null; }
+}
+function clearPassportDraft() {
+  const key = ppDraftKey(); if (!key) return;
+  try { sessionStorage.removeItem(key); } catch (_) { /* ignore */ }
+}
+function passportIsDirty() {
+  if ($('passport-form-view').classList.contains('hidden')) return false;   // already sent
+  if ($('pp-iin').value.trim() || $('pp-address').value.trim() || ppFiles.length) return true;
+  return [...document.querySelectorAll('[data-pp]')].some((inp) => inp.value.trim() !== (inp.dataset.pp === 'citizenship' ? PP_DEFAULT_CITIZENSHIP : ''));
+}
+function showPassportConfirm(show) {
+  const layer = $('pp-confirm');
+  layer.classList.toggle('hidden', !show);
+  document.querySelector('.passport-modal').toggleAttribute('inert', show);
+  if (show) $('pp-confirm-stay').focus({ preventScroll: true });
+  else if (Modals.isOpen(passportModal)) $('pp-close').focus({ preventScroll: true });
+}
+function closePassportNow() {
+  showPassportConfirm(false);
+  Modals.close(passportModal);
+}
+function requestClosePassport() {
+  if (passportIsDirty()) { showPassportConfirm(true); return; }
+  clearPassportDraft();
+  closePassportNow();
+}
+function passportEscape() {
+  if (!$('pp-confirm').classList.contains('hidden')) { showPassportConfirm(false); return; }   // Esc backs out of the question
+  if (passportIsDirty()) return;                                                              // typing started: Esc is ignored
+  closePassportNow();
+}
+
 function renderPassportForm() {
   const guests = state.passportLead ? state.passportLead.guests : 1;
   $('pp-tourists').innerHTML = Array.from({ length: guests }, (_, n) => `
@@ -987,6 +1053,17 @@ function renderPassportForm() {
       }).join('')}</div>
     </fieldset>`).join('');
   $('pp-iin').value = ''; $('pp-address').value = '';
+  const draft = loadPassportDraft();
+  if (draft) {
+    $('pp-iin').value = String(draft.iin || '').replace(/[^\d\s-]/g, '').slice(0, 14);
+    $('pp-address').value = String(draft.address || '').slice(0, 300);
+    document.querySelectorAll('[data-pp-tourist]').forEach((box, n) => {
+      const row = (draft.tourists || [])[n] || {};
+      box.querySelectorAll('[data-pp]').forEach((inp) => {
+        if (typeof row[inp.dataset.pp] === 'string') inp.value = PP_DATES.includes(inp.dataset.pp) ? maskDate(row[inp.dataset.pp]) : row[inp.dataset.pp].slice(0, 60);
+      });
+    });
+  }
   ppFiles = []; renderPassportFiles(); showPassportError('');
   $('passport-form-view').classList.remove('hidden'); $('passport-done').classList.add('hidden');
 }
@@ -994,13 +1071,18 @@ function renderPassportForm() {
 $('passport-open').addEventListener('click', () => {
   if (!state.passportLead) return;
   renderPassportForm();
+  showPassportConfirm(false);
   Modals.open(passportModal);
 });
+$('pp-confirm-stay').addEventListener('click', () => showPassportConfirm(false));
+$('pp-confirm-leave').addEventListener('click', () => { clearPassportDraft(); closePassportNow(); });
 $('pp-tourists').addEventListener('input', (e) => {
   if (e.target.matches('[data-pp$="_date"]')) e.target.value = maskDate(e.target.value);
   e.target.removeAttribute('aria-invalid');
+  savePassportDraft();
 });
-$('pp-iin').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/[^\d\s-]/g, ''); e.target.removeAttribute('aria-invalid'); });
+$('pp-iin').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/[^\d\s-]/g, ''); e.target.removeAttribute('aria-invalid'); savePassportDraft(); });
+$('pp-address').addEventListener('input', savePassportDraft);
 $('pp-files').addEventListener('change', (e) => {
   for (const f of e.target.files) { if (ppFiles.length < 12) ppFiles.push(f); }
   e.target.value = ''; renderPassportFiles();
@@ -1035,12 +1117,14 @@ $('passport-form').addEventListener('submit', async (e) => {
   try {
     if (tourists.length || iin) {
       await apiFetch(`/api/leads/${lead.id}/tourists`, { method: 'POST', headers, body: { customer_iin: iin || null, customer_address: $('pp-address').value.trim() || null, ...(tourists.length ? { tourists } : {}) } });
+      clearPassportDraft();
     }
     for (const file of ppFiles) {
       try {
         await apiFetch(`/api/leads/${lead.id}/documents?filename=${encodeURIComponent(file.name)}`, { method: 'POST', headers, body: file, timeoutMs: 60000 });
       } catch (err) { throw Object.assign(err, { fileName: file.name }); }
     }
+    clearPassportDraft();
     $('passport-form-view').classList.add('hidden'); $('passport-done').classList.remove('hidden');
     $('passport-open').classList.add('hidden');
   } catch (err) {

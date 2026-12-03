@@ -19,7 +19,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20261204-1">
+  <link rel="stylesheet" href="/static/styles.css?v=20261204-2">
 </head>
 
 <body>
@@ -186,7 +186,7 @@
   <!-- Passport data for the contract (optional, after the request was sent) -->
   <div id="passport-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="passport-title">
     <div class="booking-modal passport-modal">
-      <button class="close-button" type="button" data-close-modal="passport-modal" aria-label="Close">×</button>
+      <button id="pp-close" class="close-button pp-close" type="button" data-close-modal="passport-modal" data-i18n-aria="pp_close" aria-label="Close"><svg class="icon" viewBox="0 0 16 16" width="18" height="18" focusable="false" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <div id="passport-form-view">
         <span class="eyebrow amber" data-i18n="pp_eyebrow">OPTIONAL · FOR THE CONTRACT</span>
         <h2 id="passport-title" data-i18n="pp_title">Passport details</h2>
@@ -209,6 +209,7 @@
           </div>
           <p id="pp-error" class="booking-error hidden" role="alert"></p>
           <button id="pp-submit" class="primary-cta full" type="submit"><span data-i18n="pp_submit">Send passport details</span></button>
+          <button id="pp-cancel" class="secondary-cta full" type="button" data-close-modal="passport-modal" data-i18n="pp_cancel">Cancel</button>
         </form>
       </div>
       <div id="passport-done" class="booking-success hidden">
@@ -216,6 +217,14 @@
         <h2 data-i18n="pp_done_title">Details received</h2>
         <p class="booking-success-text" data-i18n="pp_done_text">Thank you. The manager will prepare the contract and contact you.</p>
         <button class="secondary-cta" type="button" data-close-modal="passport-modal" data-i18n="booking_success_close">Close</button>
+      </div>
+    </div>
+    <div id="pp-confirm" class="pp-confirm hidden" role="alertdialog" aria-modal="true" aria-labelledby="pp-confirm-title">
+      <div class="pp-confirm-card">
+        <h3 id="pp-confirm-title" data-i18n="pp_confirm_title">Close the form?</h3>
+        <p data-i18n="pp_confirm_text">Unsaved passport details will be lost.</p>
+        <button id="pp-confirm-stay" class="primary-cta full" type="button" data-i18n="pp_confirm_stay">Keep filling in</button>
+        <button id="pp-confirm-leave" class="secondary-cta full" type="button" data-i18n="pp_confirm_leave">Close without saving</button>
       </div>
     </div>
   </div>
@@ -261,9 +270,9 @@
     </figure>
   </div>
 
-  <script src="/static/phone.js?v=20261204-1"></script>
-  <script src="/static/i18n.js?v=20261204-1"></script>
-  <script src="/static/app.js?v=20261204-1"></script>
+  <script src="/static/phone.js?v=20261204-2"></script>
+  <script src="/static/i18n.js?v=20261204-2"></script>
+  <script src="/static/app.js?v=20261204-2"></script>
 </body>
 
 </html>

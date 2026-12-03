@@ -534,6 +534,16 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 
 /* ── passport form (optional step after the request) ─────────────────────── */
 .passport-modal { max-height: calc(100dvh - 24px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.passport-modal .pp-close { top: 12px; right: 12px; width: 44px; height: 44px; border: 1.5px solid var(--ink-2, #334155); color: var(--ink); background: #fff; z-index: 2; }
+.passport-modal .pp-close:hover, .passport-modal .pp-close:focus-visible { background: var(--primary-soft); border-color: var(--ink); }
+.passport-modal h2 { padding-right: 48px; }
+#pp-cancel { margin-top: 10px; min-height: 48px; }
+.pp-confirm { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 23, 42, 0.35); }
+.pp-confirm.hidden { display: none !important; }
+.pp-confirm-card { display: grid; gap: 10px; width: min(380px, 100%); padding: 24px; border-radius: 20px; background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow-lg); }
+.pp-confirm-card h3 { margin: 0; font-size: 1.2rem; }
+.pp-confirm-card p { margin: 0 0 6px; color: var(--ink-2, #334155); line-height: 1.5; }
+.pp-confirm-card .primary-cta, .pp-confirm-card .secondary-cta { min-height: 48px; }
 .passport-hint { margin: 4px 0 12px; color: var(--muted); font-size: 0.9rem; }
 .passport-hint.small { font-size: 0.8rem; margin: 6px 0 0; }
 .pp-tourists { display: grid; gap: 12px; }
