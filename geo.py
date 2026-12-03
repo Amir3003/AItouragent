@@ -129,6 +129,7 @@ _UNSUPPORTED: dict[str, str] = {}
 _UNSUPPORTED_STEMS: dict[str, str] = {}
 for _canon, _aliases, _stems in [
     ("China", ["china", "китай", "китае"], ["китай", "китае"]),
+    ("Hainan", ["hainan", "хайнань", "хайнане", "санья", "sanya"], ["хайнан", "санья"]),
     ("Taiwan", ["taiwan", "тайвань", "тайване"], ["тайван"]),
     ("Japan", ["japan", "япония", "японии"], ["япони"]),
     ("France", ["france", "paris", "франция", "франции", "париж", "париже"], ["франци", "париж"]),

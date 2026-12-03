@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from enum import Enum
 from typing import Any, Literal, Optional, get_args
 
+from validators import normalize_phone
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -105,7 +106,7 @@ class LeadCreateRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="ignore")
 
     client_name: str = Field(..., min_length=2, max_length=100)
-    phone: str = Field(..., pattern=r"^\+?[0-9\s\-\(\)]{10,20}$")
+    phone: str = Field(..., max_length=40)           # normalised to "+7 708 325 25 20" by the validator below
     hotel_id: str = Field(..., min_length=1, max_length=64)
     nights: int = Field(..., ge=1, le=MAX_NIGHTS)
     adults: int = Field(..., ge=1, le=MAX_ADULTS)
@@ -123,10 +124,8 @@ class LeadCreateRequest(BaseModel):
 
     @field_validator("phone")
     @classmethod
-    def _enough_digits(cls, value: str) -> str:
-        if sum(ch.isdigit() for ch in value) < 10:
-            raise ValueError("phone must contain at least 10 digits")
-        return value
+    def _normalise_phone(cls, value: str) -> str:
+        return normalize_phone(value)          # PhoneError is a ValueError -> 422 with the Russian hint
 
     @field_validator("children_ages")
     @classmethod
@@ -284,6 +283,17 @@ class ExtractedTravelSlots(BaseModel):
         return self
 
 
+class RoomGroup(BaseModel):
+    """One room (or villa wing) of a split party: "3 adults + 1 child" / "2 adults"."""
+
+    adults: int = Field(ge=1, le=MAX_ADULTS)
+    children: int = Field(default=0, ge=0, le=MAX_CHILDREN)
+
+
+AccommodationKind = Literal["villa", "two_rooms"]
+WishTag = Literal["warm", "calm", "swim", "city", "sea"]
+
+
 class TravelContext(BaseModel):
     """Accumulated, business-validated trip parameters stored in the session."""
 
@@ -304,6 +314,19 @@ class TravelContext(BaseModel):
     # Optional document readiness: never part of missing_fields(), so it cannot block the hotel search.
     has_valid_passports: Optional[bool] = None
     passport_notes: Optional[str] = Field(default=None, max_length=MAX_PASSPORT_NOTES)
+    # Consultant memory (never blocks the search): what the client wants/excludes and how flexible they are.
+    excluded_countries: list[str] = Field(default_factory=list, max_length=12)
+    interest_destination: Optional[str] = Field(default=None, max_length=60)      # a place we only advise on (e.g. Mauritius)
+    departure_alt_cities: list[DepartureCity] = Field(default_factory=list, max_length=5)
+    latest_check_in: Optional[date] = None                                         # "arrival April 11, at the latest 12"
+    travel_month: Optional[int] = Field(default=None, ge=1, le=12)
+    new_year: bool = False
+    wishes: list[WishTag] = Field(default_factory=list, max_length=5)
+    accommodation: Optional[AccommodationKind] = None
+    rooms: list[RoomGroup] = Field(default_factory=list, max_length=4)
+    transfer_hub: Optional[str] = Field(default=None, max_length=30)
+    budget_open: bool = False                                                      # budget skipped: show segment options
+    date_is_approx: bool = False                                                   # only a month was given; check_in is its middle
 
     @field_validator("destination_country")
     @classmethod
@@ -331,6 +354,10 @@ class TravelContext(BaseModel):
     @property
     def total_guests(self) -> int:
         return (self.adults or 0) + self.children
+
+    def blocking_missing_fields(self) -> list[str]:
+        """What really stops a search: the budget never does (options are then shown across price segments)."""
+        return [m for m in self.missing_fields() if m != "budget_kzt"]
 
     def missing_fields(self) -> list[str]:
         missing: list[str] = []
@@ -545,6 +572,7 @@ class PipelineMeta(BaseModel):
     llm_calls: int = 0
     relaxed: list[str] = Field(default_factory=list)
     elapsed_ms: int = 0
+    advisory: list[str] = Field(default_factory=list)     # consultant scenarios that shaped this reply
 
 
 class AltoliteItineraryResponse(BaseModel):
@@ -603,6 +631,7 @@ class SessionState(BaseModel):
     last_hotels: list[HotelOption] = Field(default_factory=list, max_length=5)
     passport_asked: bool = False      # the passport question is asked at most once per session
     passport_pending: bool = False    # the previous assistant turn asked it, so the next reply may answer it
+    clarify_rounds: int = 0           # consecutive turns that only asked a question (loop guard: after 2 we assume defaults)
 
 
 class RoomPrice(BaseModel):

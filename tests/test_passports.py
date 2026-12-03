@@ -242,7 +242,7 @@ def test_migration_v3_upgrades_an_existing_v2_database_without_losing_leads(tmp_
     conn.close()
 
     db = Database(path)
-    assert db.migrate() == 4 and db.migrate() == 4
+    assert db.migrate() == 5 and db.migrate() == 5
     lead_row = dict(db.get_lead(1))
     assert lead_row["client_name"] == "Old Lead"
     assert lead_row["has_valid_passports"] is None and lead_row["passport_notes"] is None and lead_row["lead_grade"] is None

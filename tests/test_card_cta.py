@@ -69,4 +69,4 @@ def test_booking_inputs_use_16px_to_prevent_ios_zoom():
 
 def test_assets_were_cache_busted():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert "styles.css?v=20261203-14" in html and "app.js?v=20261203-14" in html
+    assert "styles.css?v=20261204-1" in html and "app.js?v=20261204-1" in html

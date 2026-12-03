@@ -10,7 +10,7 @@ import re
 import secrets
 import time
 from collections import deque
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 SESSION_COOKIE = "altolite_session"
 _SID_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
@@ -132,9 +132,10 @@ async def _json_response(send, status: int, payload: dict, extra_headers: Option
 class BodySizeLimitMiddleware:
     """Rejects bodies above `max_bytes` — by Content-Length and while streaming."""
 
-    def __init__(self, app, max_bytes: int) -> None:
+    def __init__(self, app, max_bytes: int, path_limits: tuple[tuple[Any, int], ...] = ()) -> None:
         self.app = app
         self.max_bytes = max_bytes
+        self.path_limits = path_limits          # ((compiled path regex, larger limit), …): file upload endpoints only
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http":
@@ -143,13 +144,14 @@ class BodySizeLimitMiddleware:
         headers = dict(scope["headers"])
         declared = headers.get(b"content-length")
         too_large = {"status": "error", "message": "Request body too large."}
+        limit = next((larger for pattern, larger in self.path_limits if pattern.match(scope.get("path", ""))), self.max_bytes)
         if declared is not None:
             try:
                 size = int(declared)
             except ValueError:
                 await _json_response(send, 400, {"status": "error", "message": "Invalid Content-Length."})
                 return
-            if size > self.max_bytes:
+            if size > limit:
                 await _json_response(send, 413, too_large)
                 return
 
@@ -161,7 +163,7 @@ class BodySizeLimitMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > self.max_bytes:
+                if received > limit:
                     raise _BodyTooLarge()
             return message
 

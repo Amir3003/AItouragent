@@ -9,12 +9,15 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from dataclasses import replace
 from datetime import date, timedelta
 from typing import Optional, Sequence
 
 
 import geo
 import agents.messages as msg
+from agents import advisor
+from agents import knowledge as kb
 from agents.context import apply_extraction
 from agents.critic import PydanticCriticAndValidatorAgent
 from agents.extractor import IntentAndSlotExtractorAgent
@@ -53,7 +56,7 @@ def criteria_from_context(state: SessionState) -> tuple[SearchCriteria, bool]:
         nights=ctx.nights or 0,
         adults=ctx.adults or 0,
         children_ages=tuple(ctx.children_ages),
-        budget_kzt=ctx.budget_kzt or 0,
+        budget_kzt=ctx.budget_kzt or 0,                   # 0 = no budget given: options across price segments
         meal_plan=ctx.meal_plan,
         stars_min=ctx.stars_min,
         preferences=tuple(ctx.preferences),
@@ -103,13 +106,14 @@ class AltolitePipeline:
 
         if _is_greeting(message):
             response = self.critic.greeting(lang, state.context, meta, today)
-            return response, self._remember(state, state.context, message, response)
+            return response, self._remember(state, state.context, message, response, count_round=False)
 
         deadline = Deadline(self.deadline_s)
         history: Sequence[ChatTurn | SessionMessage] = state.messages[-6:] or list(client_history)[-6:]
         known = state.context.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
 
         expecting = [*state.last_missing, *(["has_valid_passports"] if state.passport_pending else [])]
+        sig = advisor.parse_signals(message, today)
         extraction = await self.extractor.run(
             message, history=history, known=known, expecting=expecting, today=today, deadline=deadline
         )
@@ -117,22 +121,152 @@ class AltolitePipeline:
         meta.fallback_reason = extraction.fallback_reason
         meta.llm_calls = extraction.llm_calls
 
-        merged = apply_extraction(state.context, extraction.slots, today=today)
+        slots = advisor.sanitize(extraction.slots, sig, today)
+        merged = apply_extraction(state.context, slots, today=today)
         issues = [*extraction.issues, *merged.issues]
-        ctx = merged.context
+        ctx = advisor.apply_signals(merged.context, sig, ext_destination=slots.destination_country, ext_check_in=slots.check_in, today=today)
+        ctx = self._month_to_date(ctx, sig, today)
+        ctx, assumptions = self._assume_defaults(state, ctx, today, lang)
+
+        blocking = ctx.blocking_missing_fields()
+        searching = not blocking
+        advice = advisor.advise(ctx, sig, lang, today, catalog=self.optimizer.catalog, probe=self._probe(today), searching=searching)
 
         result = None
         assumed = False
-        probe = state.model_copy(update={"context": ctx})
-        if not ctx.missing_fields():
-            criteria, assumed = criteria_from_context(probe)
+        if searching:
+            probe_state = state.model_copy(update={"context": ctx})
+            criteria, assumed = criteria_from_context(probe_state)
             result = await self.optimizer.arun(criteria, today, budget_s=max(0.0, deadline.remaining() - 0.5))
+            extra = self._flexibility(ctx, criteria, result, lang) + self._after_notes(ctx, lang)
+            if extra or assumptions:
+                advice = advice or advisor.Advice()
+                advice.after.extend(extra)
+                advice.before = [*assumptions, *advice.before]       # what was assumed is said before the results
+                advice.tags.append("flexibility" if ctx.departure_alt_cities or ctx.latest_check_in else "notes")
+            if ctx.budget_kzt is None and result.status == "OK":
+                advice = advice or advisor.Advice()
+                advice.tags.append("open_budget")
+        elif assumptions and advice is not None:
+            advice.incomplete = "\n\n".join([*assumptions, advice.incomplete]) if advice.incomplete else "\n\n".join(assumptions)
 
         response = self.critic.review(
-            lang=lang, context=ctx, issues=issues, result=result, meta=meta, today=today, departure_assumed=assumed
+            lang=lang, context=ctx, issues=issues, result=result, meta=meta, today=today, departure_assumed=assumed,
+            advice=advice,
         )
         asked, pending = self._passport_follow_up(state, ctx, response, lang)
         return response, self._remember(state, ctx, message, response, passport_asked=asked, passport_pending=pending)
+
+    # ── consultant helpers ───────────────────────────────────────────────────
+    def _probe(self, today: date):
+        """Cheapest indicative package for a country and the party/dates known so far (None when not enough is known)."""
+
+        def probe(country: str, ctx: TravelContext) -> Optional[int]:
+            if not ctx.adults or (ctx.children and len(ctx.children_ages) < ctx.children):
+                return None
+            check_in = ctx.check_in
+            if check_in is None and ctx.travel_month and not ctx.new_year:
+                check_in = self._mid_month(ctx.travel_month, today)
+            if check_in is None:
+                return None
+            c = SearchCriteria(country=country, origin=ctx.departure_city or "Astana", check_in=check_in, nights=ctx.nights or 7,
+                               adults=ctx.adults, children_ages=tuple(ctx.children_ages), budget_kzt=0)
+            return self.optimizer.cheapest_package(c)
+
+        return probe
+
+    @staticmethod
+    def _mid_month(month: int, today: date) -> date:
+        for year in (today.year, today.year + 1):
+            candidate = date(year, month, 15)
+            if candidate >= today + timedelta(days=3):
+                return candidate
+        return today + timedelta(days=14)
+
+    def _month_to_date(self, ctx: TravelContext, sig: "advisor.Signals", today: date) -> TravelContext:
+        """"Декабрь" / "в феврале" without a day: price the middle of the month and say so instead of asking again."""
+        if ctx.check_in is not None or sig.new_year or not sig.months or not sig.month_only:
+            return ctx
+        return ctx.model_copy(update={"check_in": self._mid_month(sig.months[0], today), "date_is_approx": True})
+
+    def _assume_defaults(self, state: SessionState, ctx: TravelContext, today: date, lang: Lang) -> tuple[TravelContext, list[str]]:
+        """Loop guard: a turn that adds nothing new after a question-only turn is answered with sensible assumptions, not the same question."""
+        blocking = ctx.blocking_missing_fields()
+        stuck = (state.clarify_rounds >= 1 and blocking
+                 and set(blocking) == (set(state.last_missing) - {"budget_kzt"}))
+        if not stuck:
+            return ctx, []
+        en = lang == "en"
+        upd: dict = {}
+        said: list[str] = []
+        if "destination_country" in blocking:
+            top = advisor.recommend_destinations(ctx, today)[0]
+            upd["destination_country"], upd["destination_city"] = top.country, top.city_name
+            country_name = msg.COUNTRY_NAMES["en" if en else "ru"][top.country]
+            said.append(f"{country_name} ({top.city_name})" if top.city_name else country_name)
+        if ctx.nights is None:
+            upd["nights"] = 7
+            said.append("7 nights" if en else "7 ночей")
+        if ctx.adults is None:
+            upd["adults"] = 2
+            said.append("2 adults" if en else "2 взрослых")
+        if ctx.check_in is None:
+            month = ctx.travel_month
+            upd["check_in"] = self._mid_month(month, today) if month else today + timedelta(days=45)
+            upd["date_is_approx"] = True
+            said.append("approximate dates" if en else "ориентировочные даты")
+        if ctx.children and len(ctx.children_ages) < ctx.children:
+            ages = list(ctx.children_ages) + [8] * (ctx.children - len(ctx.children_ages))
+            upd["children_ages"] = ages
+            said.append("age 8 for the missing child ages" if en else "возраст 8 лет для недостающих детей")
+        if not said:
+            return ctx, []
+        try:
+            new_ctx = TravelContext.model_validate({**ctx.model_dump(), **upd})
+        except Exception:
+            return ctx, []
+        text = (f"So we do not go round in circles, I assumed: {', '.join(said)}. Tell me if anything should be different and I will re-price."
+                if en else f"Чтобы не ходить по кругу, я принял допущения: {', '.join(said)}. Скажите, если нужно иначе, — пересчитаю.")
+        return new_ctx, [text]
+
+    def _flexibility(self, ctx: TravelContext, criteria: SearchCriteria, result, lang: Lang) -> list[str]:
+        """Compare the top option across the alternative departure cities and the flexible arrival days."""
+        if result is None or result.status != "OK" or not result.options or not (ctx.departure_alt_cities or ctx.latest_check_in):
+            return []
+        top = result.options[0].id
+        base = self.optimizer.quote_total(top, criteria)
+        if base is None:
+            return []
+        cities: list[tuple[str, int]] = []
+        for alt in ctx.departure_alt_cities[:2]:
+            price = self.optimizer.quote_total(top, replace(criteria, origin=alt))
+            if price is not None:
+                cities.append((alt, price))
+        dates: list[tuple[date, int]] = []
+        if ctx.latest_check_in and ctx.check_in and ctx.latest_check_in > ctx.check_in:
+            for offset in range(1, min(3, (ctx.latest_check_in - ctx.check_in).days) + 1):
+                day = ctx.check_in + timedelta(days=offset)
+                price = self.optimizer.quote_total(top, replace(criteria, check_in=day))
+                if price is not None:
+                    dates.append((day, price))
+        note = advisor.flexibility_note(ctx, lang, cities, dates, base, criteria.origin)
+        return [note] if note else []
+
+    @staticmethod
+    def _after_notes(ctx: TravelContext, lang: Lang) -> list[str]:
+        en = lang == "en"
+        notes: list[str] = []
+        if ctx.date_is_approx and ctx.check_in:
+            label = msg.date_label("en" if en else "ru", ctx.check_in)
+            notes.append(f"The dates are approximate (about {label}); give me exact dates and I will re-price." if en
+                         else f"Даты ориентировочные (около {label}); назовите точные — пересчитаю.")
+        meal = advisor.meal_reality_note(ctx, lang)
+        if meal:
+            notes.append(meal)
+        if ctx.destination_country == "Vietnam" and ctx.destination_city == "Phu Quoc":
+            notes.append("Phu Quoc is not in the automatic catalogue yet: the options above are in Da Nang, and a manager can pick Phu Quoc hotels by hand."
+                         if en else "Фукуок пока не входит в автоматический каталог: показаны отели Дананга, а отели Фукуока менеджер подберёт вручную.")
+        return notes
 
     @staticmethod
     def _passport_follow_up(
@@ -160,7 +294,7 @@ class AltolitePipeline:
     @staticmethod
     def _remember(
         state: SessionState, ctx, message: str, response: AltoliteItineraryResponse,
-        *, passport_asked: bool | None = None, passport_pending: bool = False,
+        *, passport_asked: bool | None = None, passport_pending: bool = False, count_round: bool = True,
     ) -> SessionState:
         messages = [
             *state.messages,
@@ -176,4 +310,5 @@ class AltolitePipeline:
             last_hotels=list(response.results) if response.state == "COMPLETE" else [],
             passport_asked=state.passport_asked if passport_asked is None else passport_asked,
             passport_pending=passport_pending,
+            clarify_rounds=0 if response.state == "COMPLETE" else state.clarify_rounds + (1 if count_round else 0),
         )

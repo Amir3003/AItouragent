@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+import secrets
 import time
 import weakref
 from contextlib import asynccontextmanager
@@ -22,8 +24,10 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import notifications
+from validators import phone_digits
+import crm_docs
 import pricing_engine as pe
-from admin import build_admin_router, load_rates_into_engine, sync_fx_rates
+from admin import build_admin_router, load_rates_into_engine, save_scan, sync_fx_rates
 from agents import messages as msg
 from agents.critic import PydanticCriticAndValidatorAgent
 from agents.extractor import IntentAndSlotExtractorAgent
@@ -32,11 +36,12 @@ from agents.optimizer import RouteAndBudgetOptimizerAgent
 from agents.orchestrator import AltolitePipeline
 from catalog import build_catalog
 from config import Settings, get_settings
-from db import Database
+from db import MAX_DOCUMENT_BYTES, Database
 from flight_service import FlightSearchError, FlightService
 from providers import HybridSearchService, LiveFares, build_hybrid_service
 from providers.fx_rates import FxRateService, FxSnapshot, FxUnavailable
 from providers.hotels_live import HotellookCacheProvider, HybridHotelService
+from crm_docs import TouristsSubmission
 from schemas import (
     DEPARTURE_CITIES,
     SUPPORTED_COUNTRIES,
@@ -192,6 +197,7 @@ def create_app(
         "chat_session": RateLimiter(settings.chat_rate_limit, settings.chat_rate_window_s),
         "leads": RateLimiter(settings.lead_rate_limit, settings.lead_rate_window_s),
         "api": RateLimiter(settings.api_rate_limit, settings.api_rate_window_s),
+        "uploads": RateLimiter(settings.upload_rate_limit, settings.upload_rate_window_s),
         "admin_login": RateLimiter(8, 600),
     }
     admin_password = settings.resolve_admin_password()
@@ -204,10 +210,11 @@ def create_app(
         CORSMiddleware,
         allow_origins=settings.origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type"],
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "X-Upload-Token"],
     )
-    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_body_bytes)
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_body_bytes,
+                       path_limits=((re.compile(r"^/api/(admin/)?leads/\d+/documents$"), MAX_DOCUMENT_BYTES + 4096),))
     app.add_middleware(SecurityHeadersMiddleware, production=settings.is_production, frame_ancestors=settings.frame_ancestors)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -215,7 +222,8 @@ def create_app(
     @app.exception_handler(RequestValidationError)
     async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
         errors = [
-            {"field": ".".join(str(p) for p in err["loc"][1:]) or str(err["loc"][-1]), "message": str(err["msg"])}
+            {"field": ".".join(str(p) for p in err["loc"][1:]) or str(err["loc"][-1]),
+             "message": str(err["msg"]).removeprefix("Value error, ")}
             for err in exc.errors()
         ]
         return JSONResponse(status_code=422, content={"status": "error", "message": "Please review your input.", "errors": errors})
@@ -455,7 +463,7 @@ def create_app(
             hotel, price = _quote(body, fares, live_rate)
             flight = _flight_for(body, hotel, price, fares)
             room = next(r for r in hotel.rooms if r.id == price.room_id)
-            digits = "".join(ch for ch in body.phone if ch.isdigit())
+            digits = phone_digits(body.phone)            # body.phone is already "+7 708 325 25 20"
             now = int(time.time())
             existing = app.state.db.find_recent_duplicate_lead(digits, hotel.id, body.check_in.isoformat(), now - 600)
             if existing is not None:
@@ -488,6 +496,7 @@ def create_app(
                 "arr_iata": flight.arrival_airport, "dep_time": flight.departure_time,
                 "ret_time": flight.return_departure_time,
             }
+            values["upload_token"] = secrets.token_urlsafe(24)
             lead_id = app.state.db.insert_lead(values)
             return lead_id, {**values, "id": lead_id}, False
 
@@ -503,8 +512,40 @@ def create_app(
             "total_price_kzt": data["total_price_kzt"],
             "total_price_usd": data["total_price_usd"],
             "duplicate": duplicate,
+            # the secret that lets the client add passport data to THIS lead from the success screen; never sent for duplicates
+            "upload_token": None if duplicate else data.get("upload_token"),
             "notification": "queued" if (settings.telegram_enabled and not duplicate) else notifications.PENDING,
         }
+
+    def _lead_for_upload(request: Request, lead_id: int) -> dict[str, Any]:
+        """The lead behind a client's upload token. Wrong id and wrong token look identical (no enumeration)."""
+        token = request.headers.get("x-upload-token", "")
+        if not app.state.db.lead_upload_token_ok(lead_id, token):
+            raise HTTPException(status_code=404, detail="Заявка не найдена или ссылка устарела.")
+        return app.state.db._lead_dict(app.state.db.get_lead(lead_id))
+
+    @app.post("/api/leads/{lead_id}/tourists")
+    async def submit_tourists(lead_id: int, body: TouristsSubmission, request: Request) -> dict[str, Any]:
+        """Optional step after a booking request: the client's IIN and the travellers' passport data (token in `X-Upload-Token`)."""
+        _enforce(request, "uploads", _client_ip(request))
+        lead = await run_in_threadpool(_lead_for_upload, request, lead_id)
+        if len(body.tourists) > int(lead["adults"]) + int(lead["children"]):
+            raise HTTPException(status_code=422, detail="Туристов не может быть больше, чем гостей в заявке.")
+        await run_in_threadpool(app.state.db.set_lead_tourists, lead_id, customer_iin=body.customer_iin,
+                                customer_address=body.customer_address, tourists=crm_docs.tourists_to_json(body.tourists) or None)
+        logger.info("lead_passport_data id=%s tourists=%s", lead_id, len(body.tourists))
+        return {"status": "success", "tourists": len(body.tourists)}
+
+    @app.post("/api/leads/{lead_id}/documents")
+    async def upload_passport_scan(lead_id: int, request: Request, filename: str = "scan") -> dict[str, Any]:
+        """One scan/photo of a passport as the raw request body (JPG, PNG, WEBP, HEIC or PDF, up to 8 MB)."""
+        _enforce(request, "uploads", _client_ip(request))
+        await run_in_threadpool(_lead_for_upload, request, lead_id)
+        data = await request.body()
+        meta = await run_in_threadpool(save_scan, app.state.db, lead_id, data, filename, "passport")
+        logger.info("lead_document_added id=%s doc=%s size=%s", lead_id, meta["id"], meta["size_bytes"])
+        return {"status": "success", "document": {k: meta[k] for k in ("id", "filename", "size_bytes")},
+                "documents_count": await run_in_threadpool(app.state.db.count_lead_documents, lead_id)}
 
     @app.post("/api/agent/reset")
     async def reset_session(request: Request, response: Response) -> dict[str, str]:

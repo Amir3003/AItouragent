@@ -1,0 +1,916 @@
+"""Consultant layer: turns an open conversation into expert advice instead of a form with blanks.
+
+It sits between slot extraction and the search and never replaces them:
+
+  * `parse_signals`  — deterministic reading of the *consultative* parts of a message (exclusions, season and weather
+    wishes, split-room parties, hubs, meal questions, departure/date flexibility). ReDoS-safe like `rule_parser`.
+  * `sanitize`       — repairs the slots the generic parser gets wrong when those signals are present
+    ("1–7 января", "детей 12 и 8 лет", "Дубай и Египет холодно" must not select Dubai).
+  * `apply_signals`  — stores the consultant memory in `TravelContext` so a later turn keeps every recognised fact.
+  * `advise`         — builds the reply parts: country recommendations with reasoning, transfer/hub guidance, villa or
+    two-room options, meal-plan honesty, and a natural (never template) follow-up question.
+
+Copy exists in Russian and English; Kazakh falls back to Russian. Prices are never invented here: the orchestrator
+passes a `probe` that asks the real pricing engine.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from typing import Callable, Optional
+
+import geo
+from agents import knowledge as kb
+from agents import messages as msg
+from agents.rule_parser import _NOT_A_DAY_AFTER, _WORDNUM, _roll_year, _safe_date, _starts, month_of
+from schemas import (
+    DEPARTURE_CITIES,
+    ExtractedTravelSlots,
+    Hotel,
+    MAX_GUESTS,
+    RoomGroup,
+    TravelContext,
+)
+
+MAX_LEN = 1000
+Probe = Callable[[str, TravelContext], Optional[int]]
+
+_RU_PREP = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"]
+_EN_MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+
+def _lg(lang: str) -> str:
+    return "en" if lang == "en" else "ru"            # Kazakh copy falls back to Russian
+
+
+# ── signals ──────────────────────────────────────────────────────────────────
+@dataclass
+class Signals:
+    months: list[int] = field(default_factory=list)
+    new_year: bool = False
+    excluded: list[str] = field(default_factory=list)            # countries (catalog names)
+    wishes: list[str] = field(default_factory=list)
+    date_range: Optional[tuple[date, date]] = None               # "1–7 января" as a stay
+    arrival_window: Optional[tuple[date, date]] = None           # "прилёт 11–12 апреля"
+    latest_day: Optional[int] = None                             # "максимум 12" / "не позже 12 апреля"
+    latest_month: Optional[int] = None
+    month_only: bool = False
+    child_ages: Optional[list[int]] = None
+    rooms: list[RoomGroup] = field(default_factory=list)
+    accommodation: Optional[str] = None
+    asks_transfer: bool = False
+    hubs: list[str] = field(default_factory=list)
+    interest: Optional[str] = None                               # advice-only destination key (e.g. "mauritius")
+    asks_meal: bool = False
+    meal_regions: list[str] = field(default_factory=list)        # "asia" or destination keys
+    departure_primary: Optional[str] = None
+    departure_alts: list[str] = field(default_factory=list)
+    solo: bool = False
+    resolved: tuple[Optional[str], Optional[str], Optional[str]] = (None, None, None)   # destination w/o hubs/exclusions
+    hub_mentions: bool = False
+    one_child: bool = False                                      # "2 взрослых и ребёнок": a child without a number
+    explicit_meal: bool = False                                  # "пересчитайте с AI" — a request, not a question
+
+    @property
+    def any(self) -> bool:
+        return bool(self.excluded or self.wishes or self.rooms or self.asks_transfer or self.asks_meal or self.new_year
+                    or self.months or self.date_range or self.departure_alts or self.latest_day or self.interest)
+
+
+_THROUGH = {"через", "via", "транзитом", "транзит", "пересадка", "пересадки", "пересадку", "пересадке", "пересадкой",
+            "пересадок", "стыковка", "стыковки", "стыковку", "стыковке", "стыковкой", "layover", "transit",
+            "connection", "connections", "stopover"}
+_TRANSFER_NOUNS = _THROUGH - {"через", "via"}
+_FILLER = {"в", "во", "на", "at", "in", "through", "or", "или", "и", "and", "либо", "а", "также", "with", "с", "со", "через"}
+_NEG_BEFORE = {"не", "без", "кроме", "исключая", "no", "not", "except", "without", "нет"}
+_NEG_AFTER_STEMS = ("холодн", "ветрен", "ветер", "cold", "windy", "исключ")
+_NEG_AFTER_PAIRS = {("не", "хочу"), ("не", "надо"), ("не", "нужен"), ("не", "нужна"), ("не", "нужно"), ("не", "подходит"),
+                    ("не", "интересует"), ("не", "рассматриваем"), ("не", "рассматриваю"), ("не", "хотим"),
+                    ("не", "поеду"), ("не", "поедем"), ("не", "летим"), ("not", "interested"), ("no", "thanks")}
+_CLAUSE = re.compile(r"[,.;!?\n]| но | а | but ")
+_DAY_MONTH = re.compile(r"(?<!\d)(\d{1,2})(?:[.\s]*(?:го|th|st|nd|rd))?\s*[-–—]\s*(\d{1,2})(?!\d)[ .]*([^\W\d_]{3,12})", re.U)
+_DAY_MONTH_X2 = re.compile(r"(?<!\d)(\d{1,2})\s+([^\W\d_]{3,12})\s*(?:по|[-–—]|to|until|till)\s*(\d{1,2})\s+([^\W\d_]{3,12})", re.U)
+_ARRIVAL_CUE = ("прилет", "прилёт", "вылет", "заезд", "arriv", "check in", "check-in", "depart")
+_LATEST = re.compile(
+    r"(?:максимум|не позже|не позднее|latest|at the latest|крайний срок|крайняя дата|not later than|до крайнего)\D{0,6}(\d{1,2})(?:[ .]{1,2}([^\W\d_]{3,12}))?",
+    re.U)
+_AGES_LIST = re.compile(
+    r"(?<!\d)(\d{1,2})(?:\s*(?:,|и|and|&)\s*(\d{1,2})){1,3}\s*(?:лет|года|год|yo|y\.o\.?|years?|жас)", re.U)
+_ROOM_GROUP = re.compile(
+    r"(\d{1,2}|[^\W\d_]{3,8})\s*(?:взросл\w{0,6}|adult\w{0,2})"
+    r"(?:\s{0,2}(?:\+|и|,|and|with|с)\s{0,2}(?:(\d{1,2}|[^\W\d_]{3,8})\s*)?(?:ребен\w{0,6}|ребён\w{0,6}|дет\w{0,4}|child\w{0,3}|kid\w{0,2}))?",
+    re.U)
+_VILLA = re.compile(r"\bвилл\w{0,4}|\bvilla\w{0,2}|\bбунгало|\bbungalow", re.U)
+_TWO_ROOMS = re.compile(
+    r"(?<!\d)(?:2|две|два|two)\s{0,2}(?:комнат\w{0,4}|номер\w{0,4}|rooms?|спальн\w{0,4}|bedrooms?)|\bсмежн\w{0,8}|\bconnecting\b|\badjoining\b",
+    re.U)
+_MEAL_WORDS = ("питани", "meal", "all inclusive", "все включено", "всё включено", "завтрак", "полупансион", "board", "ультра")
+_QUESTION_WORDS = ("какое", "какой", "какие", "есть ли", "бывает", "везде", "только", "разниц", "что лучше", "what", "which",
+                   "are there", "is there", "does", "do they", "правда", "или только")
+_SOLO_RE = re.compile(
+    r"\b(?:поеду|поехать|еду|полечу|лечу|лететь|отдохнуть|съездить|собираюсь)\s{1,3}(?:один|одна)\b|\b(?:один|одна)\s{1,3}(?:поеду|поехать|еду|полечу|в|на)\b",
+    re.U)
+_ONE_CHILD = re.compile(r"(?:\bи|\+|\bплюс|\band|\bplus|\bwith a|\bс)\s{0,2}(?:один\s{1,2})?(?:ребен\w{0,5}|ребён\w{0,5}|child\b|kid\b)", re.U)
+_NEW_YEAR = ("новогод", "новый год", "нового года", "новому году", "новом году", "new year", "новым годом")
+_WISH_WARM = ("тепл", "warm", "тёпл")
+_WISH_CALM = ("не ветрен", "без ветр", "безветр", "спокойн", "calm", "not windy", "no wind", "штил")
+_WISH_SWIM = ("купан", "купаться", "искупа", "поплав", "swim", "бассейн")
+_PLACES = {"город": "city", "city": "city", "города": "city", "городом": "city", "экскурс": "city", "excursion": "city",
+           "море": "sea", "моря": "sea", "sea": "sea", "пляж": "sea", "beach": "sea", "морем": "sea", "пляжем": "sea"}
+
+
+def _words_to_int(token: str) -> Optional[int]:
+    if token.isdigit():
+        return int(token)
+    if token.startswith("одн") or token.startswith("один"):
+        return 1
+    return _WORDNUM.get(token)
+
+
+def _mentions(tokens: list[str]) -> list[tuple[int, Optional[str], Optional[str], Optional[str]]]:
+    """(index, supported_country, city, unsupported_name) for every geographic mention, in order."""
+    out = []
+    i = 0
+    while i < len(tokens):
+        step = 1
+        phrase2 = " ".join(tokens[i:i + 2])
+        if i + 1 < len(tokens) and (phrase2 in geo._DEST_EXACT or phrase2 in geo._UNSUPPORTED):
+            hit = geo.find_destination(tokens[i:i + 2])
+            step = 2
+        else:
+            hit = geo.find_destination(tokens[i:i + 1])
+        if hit[0] or hit[2]:
+            out.append((i, hit[0], hit[1], hit[2]))
+        i += step
+    return out
+
+
+def _cities(tokens: list[str]) -> list[str]:
+    found: list[str] = []
+    for i, tok in enumerate(tokens):
+        city = geo._DEPARTURE_EXACT.get(tok) or geo._CITY_IATA.get(tok)
+        if not city:
+            for n in (2, 3):
+                phrase = " ".join(tokens[i:i + n])
+                city = geo._DEPARTURE_EXACT.get(phrase)
+                if city:
+                    break
+        if city and city in DEPARTURE_CITIES and (i == 0 or tokens[i - 1] not in {"в", "во", "на", "to", "in", "at"}):
+            if city not in found:
+                found.append(city)
+    return found
+
+
+def parse_signals(message: str, today: date) -> Signals:
+    text = " ".join(message[:MAX_LEN].lower().split())
+    tokens = geo.tokenize(text)
+    sig = Signals()
+
+    # months and the New Year season
+    for i, tok in enumerate(tokens):
+        m = month_of(tok)
+        if m is None:
+            continue
+        if tok in {"may", "mar", "dec", "sep", "sept", "jun", "oct", "nov", "apr", "aug"} and not (
+                (i > 0 and tokens[i - 1] in {"in", "during", "for", "next", "this", "of"}) or (i + 1 < len(tokens) and tokens[i + 1].isdigit())
+                or (i > 0 and tokens[i - 1].isdigit())):
+            continue
+        if m not in sig.months:
+            sig.months.append(m)
+    sig.new_year = any(p in text for p in _NEW_YEAR)
+    if sig.new_year and not sig.months:
+        sig.months = [12, 1]
+
+    # exclusions: "Дубай и Египет холодно", "Таиланд не хочу", "без Турции"
+    for clause in _CLAUSE.split(text):
+        ctoks = geo.tokenize(clause)
+        if not ctoks:
+            continue
+        neg_at = None
+        for i, tok in enumerate(ctoks):
+            if any(tok.startswith(s) for s in _NEG_AFTER_STEMS) and not (i > 0 and ctoks[i - 1] in {"не", "no", "not"}):
+                neg_at = i
+                break
+            if i + 1 < len(ctoks) and (tok, ctoks[i + 1]) in _NEG_AFTER_PAIRS:
+                neg_at = i
+                break
+        for i, country, _city, _unsup in _mentions(ctoks):
+            if not country:
+                continue
+            before = ctoks[max(0, i - 3):i]
+            near_before = ctoks[max(0, i - 2):i]
+            if (neg_at is not None and i < neg_at) or any(t in _NEG_BEFORE for t in near_before) or (
+                    "не" in before and "хочу" in before):
+                if country not in sig.excluded:
+                    sig.excluded.append(country)
+
+    # hubs, transfer questions and the destination without hubs / exclusions
+    hub_idx: set[int] = set()
+    in_through = False
+    for i, tok in enumerate(tokens):
+        if tok in _THROUGH:
+            in_through = True
+            continue
+        hub = kb.HUB_ALIASES.get(tok)
+        if in_through and hub:
+            hub_idx.add(i)
+            if hub not in sig.hubs:
+                sig.hubs.append(hub)
+        elif in_through and tok not in _FILLER:
+            in_through = False
+    sig.hub_mentions = bool(hub_idx)
+    sig.asks_transfer = bool(sig.hubs) or any(t in _TRANSFER_NOUNS for t in tokens)
+    resolved: tuple[Optional[str], Optional[str], Optional[str]] = (None, None, None)
+    for i, country, city, unsup in _mentions(tokens):
+        if i in hub_idx or (i + 1) in hub_idx:
+            continue
+        if country and country in sig.excluded:
+            continue
+        resolved = (country, city, unsup)
+        break
+    sig.resolved = resolved
+    name = resolved[2]
+    if name and name in kb.ADVICE_ONLY_BY_NAME:
+        sig.interest = kb.ADVICE_ONLY_BY_NAME[name]
+
+    # wishes
+    if any(p in text for p in _WISH_WARM):
+        sig.wishes.append("warm")
+    if any(p in text for p in _WISH_CALM):
+        sig.wishes.append("calm")
+    if any(p in text for p in _WISH_SWIM):
+        sig.wishes.append("swim")
+    places = {_PLACES[t] for t in tokens if t in _PLACES}
+    if {"city", "sea"} <= places:
+        sig.wishes += ["city", "sea"]
+    elif places == {"sea"}:
+        sig.wishes.append("sea")
+
+    # date ranges: "1–7 января" is a stay; "прилёт 11–12 апреля" is a flexible arrival
+    for m in _DAY_MONTH.finditer(text):
+        month = month_of(m.group(3))
+        d1, d2 = int(m.group(1)), int(m.group(2))
+        if not month or not (1 <= d1 < d2 <= 31):
+            continue
+        start = _roll_year(month, d1, today)
+        end = _safe_date(start.year, month, d2) if start else None
+        if not start or not end:
+            continue
+        before = text[max(0, m.start() - 18):m.start()]
+        if (end - start).days <= 3 and any(c in before for c in _ARRIVAL_CUE):
+            sig.arrival_window = (start, end)
+        else:
+            sig.date_range = (start, end)
+        break
+    else:
+        m2 = _DAY_MONTH_X2.search(text)
+        if m2:
+            mo1, mo2 = month_of(m2.group(2)), month_of(m2.group(4))
+            if mo1 and mo2:
+                start = _roll_year(mo1, int(m2.group(1)), today)
+                if start:
+                    end = _safe_date(start.year + (1 if mo2 < mo1 else 0), mo2, int(m2.group(3)))
+                    if end and 0 < (end - start).days <= 60:
+                        sig.date_range = (start, end)
+    latest = _LATEST.search(text)
+    if latest:
+        sig.latest_day = int(latest.group(1))
+        sig.latest_month = month_of(latest.group(2)) if latest.group(2) else None
+    explicit_day = sig.date_range is not None or sig.arrival_window is not None or bool(
+        re.search(r"\d{1,2}[./]\d{1,2}", text) or re.search(r"\d{4}-\d{2}-\d{2}", text))
+    for i, tok in enumerate(tokens):
+        if month_of(tok) is None:
+            continue
+        for j in (i - 1, i + 1):
+            if 0 <= j < len(tokens) and tokens[j].isdigit() and len(tokens[j]) <= 2:
+                after = tokens[j + 1] if j > i and j + 1 < len(tokens) else ""
+                if not (after and _starts(after, _NOT_A_DAY_AFTER)):
+                    explicit_day = True
+    sig.month_only = bool(sig.months) and not explicit_day and not sig.new_year
+
+    # children's ages "12 и 8 лет"
+    ages_match = _AGES_LIST.search(text)
+    if ages_match:
+        found = [int(x) for x in re.findall(r"\d{1,2}", ages_match.group(0))]
+        if all(0 <= a <= 17 for a in found):
+            sig.child_ages = found
+
+    # accommodation: villa / two rooms with a split party
+    if _VILLA.search(text):
+        sig.accommodation = "villa"
+    if _TWO_ROOMS.search(text):
+        sig.accommodation = "two_rooms"
+    if sig.accommodation or "комнат" in text or "номер" in text:
+        groups: list[RoomGroup] = []
+        for m in _ROOM_GROUP.finditer(text):
+            adults = _words_to_int(m.group(1))
+            has_child = bool(re.search(r"(?:ребен|ребён|дет|child|kid)", m.group(0)))
+            children = (_words_to_int(m.group(2)) or 1) if m.group(2) else (1 if has_child else 0)
+            if adults and 1 <= adults <= 6 and children is not None and 0 <= children <= 5:
+                groups.append(RoomGroup(adults=adults, children=children))
+        if len(groups) >= 2 and sig.accommodation is None:
+            sig.accommodation = "two_rooms"
+        if len(groups) >= 2 or (groups and sig.accommodation):
+            sig.rooms = groups[:4]
+
+    # meal questions
+    sig.explicit_meal = any(w in text for w in ("пересчита", "посчита", "с питанием", "хочу all", "нужен all", "нужно all", "recalculate", "re-price", "reprice", "price it with"))
+    if any(w in text for w in _MEAL_WORDS) and ("?" in message or any(w in text for w in _QUESTION_WORDS)):
+        sig.asks_meal = True
+        for region, words in kb.MEAL_REGION_WORDS.items():
+            if any(w in text for w in words):
+                sig.meal_regions.append(region)
+        for _i, country, city, unsup in _mentions(tokens):
+            if country:
+                for key in kb.COUNTRY_TO_KEYS.get(country, ()):
+                    if city and city == kb.DESTINATIONS[key].city_name:
+                        sig.meal_regions.append(key)
+                        break
+                else:
+                    sig.meal_regions.extend(kb.COUNTRY_TO_KEYS.get(country, ())[:1])
+            elif unsup in kb.ADVICE_ONLY_BY_NAME:
+                sig.meal_regions.append(kb.ADVICE_ONLY_BY_NAME[unsup])
+        sig.meal_regions = list(dict.fromkeys(sig.meal_regions))
+
+    # departure flexibility: "из Астаны, но если из Алматы дешевле", "из Астаны или Алматы"
+    cities = _cities(tokens)
+    if cities:
+        sig.departure_primary = cities[0]
+        sig.departure_alts = cities[1:3]
+
+    sig.solo = bool(_SOLO_RE.search(text))
+    sig.one_child = bool(_ONE_CHILD.search(text))
+    return sig
+
+
+# ── repairing the slots ──────────────────────────────────────────────────────
+def sanitize(slots: ExtractedTravelSlots, sig: Signals, today: date) -> ExtractedTravelSlots:
+    upd: dict = {}
+    country, city, unsup = sig.resolved
+    ext_country = slots.destination_country
+    clear_destination = False
+    if sig.interest:                                          # a place we only advise on: remember it, drop any stale pick
+        upd["destination_country"], upd["destination_city"] = None, None
+        clear_destination = True
+    elif sig.hub_mentions or sig.excluded:
+        if country and (ext_country in sig.excluded or sig.hub_mentions):
+            upd["destination_country"], upd["destination_city"] = country, city
+        elif ext_country in sig.excluded:
+            upd["destination_country"], upd["destination_city"] = None, None
+            clear_destination = True
+        elif sig.hub_mentions and ext_country is not None and not country:
+            upd["destination_country"], upd["destination_city"] = None, None   # the "country" was only the hub city
+    if clear_destination:
+        upd["reset_slots"] = [*slots.reset_slots, "destination_country", "destination_city"]
+    if sig.date_range:
+        start, end = sig.date_range
+        upd["check_in"], upd["nights"] = start, max(1, (end - start).days)
+    elif sig.arrival_window:
+        upd["check_in"] = sig.arrival_window[0]
+    if sig.child_ages and len(sig.child_ages) <= 5:
+        upd["children_ages"] = sig.child_ages
+        upd["children"] = max(slots.children or 0, len(sig.child_ages))
+    if sig.one_child and slots.children is None and not sig.child_ages and not slots.children_ages:
+        upd["children"] = 1
+    if sig.rooms:
+        adults = sum(g.adults for g in sig.rooms)
+        children = sum(g.children for g in sig.rooms)
+        if adults + children <= 20:
+            upd["adults"], upd["children"] = adults, children
+            if children == 0:
+                upd["children_ages"] = []
+    elif sig.solo and slots.adults is None:
+        upd["adults"] = 1
+    if sig.asks_meal and not _explicit_meal_request(sig):
+        upd["meal_plan"] = None                              # "только завтраки?" is a question, not a request for BB
+    return slots.model_copy(update=upd) if upd else slots
+
+
+def _explicit_meal_request(sig: Signals) -> bool:
+    return sig.explicit_meal
+
+
+def apply_signals(ctx: TravelContext, sig: Signals, *, ext_destination: Optional[str], ext_check_in: Optional[date],
+                  today: date) -> TravelContext:
+    data = ctx.model_dump()
+    excluded = [c for c in data["excluded_countries"] if not (ext_destination == c and c not in sig.excluded)]
+    data["excluded_countries"] = list(dict.fromkeys([*excluded, *sig.excluded]))[:12]
+    if data["destination_country"] in data["excluded_countries"]:
+        data["destination_country"] = None
+        data["destination_city"] = None
+    data["wishes"] = list(dict.fromkeys([*data["wishes"], *sig.wishes]))[:5]
+    if sig.months:
+        data["travel_month"] = sig.months[0] if not sig.new_year else 12
+    if sig.new_year:
+        data["new_year"] = True
+    if ext_check_in is not None:                          # this message set the date: exact unless only a month was named
+        data["date_is_approx"] = bool(sig.month_only)
+    if sig.accommodation:
+        data["accommodation"] = sig.accommodation
+    if sig.rooms:
+        data["rooms"] = [g.model_dump() for g in sig.rooms]
+    if sig.departure_alts:
+        primary = data["departure_city"] or sig.departure_primary
+        alts = [c for c in sig.departure_alts if c != primary]
+        data["departure_alt_cities"] = list(dict.fromkeys([*data["departure_alt_cities"], *alts]))[:5]
+        if data["departure_city"] is None and sig.departure_primary:
+            data["departure_city"] = sig.departure_primary
+    if data["departure_city"] in data["departure_alt_cities"]:
+        data["departure_alt_cities"].remove(data["departure_city"])
+    if sig.arrival_window:
+        data["latest_check_in"] = sig.arrival_window[1]
+    elif sig.latest_day and data["check_in"]:
+        base: date = data["check_in"]
+        month = sig.latest_month or base.month
+        year = base.year + (1 if month < base.month else 0)
+        latest = _safe_date(year, month, sig.latest_day)
+        if latest and latest >= base:
+            data["latest_check_in"] = latest
+    if sig.hubs and len(sig.hubs) == 1:
+        data["transfer_hub"] = sig.hubs[0]
+    if sig.interest:
+        data["interest_destination"] = sig.interest
+    elif data["destination_country"]:
+        data["interest_destination"] = None
+    from pydantic import ValidationError
+    try:
+        return TravelContext.model_validate(data)
+    except ValidationError:
+        return ctx
+
+
+# ── advice ───────────────────────────────────────────────────────────────────
+@dataclass
+class Advice:
+    tags: list[str] = field(default_factory=list)
+    before: list[str] = field(default_factory=list)          # paragraphs placed ahead of a search result
+    after: list[str] = field(default_factory=list)           # notes after a search result
+    incomplete: str = ""                                     # complete reply when no search ran (no template)
+    handles_unsupported: bool = False                        # the advice already explains an unsupported destination
+
+
+def _money(v: int) -> str:
+    return msg.money(v)
+
+
+def _names(lang: str, countries: list[str]) -> str:
+    return ", ".join(msg.COUNTRY_NAMES[_lg(lang) if lang != "kk" else "ru"].get(c, c) for c in countries)
+
+
+def summary(ctx: TravelContext, lang: str) -> str:
+    lg = _lg(lang)
+    en = lg == "en"
+    parts: list[str] = []
+    if ctx.destination_country:
+        parts.append(msg.COUNTRY_NAMES["en" if en else "ru"][ctx.destination_country] + (f" ({ctx.destination_city})" if ctx.destination_city else ""))
+    elif ctx.interest_destination:
+        parts.append(kb.DESTINATIONS[ctx.interest_destination].en if en else kb.DESTINATIONS[ctx.interest_destination].ru)
+    if ctx.new_year and ctx.check_in is None:
+        parts.append("New Year holidays" if en else "новогодние праздники")
+    if ctx.check_in and ctx.nights:
+        end = ctx.check_in + timedelta(days=ctx.nights)
+        label = f"{msg.date_label('en' if en else 'ru', ctx.check_in)} – {msg.date_label('en' if en else 'ru', end)}"
+        if ctx.date_is_approx and ctx.travel_month:
+            label = (f"in {_EN_MONTH[ctx.travel_month - 1]} (about {msg.date_label('en', ctx.check_in)})" if en
+                     else f"в {_RU_PREP[ctx.travel_month - 1]} (ориентир — {msg.date_label('ru', ctx.check_in)})")
+        parts.append(label + (f", {ctx.nights} nights" if en else f", {msg.nights_label('ru', ctx.nights)}"))
+    elif ctx.check_in and ctx.date_is_approx and ctx.travel_month:
+        parts.append(f"in {_EN_MONTH[ctx.travel_month - 1]}" if en else f"в {_RU_PREP[ctx.travel_month - 1]}")
+    elif ctx.check_in:
+        parts.append(msg.date_label("en" if en else "ru", ctx.check_in))
+    elif ctx.travel_month and not ctx.new_year:
+        parts.append(f"in {_EN_MONTH[ctx.travel_month - 1]}" if en else f"в {_RU_PREP[ctx.travel_month - 1]}")
+    if ctx.nights and not ctx.check_in:
+        parts.append(f"{ctx.nights} nights" if en else msg.nights_label("ru", ctx.nights))
+    if ctx.adults:
+        party = msg.party_line("en" if en else "ru", ctx.adults, ctx.children)
+        if ctx.children_ages:
+            ages = ", ".join(str(a) for a in ctx.children_ages)
+            party += f" (ages {ages})" if en else f" ({ages} лет)"
+        parts.append(party)
+    if ctx.rooms and len(ctx.rooms) > 1:
+        rooms = " + ".join(f"{g.adults}+{g.children}" if g.children else f"{g.adults}" for g in ctx.rooms)
+        parts.append(f"{len(ctx.rooms)} rooms ({rooms})" if en else f"{len(ctx.rooms)} номера ({rooms})")
+    if ctx.departure_city:
+        city = msg.CITY_NAMES["en"][ctx.departure_city] if en else msg.CITY_FROM_RU[ctx.departure_city]
+        alts = [msg.CITY_NAMES["en"][c] if en else msg.CITY_FROM_RU[c] for c in ctx.departure_alt_cities]
+        if en:
+            parts.append(f"departing {city}" + (f" (also checking {', '.join(alts)})" if alts else ""))
+        else:
+            parts.append(f"вылет из {city}" + (f" (сравню с вылетом из {', '.join(alts)})" if alts else ""))
+    if ctx.latest_check_in and ctx.check_in:
+        parts.append(f"arrival no later than {msg.date_label('en', ctx.latest_check_in)}" if en
+                     else f"прилёт не позже {msg.date_label('ru', ctx.latest_check_in)}")
+    if ctx.budget_kzt:
+        parts.append(f"{_money(ctx.budget_kzt)} ₸")
+    if ctx.excluded_countries:
+        parts.append(("not " if en else "без: ") + _names("en" if en else "ru", ctx.excluded_countries))
+    wishes = {"warm": ("warm sea", "тёплое море"), "calm": ("no strong wind", "без сильного ветра"),
+              "swim": ("swimming", "купание"), "city": ("city programme", "городская программа")}
+    wish_text = [wishes[w][0 if en else 1] for w in ctx.wishes if w in wishes]
+    if wish_text:
+        parts.append(", ".join(wish_text))
+    if not parts:
+        return ""
+    return ("Noted: " if en else "Принято: ") + "; ".join(parts) + "."
+
+
+def _months_of(ctx: TravelContext, today: date) -> list[int]:
+    if ctx.new_year and ctx.check_in is None:
+        return [12, 1]
+    if ctx.check_in:
+        end = ctx.check_in + timedelta(days=max(0, (ctx.nights or 7) - 1))
+        months = [ctx.check_in.month]
+        if end.month != ctx.check_in.month:
+            months.append(end.month)
+        return months
+    if ctx.travel_month:
+        return [ctx.travel_month]
+    return [(today + timedelta(days=60)).month]
+
+
+def _score(dest: kb.Dest, months: list[int], ctx: TravelContext) -> float:
+    s = 2.0 * kb.month_score(dest, months)
+    calm = kb.calm_score(dest, months)
+    s += calm * (1.4 if "calm" in ctx.wishes else 0.4)
+    if "city" in ctx.wishes:
+        s += dest.city * (2.5 if "sea" in ctx.wishes else 1.3)
+    if ctx.children:
+        s += dest.family * 0.6
+    if kb.month_score(dest, months) < 2 and ({"warm", "swim"} & set(ctx.wishes)):
+        s -= 3.0
+    s -= 0.15 * dest.tier
+    return s
+
+
+def recommend_destinations(ctx: TravelContext, today: date, *, limit: int = 3) -> list[kb.Dest]:
+    months = _months_of(ctx, today)
+    excluded = set(ctx.excluded_countries)
+    pool = [kb.DESTINATIONS[k] for k in kb.RECOMMENDABLE if kb.DESTINATIONS[k].country not in excluded]
+    ranked = sorted(pool, key=lambda d: -_score(d, months, ctx))
+    floor = 1 if "city" in ctx.wishes else 2                 # sea + city: a cool-sea city break still qualifies
+    good = [d for d in ranked if kb.month_score(d, months) >= floor]
+    chosen = good[:limit] if len(good) >= 2 else ranked[:limit]
+    # keep the list varied: one entry per country
+    seen: set[str] = set()
+    unique = []
+    for d in chosen + ranked:
+        if d.country in seen:
+            continue
+        seen.add(d.country or d.key)
+        unique.append(d)
+        if len(unique) >= limit:
+            break
+    if ctx.budget_kzt and unique and not any(d.tier == 1 for d in unique):
+        cheap = next((d for d in ranked if d.tier == 1 and kb.month_score(d, months) >= 1 and d not in unique), None)
+        if cheap is not None:                                  # a budget was given: always offer one budget-friendly option
+            unique = [*unique[:limit - 1], cheap]
+    return unique
+
+
+def _period_label(ctx: TravelContext, lang: str) -> str:
+    en = _lg(lang) == "en"
+    if ctx.new_year and ctx.check_in is None:
+        return "over New Year" if en else "на Новый год"
+    month = _months_of(ctx, date.today())[0]
+    return f"in {_EN_MONTH[month - 1]}" if en else f"в {_RU_PREP[month - 1]}"
+
+
+def _why_not_lines(ctx: TravelContext, today: date, lang: str) -> str:
+    """Short expert confirmation for places the client doubted (excluded) when their season really is cool/windy."""
+    en = _lg(lang) == "en"
+    months = _months_of(ctx, today)
+    lines = []
+    for country in ctx.excluded_countries:
+        for key in kb.COUNTRY_TO_KEYS.get(country, ())[:1]:
+            d = kb.DESTINATIONS[key]
+            if kb.month_score(d, months) < 2:
+                note = kb.note_for(d, months[0], "en" if en else "ru")
+                lines.append(f"{d.en if en else d.ru}: {note}" if note else (d.en if en else d.ru))
+    if not lines:
+        return ""
+    head = "You are right to doubt these for your dates — " if en else "Ваши сомнения по этим направлениям оправданны: "
+    return head + "; ".join(lines) + "."
+
+
+def _recommendation_block(ctx: TravelContext, today: date, lang: str, probe: Optional[Probe]) -> tuple[str, list[kb.Dest]]:
+    en = _lg(lang) == "en"
+    recs = recommend_destinations(ctx, today)
+    months = _months_of(ctx, today)
+    period = _period_label(ctx, lang)
+    wish_ru, wish_en = [], []
+    if "warm" in ctx.wishes or "swim" in ctx.wishes:
+        wish_ru.append("тёплое море для купания"); wish_en.append("a warm sea for swimming")
+    if "calm" in ctx.wishes:
+        wish_ru.append("без сильного ветра"); wish_en.append("no strong wind")
+    if "city" in ctx.wishes and "sea" in ctx.wishes:
+        wish_ru.append("море и город"); wish_en.append("sea and city")
+    head = (f"For your dates ({period})" + (f" and wishes — {', '.join(wish_en)} —" if wish_en else "") + " I would look at:") if en else (
+        f"С учётом сезона ({period})" + (f" и ваших пожеланий — {', '.join(wish_ru)} —" if wish_ru else "") + " я бы рассматривал:")
+    lines = []
+    for i, d in enumerate(recs, 1):
+        note = kb.note_for(d, months[0], "en" if en else "ru")
+        pitch = d.pitch_en if en else d.pitch_ru
+        price = ""
+        if probe and d.priced and d.country:
+            value = probe(d.country, ctx)
+            if value:
+                price = (f" Package from {_money(value)} ₸ for your party." if en else f" Пакет от {_money(value)} ₸ на вашу компанию.")
+        extra = ""
+        if not d.priced:
+            extra = (" Automatic pricing for this resort is not available yet — a manager will pick hotels by hand." if en
+                     else " Автоматический расчёт по этому курорту пока недоступен — отели подберёт менеджер.")
+        lines.append(f"{i}. {d.en if en else d.ru} — {note + '; ' if note else ''}{pitch}.{price}{extra}")
+    return head + "\n" + "\n".join(lines), recs
+
+
+def _missing_after_choice(ctx: TravelContext) -> list[str]:
+    return [m for m in ctx.blocking_missing_fields() if m not in ("destination_country", "children_ages")]
+
+
+_ASK_ITEMS = {
+    "ru": {"check_in": "даты вылета (хотя бы приблизительные)", "nights": "сколько ночей", "adults": "сколько взрослых летит"},
+    "en": {"check_in": "departure dates (approximate is fine)", "nights": "how many nights", "adults": "how many adults are travelling"},
+}
+
+
+def follow_up(ctx: TravelContext, lang: str, *, asking_destination: bool, budget_hint: bool = True, recs_shown: bool = True) -> str:
+    """One natural question; never the old template. Mentions only what is still unknown, at most three things."""
+    en = _lg(lang) == "en"
+    lg = "en" if en else "ru"
+    asks = [_ASK_ITEMS[lg][m] for m in _missing_after_choice(ctx)]
+    if "children_ages" in ctx.blocking_missing_fields():
+        n = ctx.children - len(ctx.children_ages)
+        asks.append((f"the age of {'each child' if n > 1 else 'the child'}" if en else ("возраст каждого ребёнка" if n > 1 else "возраст ребёнка")))
+    pieces = []
+    if asking_destination and recs_shown:
+        pieces.append("Which of these appeals to you most?" if en else "Какое из направлений вам ближе?")
+    elif asking_destination:
+        pieces.append("Which destination should we look at? Tell me and I will price a package right away." if en
+                      else "В каком направлении посмотрим? Назовите — и я сразу посчитаю пакет.")
+    if asks:
+        pieces.append(("To price a package, please also tell me: " if en else "Чтобы посчитать пакет, подскажите ещё: ") + "; ".join(asks) + ".")
+    elif asking_destination and recs_shown:
+        pieces.append("Tell me and I will price the packages right away." if en else "Скажите — и я сразу посчитаю пакеты.")
+    if budget_hint and ctx.budget_kzt is None and not asks:
+        pieces.append("You can skip the budget: I will show options in different price segments and then narrow them down."
+                      if en else "Бюджет можно не называть — покажу варианты в разных ценовых сегментах, а потом сузим подборку.")
+    return " ".join(pieces)
+
+
+def destination_comment(ctx: TravelContext, today: date, lang: str) -> str:
+    en = _lg(lang) == "en"
+    if not ctx.destination_country:
+        return ""
+    keys = kb.COUNTRY_TO_KEYS.get(ctx.destination_country, ())
+    if not keys:
+        return ""
+    d = kb.DESTINATIONS[keys[0]]
+    if ctx.destination_city:
+        for key in keys:
+            if kb.DESTINATIONS[key].city_name == ctx.destination_city:
+                d = kb.DESTINATIONS[key]
+    months = _months_of(ctx, today)
+    note = kb.note_for(d, months[0], "en" if en else "ru")
+    if not note:
+        return ""
+    period = _period_label(ctx, lang)
+    return f"{d.en if en else d.ru} {period}: {note}."
+
+
+def transfer_block(ctx: TravelContext, sig: Signals, lang: str) -> str:
+    en = _lg(lang) == "en"
+    hubs = sig.hubs or ([ctx.transfer_hub] if ctx.transfer_hub else ["istanbul", "dubai"])
+    dest_key = ctx.interest_destination or sig.interest
+    dest = kb.DESTINATIONS[dest_key] if dest_key else None
+    origin = (msg.CITY_NAMES["en"][ctx.departure_city] if en else msg.CITY_FROM_RU[ctx.departure_city]) if ctx.departure_city else (
+        "Astana or Almaty" if en else "Астаны или Алматы")
+    target = (dest.en if en else dest.ru) if dest else (_names(lang, [ctx.destination_country]) if ctx.destination_country else ("your destination" if en else "место назначения"))
+    lines = []
+    for key in hubs:
+        h = kb.HUBS[key]
+        lines.append(f"• {h.en if en else h.ru}: {h.en_text if en else h.ru_text}.")
+    if en:
+        head = f"A connection on the way from {origin} to {target} works like this:"
+        tail = ("In general: book it as ONE ticket (through-checked baggage and protection if the first flight is late); allow 3+ hours if you must change "
+                "tickets yourself. Exact timetables and fares change, so a manager will verify them before booking.")
+    else:
+        head = f"Как устроена стыковка по пути из {origin} в {target}:"
+        tail = ("Общее правило: лучше брать единым билетом (сквозной багаж и защита, если первый рейс опоздает); если билеты раздельные — закладывайте от 3 часов. "
+                "Расписание и цены меняются, поэтому менеджер проверит их перед бронированием.")
+    pieces = [head, *lines, tail]
+    if dest is not None and dest.country is None:
+        pieces.append(("Packages to this destination are not in the automatic search yet — a manager will price them by hand; "
+                       "for an instant calculation I can show similar beach destinations.") if en else
+                      ("Пакеты на это направление пока не входят в автоматический расчёт — менеджер посчитает вручную; для мгновенного расчёта могу показать похожие пляжные направления."))
+    return "\n".join(pieces)
+
+
+def transfer_question(ctx: TravelContext, sig: Signals, lang: str) -> str:
+    en = _lg(lang) == "en"
+    if len(sig.hubs) >= 2 or not (sig.hubs or ctx.transfer_hub):
+        pair = (" or " if en else " или ").join((kb.HUBS[h].en if en else kb.HUBS[h].ru) for h in (sig.hubs or ["istanbul", "dubai"])[:3])
+        q = (f"Which hub do you prefer — {pair}? Cheaper or faster?" if en else f"Какой хаб вам ближе — {pair}? Важнее цена или скорость?")
+    else:
+        q = "Tell me when you plan to fly, and I will check that route." if en else "Скажите, когда планируете вылет, — проверю этот маршрут."
+    asks = [_ASK_ITEMS["en" if en else "ru"][m] for m in _missing_after_choice(ctx)]
+    if asks:
+        q += (" Also: " if en else " Также нужно: ") + "; ".join(asks) + "."
+    return q
+
+
+def meal_block(ctx: TravelContext, sig: Signals, lang: str) -> str:
+    en = _lg(lang) == "en"
+    keys: list[str] = []
+    for r in sig.meal_regions:
+        keys.extend(kb.ASIA_KEYS if r == "asia" else [r])
+    if not keys and ctx.destination_country:
+        keys = list(kb.COUNTRY_TO_KEYS.get(ctx.destination_country, ())[:1])
+    if not keys and ctx.interest_destination:
+        keys = [ctx.interest_destination]
+    asked_region = "asia" in sig.meal_regions
+    if not keys:
+        keys = ["antalya", "sharm", "dubai", "phuket", "phu_quoc", "maldives"]
+    seen: list[str] = []
+    for k in keys:
+        if k in kb.DESTINATIONS and k not in seen:
+            seen.append(k)
+    lines = [f"• {kb.DESTINATIONS[k].en if en else kb.DESTINATIONS[k].ru}: {kb.DESTINATIONS[k].meal_en if en else kb.DESTINATIONS[k].meal_ru}." for k in seen]
+    if asked_region:
+        head = ("Meals in Asia vary a lot — mostly breakfast (BB) or half board (HB), with real all-inclusive only in a few places:" if en
+                else "В Азии питание сильно отличается: чаще завтраки (BB) или полупансион (HB), а настоящий All Inclusive есть лишь в отдельных местах:")
+    else:
+        head = "Honestly about meals:" if en else "Честно про питание:"
+    tail = ("Meal plans change the total price, so tell me which one you want and I will re-price the package." if en
+            else "Питание меняет итоговую цену, поэтому скажите, какое нужно, — и я пересчитаю пакет.")
+    return "\n".join([head, *lines, tail])
+
+
+def _room_capacity(room) -> int:
+    nums = [int(x) for x in re.findall(r"\d+", str(room.capacity))]
+    return max(nums) if nums else 2
+
+
+def accommodation_block(ctx: TravelContext, sig: Signals, lang: str, catalog: list[Hotel], recs: list[kb.Dest]) -> str:
+    en = _lg(lang) == "en"
+    groups = ctx.rooms or []
+    adults = sum(g.adults for g in groups) or ctx.adults or 0
+    children = sum(g.children for g in groups) or ctx.children
+    total = adults + children
+    kind = ctx.accommodation or sig.accommodation or "two_rooms"
+    if groups and len(groups) > 1:
+        desc = " + ".join((f"{g.adults} adults" + (f" + {g.children} child" if g.children else "") if en else
+                           f"{g.adults} взр." + (f" + {g.children} реб." if g.children else "")) for g in groups)
+        intro = (f"Party of {total} in {len(groups)} rooms ({desc}). " if en else f"Состав: {total} гостей в {len(groups)} номерах ({desc}). ")
+    else:
+        intro = (f"Party of {total}. " if en else f"Состав: {total} гостей. ") if total else ""
+    countries = [ctx.destination_country] if ctx.destination_country else [d.country for d in recs if d.country]
+    need = [g.adults + g.children for g in groups] or [total]
+    picks: list[str] = []
+    for country in countries[:3]:
+        hotels = [h for h in catalog if h.country == country]
+        for h in hotels:
+            fit = None
+            if kind == "villa":
+                fit = next((r for r in h.rooms if ("villa" in r.name.lower() or "suite" in r.name.lower() or "bungalow" in r.name.lower())
+                            and _room_capacity(r) >= max(need)), None)
+            else:
+                rooms_sorted = sorted(h.rooms, key=_room_capacity)
+                chosen = []
+                for n in sorted(need, reverse=True):
+                    r = next((x for x in rooms_sorted if _room_capacity(x) >= n), None)
+                    if r is None:
+                        chosen = []
+                        break
+                    chosen.append(r)
+                fit = chosen[0] if chosen else None
+                if chosen and len(chosen) > 1:
+                    picks.append(f"{h.name} ({country}): " + " + ".join(r.name for r in chosen))
+                    break
+            if fit is not None and kind == "villa":
+                picks.append(f"{h.name} ({country}): {fit.name}")
+                break
+        if len(picks) >= 3:
+            break
+    over = total > MAX_GUESTS
+    if en:
+        text = intro + ("A villa gives you privacy and one shared space; two rooms are cheaper and flexible for different sleeping needs. " if kind == "villa"
+                        else "Two adjoining rooms keep everyone close but let each group sleep comfortably. ")
+        text += "Examples from our selection:\n" + "\n".join(f"• {p}" for p in picks) if picks else "A manager will confirm availability of villas and connecting rooms for this party."
+        if over:
+            text += f"\nOne request holds up to {MAX_GUESTS} guests; larger parties are arranged by a manager."
+        text += "\nFinal room allocation and adjoining rooms are confirmed by a manager when booking."
+    else:
+        text = intro + ("Вилла даёт приватность и общую зону; два номера — дешевле и удобнее, если у групп разный режим. " if kind == "villa"
+                        else "Два смежных номера позволяют разместить обе группы рядом и с комфортом. ")
+        text += ("Примеры из нашей подборки:\n" + "\n".join(f"• {p}" for p in picks)) if picks else "Наличие вилл и смежных номеров для такого состава подтвердит менеджер."
+        if over:
+            text += f"\nВ одной заявке — до {MAX_GUESTS} гостей; большие компании менеджер оформляет вручную."
+        text += "\nИтоговое размещение и смежные номера менеджер подтверждает при бронировании."
+    return text
+
+
+def flexibility_note(ctx: TravelContext, lang: str, compare: list[tuple[str, int]], date_compare: list[tuple[date, int]], base_price: int,
+                     base_city: str) -> str:
+    en = _lg(lang) == "en"
+    parts = []
+    for city, price in compare:
+        city_name = msg.CITY_NAMES["en"][city] if en else msg.CITY_FROM_RU[city]
+        delta = base_price - price
+        if delta > 0:
+            parts.append((f"departing {city_name} is cheaper by {_money(delta)} ₸" if en else f"вылет из {city_name} дешевле на {_money(delta)} ₸"))
+        elif delta < 0:
+            parts.append((f"departing {city_name} costs {_money(-delta)} ₸ more" if en else f"вылет из {city_name} дороже на {_money(-delta)} ₸"))
+        else:
+            parts.append((f"{city_name} costs the same" if en else f"из {city_name} стоимость такая же"))
+    for d, price in date_compare:
+        delta = base_price - price
+        label = msg.date_label("en" if en else "ru", d)
+        if delta > 0:
+            parts.append(f"arriving on {label} saves {_money(delta)} ₸" if en else f"заезд {label} выгоднее на {_money(delta)} ₸")
+        elif delta < 0:
+            parts.append(f"arriving on {label} costs {_money(-delta)} ₸ more" if en else f"заезд {label} дороже на {_money(-delta)} ₸")
+        else:
+            parts.append(f"{label}: the same price" if en else f"{label}: цена такая же")
+    if not parts:
+        return ""
+    head = "Flexibility check for the top option: " if en else "Сравнил гибкие варианты для главной рекомендации: "
+    return head + "; ".join(parts) + "."
+
+
+def meal_reality_note(ctx: TravelContext, lang: str) -> str:
+    """When the client wants all-inclusive in a place where it is not the norm, say so before they are surprised."""
+    en = _lg(lang) == "en"
+    if ctx.meal_plan not in ("AI", "UAI") or not ctx.destination_country:
+        return ""
+    keys = kb.COUNTRY_TO_KEYS.get(ctx.destination_country, ())
+    if not keys:
+        return ""
+    d = kb.DESTINATIONS[keys[0]]
+    if d.real_ai:
+        return ""
+    return (f"A word on meals: {d.en} — {d.meal_en}." if en else f"Про питание: {d.ru} — {d.meal_ru}.")
+
+
+# ── orchestration helper ─────────────────────────────────────────────────────
+def advise(
+    ctx: TravelContext, sig: Signals, lang: str, today: date, *, catalog: list[Hotel], probe: Optional[Probe],
+    searching: bool,
+) -> Optional[Advice]:
+    """Reply parts for the turn, or None when the generic flow is enough (a plain fully-specified request).
+
+    `searching` is True when a hotel search will run (destination, dates, nights and party are known)."""
+    adv = Advice()
+    asking_destination = ctx.destination_country is None and not searching
+
+    alternatives_shown = False
+    if sig.asks_transfer:
+        adv.tags.append("transfer")
+        adv.before.append(transfer_block(ctx, sig, lang))
+        adv.handles_unsupported = True
+        if (ctx.interest_destination and not ctx.destination_country and not _missing_after_choice(ctx)
+                and "children_ages" not in ctx.blocking_missing_fields()):
+            # everything but the (advice-only) destination is known: offer calculable alternatives instead of asking again
+            text, recs = _recommendation_block(ctx, today, lang, probe)
+            adv.before.append(text)
+            alternatives_shown = True
+    if sig.asks_meal:
+        adv.tags.append("meal")
+        adv.before.append(meal_block(ctx, sig, lang))
+    recs: list[kb.Dest] = []
+    if ctx.accommodation or sig.accommodation:
+        adv.tags.append("accommodation")
+        _recs = recommend_destinations(ctx, today) if not ctx.destination_country else []
+        recs = _recs
+        adv.before.append(accommodation_block(ctx, sig, lang, catalog, recs))
+    if asking_destination and not sig.asks_transfer and not sig.asks_meal and not (ctx.accommodation or sig.accommodation):
+        adv.tags.append("recommendation")
+        text, recs = _recommendation_block(ctx, today, lang, probe)
+        why = _why_not_lines(ctx, today, lang)
+        adv.before.append((why + "\n" if why else "") + text)
+    elif asking_destination and not sig.asks_transfer and (sig.asks_meal or ctx.accommodation or sig.accommodation) and not recs:
+        pass
+    if searching:
+        comment = destination_comment(ctx, today, lang) if ctx.wishes or sig.months or sig.new_year else ""
+        if comment and not adv.tags:
+            adv.tags.append("season_note")
+            adv.before.append(comment)
+
+    if not adv.tags:
+        return None
+    adv.handles_unsupported = adv.handles_unsupported or bool(sig.interest)
+
+    if not searching:
+        pieces = [summary(ctx, lang), *adv.before]
+        if alternatives_shown:
+            pieces.append(follow_up(ctx, lang, asking_destination=True, budget_hint=False))
+        elif sig.asks_transfer:
+            pieces.append(transfer_question(ctx, sig, lang))
+        elif asking_destination and "recommendation" in adv.tags:
+            pieces.append(follow_up(ctx, lang, asking_destination=True))
+        else:
+            pieces.append(follow_up(ctx, lang, asking_destination=asking_destination, budget_hint=False, recs_shown=False))
+        adv.incomplete = "\n\n".join(p for p in pieces if p)
+    return adv

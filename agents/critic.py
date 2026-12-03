@@ -12,6 +12,7 @@ from datetime import date
 from typing import Optional
 
 import pricing_engine as pe
+from agents import advisor
 from agents import messages as msg
 from agents.optimizer import OptimizerResult
 from schemas import (
@@ -108,34 +109,33 @@ class PydanticCriticAndValidatorAgent:
         meta: PipelineMeta,
         today: date,
         departure_assumed: bool,
+        advice: Optional["advisor.Advice"] = None,
     ) -> AltoliteItineraryResponse:
+        if advice is not None and advice.handles_unsupported:
+            issues = [i for i in issues if i.code != "unsupported_destination"]
         issues_out = self._issues_out(lang, issues)
         issue_lines = [i.message for i in issues_out]
+        if advice is not None:
+            meta = meta.model_copy(update={"advisory": list(advice.tags)})
         prompts = msg.seasonal_prompts(lang, today)
         disclaimer = msg.T[lang]["disclaimer"]
         base = dict(lang=lang, slots=context, issues=issues_out, prompts=prompts, disclaimer=disclaimer, meta=meta, today=today)
 
-        # 1) not enough information to search
+        # 1) not enough information to search: advice or one natural question, never a form with blanks
         if result is None:
             missing = context.missing_fields()
-            lines = list(issue_lines)
-            unsupported = any(i.code == "unsupported_destination" for i in issues)
-            understood = self._understood(lang, context)
-            if understood:
-                lines.append(understood)
-            ask: list[str] = [m for m in missing if m != "children_ages"]
-            if unsupported:
-                ask = [m for m in ask if m != "destination_country"]
-            if "children_ages" in missing:
-                lines.append(msg.render(lang, "ask_children_ages", n=context.children))
-            if ask:
-                if ask == ["destination_country"] and not unsupported:
-                    lines.append(msg.render(lang, "ask_destination", list=msg.country_list(lang)))
-                else:
-                    items = ", ".join(msg.FIELD_LABELS[lang][m] for m in _BLOCKING_MISSING_ORDER if m in ask)
-                    lines.append(msg.render(lang, "ask_missing", items=items))
-            reply = "\n".join(lines) or msg.T[lang]["greeting"]
-            return self._response(state="INCOMPLETE", reply=reply, missing_fields=missing, **base)
+            blocking = context.blocking_missing_fields()
+            if advice is not None and advice.incomplete:
+                reply = "\n".join([*issue_lines, advice.incomplete])
+            else:
+                unsupported = any(i.code == "unsupported_destination" for i in issues)
+                summary = advisor.summary(context, lang)
+                question = advisor.follow_up(
+                    context, lang, asking_destination="destination_country" in blocking and not unsupported, budget_hint=False)
+                if "destination_country" in blocking and unsupported:
+                    question = (msg.render(lang, "ask_destination", list=msg.country_list(lang)) + " " + question).strip()
+                reply = "\n".join(p for p in [*issue_lines, summary, question] if p)
+            return self._response(state="INCOMPLETE", reply=reply or msg.T[lang]["greeting"], missing_fields=missing, **base)
 
         # 2) budget cannot be met
         if result.status == "BUDGET_MISMATCH":
@@ -179,13 +179,24 @@ class PydanticCriticAndValidatorAgent:
             msg.render(lang, "complete_top", name=top.hotel_name, stars=top.stars, rating=top.rating,
                        total=msg.money(top.total_price_kzt)),
         ]
-        head = msg.render(lang, "complete_head", options=msg.options_label(lang, len(options)),
-                          budget=msg.money(context.budget_kzt or 0))
+        open_budget = context.budget_kzt is None
+        head = (msg.T[lang]["complete_head_open"] if open_budget else
+                msg.render(lang, "complete_head", options=msg.options_label(lang, len(options)),
+                           budget=msg.money(context.budget_kzt or 0)))
         # Paragraphs are separated by blank lines; the key facts are one "• label: value" bullet per line.
         reply_paragraphs: list[str] = []
         if issue_lines:
             reply_paragraphs.append("\n".join(issue_lines))
+        if advice is not None:
+            reply_paragraphs.extend(advice.before)
         reply_paragraphs.append(head + "\n\n" + "\n".join(f"• {line}" for line in bullets))
+        if open_budget and result.segments:
+            labels = {"optimal": msg.T[lang]["segment_optimal"], "comfort": msg.T[lang]["segment_comfort"], "premium": msg.T[lang]["segment_premium"]}
+            seg_lines = [f"• {labels[result.segments[o.id]]}: {o.hotel_name} ({o.stars}★, {msg.money(o.total_price_kzt)} ₸)".replace("★", msg.T[lang]["star_short"])
+                         for o in options if result.segments.get(o.id) in labels]
+            if seg_lines:
+                reply_paragraphs.append("\n".join(seg_lines))
+            reply_paragraphs.append(msg.T[lang]["open_budget_offer"])
         notes: list[str] = []
         if departure_assumed:
             city = (msg.CITY_FROM_RU if lang == "ru" else msg.CITY_NAMES[lang])[top.flight.departure_city]
@@ -196,6 +207,8 @@ class PydanticCriticAndValidatorAgent:
             notes.append(msg.render(lang, "note_relaxed", stars=context.stars_min))
         if notes:
             reply_paragraphs.append(" ".join(notes))
+        if advice is not None:
+            reply_paragraphs.extend(advice.after)
         meta = meta.model_copy(update={"relaxed": list(result.relaxed)})
         base["meta"] = meta
         return self._response(state="COMPLETE", reply="\n\n".join(reply_paragraphs), missing_fields=[], results=options, **base)

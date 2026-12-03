@@ -249,3 +249,53 @@ textarea { min-height: 84px; resize: vertical; line-height: 1.45; }
   #fx-sync { justify-self: stretch; }
   .filter-label { min-width: 100%; }
 }
+
+/* ── agent cabinet (inside a lead card) and directories ──────────────────── */
+.agent { border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; overflow: hidden; }
+.agent-toggle { width: 100%; min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border: 0; background: var(--slate-soft); color: var(--ink); text-align: left; }
+.agent-toggle > .icon { color: var(--muted); transition: transform 0.15s; }
+.agent.open .agent-toggle > .icon { transform: rotate(180deg); }
+.agent-title { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; min-width: 0; }
+.agent-title small { grid-column: 2; color: var(--muted); font-weight: 500; font-size: 0.78rem; overflow-wrap: anywhere; }
+.agent-body { display: grid; gap: 12px; padding: 14px; }
+.agent-body h4 { margin: 6px 0 0; font-size: 0.95rem; }
+.agent-body[hidden] { display: none; }
+.agent-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.agent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.agent-actions .btn { flex: 0 1 auto; }
+.agent-body input, .agent-form input, .operator-row input { width: 100%; min-height: var(--tap); padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: #fff; color: var(--ink); font-size: 16px; }
+.agent-body input:focus, .agent-form input:focus, .operator-row input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.18); }
+.op-license { margin: 0; display: flex; align-items: flex-start; gap: 8px; font-size: 0.86rem; }
+.op-license.ok { color: var(--green); font-weight: 600; }
+.op-license.warn { color: var(--amber); font-weight: 600; background: var(--amber-soft); padding: 8px 10px; border-radius: 10px; }
+.op-license .icon { margin-top: 2px; }
+.tourists { display: grid; gap: 10px; }
+.tourist-row { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; display: grid; gap: 8px; background: var(--bg); }
+.tourist-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tourist-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.btn-sm { min-height: var(--tap); padding: 6px 12px; font-size: 0.85rem; }
+.docs { display: grid; gap: 8px; }
+.doc-item { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.doc-thumb { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 10px; background: var(--slate-soft); overflow: hidden; color: var(--muted); }
+.doc-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.doc-meta { display: grid; gap: 2px; min-width: 0; }
+.doc-meta a { overflow-wrap: anywhere; font-weight: 600; color: var(--ink); }
+.doc-meta small { color: var(--muted); }
+.doc-item .btn.confirm { background: var(--red); color: #fff; border-color: var(--red); gap: 6px; }
+.upload-btn { cursor: pointer; }
+.agent-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.agent-form .wide { grid-column: 1 / -1; }
+.operators { display: grid; gap: 10px; }
+.operator-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) 140px auto; gap: 10px; align-items: end; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; }
+.op-dd .dd-btn { width: 100%; }
+@media (max-width: 900px) {
+  .tourist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .operator-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .operator-row .btn { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .agent-grid, .agent-form { grid-template-columns: 1fr; }
+  .agent-actions .btn { flex: 1 1 100%; }
+  .tourist-grid { grid-template-columns: 1fr; }
+  .operator-row { grid-template-columns: 1fr; }
+}

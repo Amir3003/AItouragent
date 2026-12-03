@@ -62,6 +62,7 @@ class OptimizerResult:
     min_required_kzt: int = 0
     cheapest_hotel: str = ""
     relaxed: list[str] = field(default_factory=list)
+    segments: dict[str, str] = field(default_factory=dict)      # hotel id -> optimal | comfort | premium | extra (no-budget mode)
 
 
 def _pref_score(hotel: Hotel, prefs: tuple[str, ...], city: Optional[str]) -> int:
@@ -97,6 +98,24 @@ class RouteAndBudgetOptimizerAgent:
 
     def hotel_by_id(self, hotel_id: str) -> Optional[Hotel]:
         return next((h for h in self.catalog if h.id == hotel_id), None)
+
+    # ── light-weight indicative quotes for the consultant (no cards, no live calls) ──
+    def cheapest_package(self, c: SearchCriteria) -> Optional[int]:
+        """Lowest indicative package price (flight + hotel + meals) for the country, or None without candidates."""
+        totals = [self._indicative_total(h, c) for h in self.catalog if h.country == c.country and h.max_guests >= c.guests]
+        return min(totals) if totals else None
+
+    def quote_total(self, hotel_id: str, c: SearchCriteria) -> Optional[int]:
+        hotel = self.hotel_by_id(hotel_id)
+        return self._indicative_total(hotel, c) if hotel else None
+
+    def _indicative_total(self, hotel: Hotel, c: SearchCriteria) -> int:
+        quote = pe.price_package(
+            hotel, origin=c.origin, check_in=c.check_in, nights=c.nights, adults=c.adults,
+            children_ages=list(c.children_ages), meal_plan=c.meal_plan or hotel.base_meal, room_id=None,
+            kzt_per_usd=self.kzt_per_usd, fare_per_adult_kzt=None,
+        )
+        return quote.total_price_kzt
 
     # ── main entries ─────────────────────────────────────────────────────────
     async def arun(self, c: SearchCriteria, today: Optional[date] = None, *, budget_s: Optional[float] = None) -> OptimizerResult:
@@ -153,6 +172,9 @@ class RouteAndBudgetOptimizerAgent:
             )
             priced.append((hotel, quote))
 
+        if c.budget_kzt <= 0:
+            return self._segment_result(priced, c, today, fares, rates)
+
         within = [(h, q) for h, q in priced if q.total_price_kzt <= c.budget_kzt]
         if not within:
             cheapest_hotel, cheapest = min(priced, key=lambda hq: hq[1].total_price_kzt)
@@ -174,6 +196,34 @@ class RouteAndBudgetOptimizerAgent:
         picked = self._diversify(ranked)
         options = self._to_options(picked, c, today, fares, rates)
         return OptimizerResult("OK", options=options, relaxed=relaxed)
+
+    def _segment_result(self, priced: list, c: SearchCriteria, today: date, fares, rates) -> OptimizerResult:
+        """No budget given: 3–5 options spread over the price range (optimal / comfort / premium), never a dead end."""
+        pool = priced
+        relaxed: list[str] = []
+        if c.stars_min:
+            strict = [(h, q) for h, q in priced if h.stars >= c.stars_min]
+            if len(strict) >= 3:
+                pool = strict
+            else:
+                relaxed.append("stars_min")
+        ordered = sorted(pool, key=lambda hq: (hq[1].total_price_kzt, -hq[0].rating))
+        n = len(ordered)
+        idx = [0, n // 2, n - 1] + ([n // 4, (3 * n) // 4] if n >= 5 else [])
+        chosen: list[int] = []
+        for i in idx:
+            if i not in chosen:
+                chosen.append(i)
+        chosen.sort()
+        picked = [ordered[i] for i in chosen]
+        segments: dict[str, str] = {}
+        for i in chosen:
+            hotel = ordered[i][0]
+            segments[hotel.id] = "optimal" if i == 0 else "premium" if i == n - 1 else "comfort" if i == n // 2 else "extra"
+        options = self._to_options(picked, c, today, fares, rates)
+        badge_for = {"optimal": "best_value", "comfort": "recommended", "premium": "ultra_luxury"}
+        options = [o.model_copy(update={"badge": badge_for.get(segments.get(o.id, ""), o.badge)}) for o in options]
+        return OptimizerResult("OK", options=options, relaxed=relaxed, segments=segments)
 
     @staticmethod
     def _diversify(ranked: list) -> list:

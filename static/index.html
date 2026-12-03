@@ -19,7 +19,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20261203-14">
+  <link rel="stylesheet" href="/static/styles.css?v=20261204-1">
 </head>
 
 <body>
@@ -154,7 +154,7 @@
           </label>
           <label>
             <span data-i18n="booking_label_phone">WhatsApp / mobile phone (with country code)</span>
-            <input id="guest-phone" name="phone" required inputmode="tel" autocomplete="tel" maxlength="20" placeholder="+7 777 123 45 67">
+            <input id="guest-phone" name="phone" required type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="+7 (7XX) XXX-XX-XX" aria-describedby="booking-error">
           </label>
           <fieldset class="passport-field">
             <legend data-i18n="passport_label">Foreign passports</legend>
@@ -177,7 +177,45 @@
         <div class="success-check" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" width="1em" height="1em" focusable="false"><path d="M3.2 8.4l3 3 6.6-6.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         <h2 data-i18n="booking_success_title">Request received</h2>
         <p id="booking-success-text" class="booking-success-text" data-i18n="booking_success_desc">A manager will contact you to confirm the tariff, seats and rooms.</p>
+        <button id="passport-open" class="primary-cta full hidden" type="button" data-i18n="pp_open">Fill in passport details for the contract</button>
         <button id="success-close" class="secondary-cta" type="button" data-i18n="booking_success_close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Passport data for the contract (optional, after the request was sent) -->
+  <div id="passport-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="passport-title">
+    <div class="booking-modal passport-modal">
+      <button class="close-button" type="button" data-close-modal="passport-modal" aria-label="Close">×</button>
+      <div id="passport-form-view">
+        <span class="eyebrow amber" data-i18n="pp_eyebrow">OPTIONAL · FOR THE CONTRACT</span>
+        <h2 id="passport-title" data-i18n="pp_title">Passport details</h2>
+        <p class="passport-hint" data-i18n="pp_hint">The manager uses these details to prepare the contract and the booking. Fill in only what you can now; you can skip this step.</p>
+        <form id="passport-form" novalidate>
+          <label>
+            <span data-i18n="pp_iin">Customer IIN (12 digits)</span>
+            <input id="pp-iin" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000000000000">
+          </label>
+          <label>
+            <span data-i18n="pp_address">Customer address</span>
+            <input id="pp-address" maxlength="300" autocomplete="street-address" placeholder="Astana, ..." data-i18n-placeholder="pp_address_ph">
+          </label>
+          <div id="pp-tourists" class="pp-tourists"></div>
+          <div class="pp-files">
+            <label class="secondary-cta pp-file-btn" for="pp-files"><span data-i18n="pp_files">Attach passport photos or scans</span></label>
+            <input id="pp-files" class="visually-hidden" type="file" accept="image/*,application/pdf,.pdf,.heic" multiple>
+            <ul id="pp-file-list" class="pp-file-list"></ul>
+            <p class="passport-hint small" data-i18n="pp_files_hint">JPG, PNG, WEBP, HEIC or PDF, up to 8 MB each.</p>
+          </div>
+          <p id="pp-error" class="booking-error hidden" role="alert"></p>
+          <button id="pp-submit" class="primary-cta full" type="submit"><span data-i18n="pp_submit">Send passport details</span></button>
+        </form>
+      </div>
+      <div id="passport-done" class="booking-success hidden">
+        <div class="success-check" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" width="1em" height="1em" focusable="false"><path d="M3.2 8.4l3 3 6.6-6.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <h2 data-i18n="pp_done_title">Details received</h2>
+        <p class="booking-success-text" data-i18n="pp_done_text">Thank you. The manager will prepare the contract and contact you.</p>
+        <button class="secondary-cta" type="button" data-close-modal="passport-modal" data-i18n="booking_success_close">Close</button>
       </div>
     </div>
   </div>
@@ -223,8 +261,9 @@
     </figure>
   </div>
 
-  <script src="/static/i18n.js?v=20261203-14"></script>
-  <script src="/static/app.js?v=20261203-14"></script>
+  <script src="/static/phone.js?v=20261204-1"></script>
+  <script src="/static/i18n.js?v=20261204-1"></script>
+  <script src="/static/app.js?v=20261204-1"></script>
 </body>
 
 </html>

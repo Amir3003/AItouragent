@@ -25,15 +25,16 @@
   const IATA = { Astana: 'NQZ', Almaty: 'ALA', Shymkent: 'CIT', Aktau: 'SCO', Aktobe: 'AKX', Karaganda: 'KGF' };
   const statusLabel = (id) => (STATUSES.find((s) => s.id === id) || STATUSES[0]).label;
 
-  const state = { leads: [], stats: null, status: 'all', grade: 'all', q: '', hotels: [], hotelQ: '', rates: null, loadedCatalog: false };
+  const state = { leads: [], stats: null, status: 'all', grade: 'all', q: '', hotels: [], hotelQ: '', rates: null, loadedCatalog: false, operators: [], agency: null, openAgent: new Set(), docs: {} };
 
   // ── API ──────────────────────────────────────────────────────────────────
   class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
   async function api(path, { method = 'GET', body } = {}) {
+    const raw = typeof Blob !== 'undefined' && body instanceof Blob;          // a file: sent as is, the server reads its real type
     const res = await fetch(path, {
       method, credentials: 'same-origin',
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: body === undefined ? undefined : { 'Content-Type': raw ? 'application/octet-stream' : 'application/json' },
+      body: body === undefined ? undefined : (raw ? body : JSON.stringify(body)),
     });
     let data = null;
     try { data = await res.json(); } catch (_) { /* empty body */ }
@@ -123,7 +124,7 @@
   async function loadLeads() {
     try {
       const data = await api('/api/admin/leads');
-      state.leads = data.leads; state.stats = data.stats;
+      state.leads = data.leads; state.stats = data.stats; state.operators = data.operators || [];
       renderKpis(); renderFilters(); renderLeads();
     } catch (ex) { fail(ex); }
   }
@@ -162,6 +163,7 @@
     });
   }
 
+  const phoneText = (l) => (window.AltolitePhone && l.phone_digits ? window.AltolitePhone.display(l.phone_digits) : l.phone);
   const fact = (ic, label, value, sub = '') => `<div class="fact"><dt>${icon(ic)}${esc(label)}</dt><dd>${value}${sub ? `<small>${sub}</small>` : ''}</dd></div>`;
 
   function leadHtml(l) {
@@ -174,7 +176,7 @@
           <div class="lead-who">
             <div class="lead-name">${esc(l.client_name)} <span class="chip chip-${esc(l.lead_grade)}">${esc((l.lead_grade || 'warm').toUpperCase())}</span></div>
             <div class="lead-contact">
-              <a href="tel:+${esc(l.phone_digits)}">${icon('i-phone')}${esc(l.phone)}</a>
+              <a href="tel:+${esc(l.phone_digits)}">${icon('i-phone')}${esc(phoneText(l))}</a>
               <span>Вылет: ${city}</span>
             </div>
             <div class="lead-meta">Заявка № ${l.id} · ${esc(ruDateTime(l.created_at))}${l.updated_at ? ` · изменена ${esc(ruDateTime(l.updated_at))}` : ''}</div>
@@ -191,6 +193,7 @@
         </dl>
         ${l.passport_warning ? `<div class="alert">${icon('i-alert')}<span>Загранпаспорт действует меньше 6 месяцев после возвращения${l.passport_notes ? ` — ${esc(l.passport_notes)}` : ''}. Нужно уточнить документы.</span></div>` : ''}
         ${l.comment ? `<div class="comment"><b>Комментарий клиента:</b> ${esc(l.comment)}</div>` : ''}
+        ${agentHtml(l)}
         <div class="note-block">
           <label class="field"><span class="field-label">Заметка менеджера</span>
             <textarea maxlength="2000" data-note placeholder="Например: созвонились, ждём ответ по датам">${esc(l.manager_note || '')}</textarea></label>
@@ -265,12 +268,220 @@
     }
   });
 
+
+  // ── agent cabinet: operator, tourists, passport scans, contract ─────────
+  const AGENT_LABELS = { last_name: 'Фамилия (латиницей)', first_name: 'Имя (латиницей)', birth_date: 'Дата рождения', passport_number: '№ паспорта', passport_issue_date: 'Дата выдачи', passport_expiry_date: 'Действителен до', citizenship: 'Гражданство' };
+  const TOURIST_FIELDS = Object.keys(AGENT_LABELS);
+  const DATE_FIELDS = ['birth_date', 'passport_issue_date', 'passport_expiry_date'];
+  const fileSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} МБ` : `${Math.max(1, Math.round(n / 1024))} КБ`);
+
+  function maskDate(value) {                       // 17051990 -> 17.05.1990
+    const d = String(value).replace(/\D/g, '').slice(0, 8);
+    return [d.slice(0, 2), d.slice(2, 4), d.slice(4, 8)].filter(Boolean).join('.');
+  }
+  const isoToRu = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : (iso || ''));
+
+  const operatorDropdown = (l) => {
+    const current = state.operators.find((o) => o.name === l.tour_operator);
+    return `
+      <div class="dd op-dd" data-lead="${l.id}">
+        <button class="dd-btn" type="button" aria-haspopup="listbox" aria-expanded="false" data-dd-toggle>
+          <span class="dd-label">${current ? esc(current.name) : '<span class="muted">Выберите туроператора</span>'}</span>${icon('i-chevron')}
+        </button>
+        <div class="dd-menu" role="listbox" hidden>
+          ${state.operators.map((o) => `<button class="dd-item" type="button" role="option" aria-selected="${o.name === l.tour_operator}" data-op="${esc(o.name)}">${esc(o.name)}</button>`).join('')}
+        </div>
+      </div>`;
+  };
+
+  function licenseLine(l) {
+    const op = state.operators.find((o) => o.name === l.tour_operator);
+    if (!op) return '<p class="op-license muted">Туроператор не выбран — в договоре останутся прочерки.</p>';
+    const legal = op.legal_name ? esc(op.legal_name) : '<em>юрлицо не указано</em>';
+    return op.license_missing
+      ? `<p class="op-license warn">${icon('i-alert')}<span>${legal}. Лицензия не заполнена — внесите номер и дату в справочнике (вкладка «Курсы валют и каталог отелей»), иначе в договоре будут прочерки.</span></p>`
+      : `<p class="op-license ok">${icon('i-check')}<span>${legal}. Государственная лицензия ${esc(op.license_text)} — подставится в договор.</span></p>`;
+  }
+
+  function touristRow(t = {}, n = 1) {
+    const cells = TOURIST_FIELDS.map((f) => {
+      const value = DATE_FIELDS.includes(f) ? isoToRu(t[f]) : (t[f] ?? (f === 'citizenship' ? 'Казахстан' : ''));
+      const attrs = DATE_FIELDS.includes(f) ? 'inputmode="numeric" maxlength="10" placeholder="ДД.ММ.ГГГГ" data-date' : (f === 'passport_number' ? 'maxlength="12" autocapitalize="characters"' : 'maxlength="60"');
+      return `<label class="field"><span class="field-label">${AGENT_LABELS[f]}</span><input data-t="${f}" value="${esc(value)}" autocomplete="off" ${attrs}></label>`;
+    }).join('');
+    return `<div class="tourist-row"><div class="tourist-head"><b data-tn>Турист ${n}</b><button class="btn btn-ghost btn-sm" type="button" data-t-remove>${icon('i-trash')}<span>Убрать</span></button></div><div class="tourist-grid">${cells}</div></div>`;
+  }
+
+  function docItem(l, d) {
+    const isImage = ['image/jpeg', 'image/png', 'image/webp'].includes(d.mime_type);
+    const url = `/api/admin/leads/${l.id}/documents/${d.id}`;
+    return `<div class="doc-item" data-doc="${d.id}">
+      <a class="doc-thumb" href="${url}" target="_blank" rel="noopener" aria-label="Открыть ${esc(d.filename)}">${isImage ? `<img loading="lazy" alt="" src="${url}">` : icon('i-file')}</a>
+      <div class="doc-meta"><a href="${url}" target="_blank" rel="noopener">${esc(d.filename)}</a><small>${esc(fileSize(d.size_bytes))} · ${esc(ruDateTime(d.uploaded_at))}</small></div>
+      <button class="btn btn-ghost btn-sm" type="button" data-doc-delete aria-label="Удалить файл">${icon('i-trash')}</button></div>`;
+  }
+
+  function agentHtml(l) {
+    const open = state.openAgent.has(l.id);
+    const warnNames = (l.passport_expiry_warnings || []);
+    const summary = [l.tour_operator || 'без туроператора', `туристов: ${(l.tourists || []).length}`, `файлов: ${l.documents_count || 0}`].join(' · ');
+    return `
+      <section class="agent${open ? ' open' : ''}" data-agent>
+        <button class="agent-toggle" type="button" aria-expanded="${open}" data-agent-toggle>
+          <span class="agent-title">${icon('i-file')}<b>Кабинет турагента</b><small>${esc(summary)} · № ${esc(l.contract_number || '—')}</small></span>${icon('i-chevron')}
+        </button>
+        <div class="agent-body" ${open ? '' : 'hidden'}>
+          <div class="agent-grid">
+            <div class="field"><span class="field-label">Туроператор</span>${operatorDropdown(l)}</div>
+            <label class="field"><span class="field-label">№ брони у туроператора</span><input data-ref maxlength="80" value="${esc(l.operator_booking_ref || '')}" autocomplete="off" placeholder="Например: KMP-12345"></label>
+          </div>
+          <div data-license>${licenseLine(l)}</div>
+          <div class="agent-grid">
+            <label class="field"><span class="field-label">ИИН заказчика</span><input data-iin inputmode="numeric" maxlength="14" value="${esc(l.customer_iin || '')}" autocomplete="off" placeholder="12 цифр"></label>
+            <label class="field"><span class="field-label">Адрес заказчика</span><input data-address maxlength="300" value="${esc(l.customer_address || '')}" autocomplete="off" placeholder="Город, улица, дом"></label>
+          </div>
+          <h4>Туристы и паспорта</h4>
+          ${warnNames.length ? `<div class="alert">${icon('i-alert')}<span>Паспорт действует меньше 6 месяцев после возвращения: ${esc(warnNames.join(', '))}.</span></div>` : ''}
+          <div class="tourists" data-tourists>${(l.tourists || []).map((t, i) => touristRow(t, i + 1)).join('')}</div>
+          <div class="agent-actions">
+            <button class="btn btn-ghost" type="button" data-t-add>${icon('i-plus')}<span>Добавить туриста</span></button>
+            <button class="btn btn-primary" type="button" data-agent-save>Сохранить данные</button>
+            <button class="btn btn-ghost" type="button" data-copy-booking>${icon('i-copy')}<span>Копировать данные для брони</span></button>
+          </div>
+          <div class="docs" data-docs>${open && state.docs[l.id] ? state.docs[l.id].map((d) => docItem(l, d)).join('') : ''}</div>
+          <div class="agent-actions">
+            <label class="btn btn-ghost upload-btn">${icon('i-upload')}<span>Загрузить сканы паспортов</span><input type="file" accept="image/*,application/pdf,.pdf,.heic" multiple hidden data-upload></label>
+            <a class="btn btn-ghost" href="/api/admin/leads/${l.id}/export-zip" download>${icon('i-download')}<span>Скачать паспорта (.zip)</span></a>
+          </div>
+          <h4>Договор и отправка</h4>
+          <div class="agent-actions">
+            <a class="btn btn-primary" href="/api/admin/leads/${l.id}/contract.docx" download data-contract>${icon('i-download')}<span>Скачать договор (.docx)</span></a>
+            <a class="btn btn-wa" href="${esc(l.contract_whatsapp_url)}" target="_blank" rel="noopener noreferrer" data-contract-wa>${icon('i-wa')}<span>Отправить в WhatsApp</span></a>
+          </div>
+          <p class="muted small">Договор № ${esc(l.contract_number || '—')}. «Отправить в WhatsApp» открывает чат с готовым текстом и скачивает файл договора: прикрепите его в чате.</p>
+        </div>
+      </section>`;
+  }
+
+  function collectAgent(card) {
+    const tourists = [...card.querySelectorAll('.tourist-row')].map((row) => Object.fromEntries(TOURIST_FIELDS.map((f) => [f, $(`[data-t="${f}"]`, row).value.trim()])));
+    return {
+      operator_booking_ref: $('[data-ref]', card).value.trim(), customer_iin: $('[data-iin]', card).value.trim(),
+      customer_address: $('[data-address]', card).value.trim(), tourists,
+    };
+  }
+
+  async function loadDocs(id, card) {
+    try {
+      const res = await api(`/api/admin/leads/${id}/documents`);
+      state.docs[id] = res.documents;
+      const lead = state.leads.find((x) => x.id === id);
+      lead.documents_count = res.documents.length;
+      const box = $('[data-docs]', card); if (box) box.innerHTML = res.documents.map((d) => docItem(lead, d)).join('');
+      const small = $('.agent-title small', card); if (small) small.textContent = agentSummary(lead);
+    } catch (ex) { fail(ex); }
+  }
+  const agentSummary = (l) => `${[l.tour_operator || 'без туроператора', `туристов: ${(l.tourists || []).length}`, `файлов: ${l.documents_count || 0}`].join(' · ')} · № ${l.contract_number || '—'}`;
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (_) { /* fall back below */ }
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0;top:0';
+    document.body.appendChild(ta); ta.select(); let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+    ta.remove(); return ok;
+  }
+
+  function replaceLead(card, lead, stats) {
+    applyLeadUpdate(lead, stats);
+    const wasOpen = state.openAgent.has(lead.id);
+    const agent = $('[data-agent]', card);
+    if (agent) { agent.outerHTML = agentHtml(lead); if (wasOpen) loadDocs(lead.id, card); }
+  }
+
+  $('#leads-list').addEventListener('click', async (e) => {
+    const card = e.target.closest('.lead'); if (!card) return;
+    const id = Number(card.dataset.id);
+    const lead = state.leads.find((x) => x.id === id); if (!lead) return;
+
+    if (e.target.closest('[data-agent-toggle]')) {
+      const open = !state.openAgent.has(id);
+      open ? state.openAgent.add(id) : state.openAgent.delete(id);
+      const section = $('[data-agent]', card); section.classList.toggle('open', open);
+      $('[data-agent-toggle]', card).setAttribute('aria-expanded', String(open)); $('.agent-body', card).hidden = !open;
+      if (open) loadDocs(id, card);
+      return;
+    }
+    const opItem = e.target.closest('[data-op]');
+    if (opItem) {
+      closeMenus();
+      try {
+        const res = await api(`/api/admin/leads/${id}`, { method: 'PATCH', body: { tour_operator: opItem.dataset.op } });
+        Object.assign(lead, res.lead); const dd = $('.op-dd', card); dd.outerHTML = operatorDropdown(res.lead);
+        $('[data-license]', card).innerHTML = licenseLine(res.lead); $('.agent-title small', card).textContent = agentSummary(res.lead);
+        toast(`Туроператор: ${opItem.dataset.op}`);
+      } catch (ex) { fail(ex); }
+      return;
+    }
+    if (e.target.closest('[data-t-add]')) {
+      const box = $('[data-tourists]', card); const n = box.children.length;
+      if (n >= 12) { toast('Не больше 12 туристов', true); return; }
+      box.insertAdjacentHTML('beforeend', touristRow({}, n + 1)); return;
+    }
+    if (e.target.closest('[data-t-remove]')) {
+      e.target.closest('.tourist-row').remove();
+      card.querySelectorAll('[data-tn]').forEach((b, i) => { b.textContent = `Турист ${i + 1}`; });
+      return;
+    }
+    const save = e.target.closest('[data-agent-save]');
+    if (save) {
+      save.disabled = true;
+      try {
+        const res = await api(`/api/admin/leads/${id}`, { method: 'PATCH', body: collectAgent(card) });
+        replaceLead(card, res.lead, res.stats); toast('Данные заявки сохранены');
+      } catch (ex) { fail(ex); } finally { save.disabled = false; }
+      return;
+    }
+    if (e.target.closest('[data-copy-booking]')) {
+      toast((await copyText(lead.booking_text)) ? 'Данные для брони скопированы' : 'Не удалось скопировать', false); return;
+    }
+    const delDoc = e.target.closest('[data-doc-delete]');
+    if (delDoc) {
+      if (!delDoc.classList.contains('confirm')) { delDoc.classList.add('confirm'); delDoc.insertAdjacentHTML('beforeend', '<span>Удалить?</span>'); setTimeout(() => { delDoc.classList.remove('confirm'); const sp = delDoc.querySelector('span'); if (sp) sp.remove(); }, 4000); return; }
+      const docId = Number(delDoc.closest('[data-doc]').dataset.doc);
+      try { await api(`/api/admin/leads/${id}/documents/${docId}`, { method: 'DELETE' }); await loadDocs(id, card); toast('Файл удалён'); } catch (ex) { fail(ex); }
+      return;
+    }
+    if (e.target.closest('[data-contract-wa]')) {            // the chat opens through the link; the contract file downloads alongside
+      const a = document.createElement('a'); a.href = `/api/admin/leads/${id}/contract.docx`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+      toast('Договор скачан — прикрепите файл в чате WhatsApp');
+    }
+  });
+
+  $('#leads-list').addEventListener('input', (e) => {
+    if (e.target.matches('[data-date]')) e.target.value = maskDate(e.target.value);
+  });
+
+  $('#leads-list').addEventListener('change', async (e) => {
+    const input = e.target.closest('[data-upload]'); if (!input) return;
+    const card = e.target.closest('.lead'); const id = Number(card.dataset.id);
+    const files = [...input.files]; input.value = '';
+    let done = 0;
+    for (const file of files) {
+      try {
+        await api(`/api/admin/leads/${id}/documents?filename=${encodeURIComponent(file.name)}&doc_type=passport`, { method: 'POST', body: file });
+        done += 1;
+      } catch (ex) { fail(ex); }
+    }
+    if (done) { toast(done === 1 ? 'Файл загружен' : `Загружено файлов: ${done}`); await loadDocs(id, card); }
+  });
+
   // ── rates & hotels ───────────────────────────────────────────────────────
   async function loadCatalog() {
     try {
       const [rates, hotels] = await Promise.all([api('/api/admin/settings'), api('/api/admin/hotels')]);
       state.rates = rates; state.hotels = hotels.hotels; state.loadedCatalog = true;
       renderRates(); renderHotels();
+      await loadDirectories();
     } catch (ex) { fail(ex); }
   }
 
@@ -340,6 +551,46 @@
     const usdV = Number($('#rate-usd').value); const eurV = Number($('#rate-eur').value);
     if (!Number.isInteger(usdV) || !Number.isInteger(eurV) || usdV < 50 || eurV < 50 || usdV > 5000 || eurV > 5000) { toast('Введите курсы целыми числами от 50 до 5000', true); return; }
     patchSettings({ usd_kzt: usdV, eur_kzt: eurV }, 'Курсы сохранены и применены', $('#rates-save'));
+  });
+
+
+  // ── agency requisites and the operator directory (settings tab) ─────────
+  const operatorRow = (o = {}) => `
+    <div class="operator-row" data-operator>
+      <label class="field"><span class="field-label">Название</span><input data-o="name" maxlength="80" value="${esc(o.name || '')}" autocomplete="off"></label>
+      <label class="field"><span class="field-label">Юридическое наименование</span><input data-o="legal_name" maxlength="200" value="${esc(o.legal_name || '')}" autocomplete="off" placeholder="ТОО «…»"></label>
+      <label class="field"><span class="field-label">№ лицензии</span><input data-o="license_number" maxlength="80" value="${esc(o.license_number || '')}" autocomplete="off"></label>
+      <label class="field"><span class="field-label">Дата лицензии</span><input data-o="license_date" inputmode="numeric" maxlength="10" value="${esc(isoToRu(o.license_date))}" autocomplete="off" placeholder="ДД.ММ.ГГГГ" data-date></label>
+      <button class="btn btn-ghost btn-sm" type="button" data-o-remove aria-label="Удалить туроператора">${icon('i-trash')}</button>
+    </div>`;
+
+  function renderOperators() { $('#operators-list').innerHTML = state.operators.map(operatorRow).join(''); }
+  function renderAgency() {
+    const a = state.agency; if (!a) return;
+    Object.entries(a).forEach(([k, v]) => { const el = $(`#agency-form [name="${k}"]`); if (el) el.value = v ?? ''; });
+  }
+  async function loadDirectories() {
+    const [ops, agency] = await Promise.all([api('/api/admin/operators'), api('/api/admin/agency')]);
+    state.operators = ops.operators; state.agency = agency.agency; renderOperators(); renderAgency();
+  }
+
+  $('#operator-add').addEventListener('click', () => { $('#operators-list').insertAdjacentHTML('beforeend', operatorRow({})); const last = $('#operators-list').lastElementChild; $('input', last).focus({ preventScroll: false }); });
+  $('#operators-list').addEventListener('click', (e) => { const b = e.target.closest('[data-o-remove]'); if (b) b.closest('[data-operator]').remove(); });
+  $('#operators-list').addEventListener('input', (e) => { if (e.target.matches('[data-date]')) e.target.value = maskDate(e.target.value); });
+  $('#operators-save').addEventListener('click', async () => {
+    const operators = [...document.querySelectorAll('#operators-list [data-operator]')].map((row) => Object.fromEntries(['name', 'legal_name', 'license_number', 'license_date'].map((f) => [f, $(`[data-o="${f}"]`, row).value.trim()])));
+    const btn = $('#operators-save'); btn.disabled = true;
+    try {
+      const res = await api('/api/admin/operators', { method: 'PUT', body: { operators } });
+      state.operators = res.operators; renderOperators(); toast('Справочник туроператоров сохранён');
+      loadLeads();
+    } catch (ex) { fail(ex); } finally { btn.disabled = false; }
+  });
+  $('#agency-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries([...new FormData(e.target).entries()].map(([k, v]) => [k, String(v).trim()]));
+    const btn = $('#agency-save'); btn.disabled = true;
+    try { const res = await api('/api/admin/agency', { method: 'PUT', body }); state.agency = res.agency; toast('Реквизиты агентства сохранены'); } catch (ex) { fail(ex); } finally { btn.disabled = false; }
   });
 
   const stars = (n) => `${esc(n)}${icon('i-star')}`;

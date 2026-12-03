@@ -400,6 +400,7 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 .booking-modal form { display: grid; gap: 14px; }
 .booking-modal label { display: grid; gap: 6px; font-size: 0.88rem; font-weight: 600; color: var(--ink-2); }
 .booking-modal input, .booking-modal textarea, .booking-modal select { padding: 13px 15px; border-radius: 12px; border: 1px solid var(--line-strong); background: #fff; color: var(--ink); font-size: 16px; }
+.booking-modal input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.12); }
 .booking-modal input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(3, 105, 161, 0.15); }
 .booking-error { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--danger-soft); color: var(--danger); font-size: 0.88rem; font-weight: 600; }
 .booking-success { text-align: center; padding: 20px 6px; }
@@ -530,3 +531,21 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 }
 .hotellook-link:hover { background: var(--primary-soft); }
 .hotellook-link .icon { flex: none; }
+
+/* ── passport form (optional step after the request) ─────────────────────── */
+.passport-modal { max-height: calc(100dvh - 24px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.passport-hint { margin: 4px 0 12px; color: var(--muted); font-size: 0.9rem; }
+.passport-hint.small { font-size: 0.8rem; margin: 6px 0 0; }
+.pp-tourists { display: grid; gap: 12px; }
+.pp-tourist { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: #f8fafc; }
+.pp-tourist h3 { margin: 0; font-size: 0.95rem; }
+.pp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pp-tourist label { display: grid; gap: 4px; font-size: 0.82rem; font-weight: 600; color: var(--ink-2, #334155); }
+.pp-files { display: grid; gap: 8px; margin-top: 12px; }
+.pp-file-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; cursor: pointer; text-align: center; }
+.pp-file-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pp-file-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-size: 0.88rem; overflow-wrap: anywhere; }
+.pp-file-list button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--danger); font-weight: 700; font-size: 1.2rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.passport-modal input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.12); }
+@media (max-width: 640px) { .pp-grid { grid-template-columns: 1fr; } }

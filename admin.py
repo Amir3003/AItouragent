@@ -6,22 +6,26 @@ endpoint except `/login` answers 401 without it. State-changing requests also re
 from __future__ import annotations
 
 import hmac
+import json
 import logging
+import re
 from datetime import date, datetime, timezone
 from typing import Any, Literal, Optional
 from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from fastapi.responses import JSONResponse, Response as RawResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from starlette.concurrency import run_in_threadpool
 
 import pricing_engine as pe
+import crm_docs
 from catalog import MEAL_LABELS
-from db import LEAD_STATUSES
+from db import LEAD_EDITABLE, LEAD_STATUSES, MAX_DOCUMENT_BYTES
 from providers.fx_rates import FxRateService, FxSnapshot, FxUnavailable
 from schemas import Amenity, Hotel
 from security import ADMIN_COOKIE, AdminSigner
+from validators import whatsapp_digits as _wa_digits
 
 logger = logging.getLogger("altolite_ai.admin")
 
@@ -40,11 +44,21 @@ class LeadPatch(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     status: Optional[LeadStatus] = None
     manager_note: Optional[str] = Field(default=None, max_length=2000)
+    tour_operator: Optional[str] = Field(default=None, max_length=80)
+    operator_booking_ref: Optional[str] = Field(default=None, max_length=80)
+    customer_iin: Optional[str] = Field(default=None, max_length=20)
+    customer_address: Optional[str] = Field(default=None, max_length=300)
+    tourists: Optional[list[crm_docs.Tourist]] = Field(default=None, max_length=crm_docs.MAX_TOURISTS)
+
+    @field_validator("customer_iin")
+    @classmethod
+    def _iin(cls, value: Optional[str]) -> Optional[str]:
+        return None if value is None else crm_docs.validate_iin(value)
 
     @model_validator(mode="after")
     def _something(self) -> "LeadPatch":
-        if self.status is None and self.manager_note is None:
-            raise ValueError("provide status and/or manager_note")
+        if all(getattr(self, name) is None for name in self.model_fields):
+            raise ValueError("provide at least one field to update")
         return self
 
 
@@ -82,13 +96,8 @@ class HotelPatch(BaseModel):
 
 
 def whatsapp_digits(phone_digits: str) -> str:
-    """International digits for wa.me: Kazakhstan numbers typed as 8… or without a country code become 7…"""
-    digits = "".join(ch for ch in phone_digits if ch.isdigit())
-    if len(digits) == 11 and digits.startswith("8"):
-        return "7" + digits[1:]
-    if len(digits) == 10:
-        return "7" + digits
-    return digits
+    """International digits for wa.me (11 digits for Kazakhstan: 77083252520); legacy 8… / 10-digit values are repaired."""
+    return _wa_digits(phone_digits)
 
 
 def _ru_date(value: str) -> str:
@@ -111,22 +120,54 @@ def whatsapp_url(lead: dict[str, Any]) -> str:
     return f"https://wa.me/{whatsapp_digits(lead.get('phone_digits') or '')}?text={quote(text, safe='')}"
 
 
-def present_lead(lead: dict[str, Any], rate: int) -> dict[str, Any]:
+def contract_whatsapp_url(lead: dict[str, Any]) -> str:
+    text = (f"Здравствуйте, {lead['client_name']}! Это Altolite AI. Направляем договор № {lead.get('contract_number') or ''} "
+            f"на тур: {lead['hotel_name']} ({lead['destination']}), {_ru_date(lead['check_in'])} – {_ru_date(lead['check_out'])}. "
+            f"Файл договора отправляю следующим сообщением. Пожалуйста, проверьте данные и подтвердите.")
+    return f"https://wa.me/{whatsapp_digits(lead.get('phone_digits') or '')}?text={quote(text, safe='')}"
+
+
+def present_lead(lead: dict[str, Any], rate: int, operators: Optional[list[dict[str, str]]] = None,
+                 documents_count: int = 0) -> dict[str, Any]:
     grade = lead.get("lead_grade") or "warm"
     out = {k: lead.get(k) for k in (
         "id", "created_at", "created_ts", "updated_at", "client_name", "phone", "phone_digits", "hotel_id", "hotel_name",
         "destination", "departure_city", "check_in", "check_out", "nights", "adults", "children", "children_ages",
         "meal_plan", "room_name", "flight_info", "hotel_price_kzt", "meal_price_kzt", "flight_price_kzt",
         "total_price_kzt", "total_price_usd", "comment", "status", "manager_note", "has_valid_passports",
-        "passport_notes", "notification_status",
+        "passport_notes", "notification_status", "tour_operator", "operator_booking_ref", "contract_number",
+        "customer_iin", "customer_address", "tourists",
     )}
     out.update(
         lead_grade=grade,
         meal_label=MEAL_LABELS.get(lead.get("meal_plan", ""), ("", lead.get("meal_plan", "")))[1],
         passport_warning=lead.get("has_valid_passports") is False,   # a passport valid for < 6 months after the return
         whatsapp_url=whatsapp_url(lead),
+        contract_whatsapp_url=contract_whatsapp_url(lead),
+        documents_count=documents_count,
+        operator=crm_docs.operator_view(crm_docs.find_operator(operators or [], lead.get("tour_operator") or "")),
+        passport_expiry_warnings=passport_expiry_warnings(lead),
     )
+    out["booking_text"] = crm_docs.booking_text({**lead, **{k: out[k] for k in ("meal_label",)}})
     return out
+
+
+def passport_expiry_warnings(lead: dict[str, Any]) -> list[str]:
+    """Names of tourists whose passport is valid for less than 6 months after the return date."""
+    try:
+        end = date.fromisoformat(lead["check_out"])
+    except (KeyError, ValueError, TypeError):
+        return []
+    warnings = []
+    for t in lead.get("tourists") or []:
+        try:
+            expiry = date.fromisoformat(t["passport_expiry_date"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        months = (expiry.year - end.year) * 12 + (expiry.month - end.month)
+        if months < 6 or (months == 6 and expiry.day < end.day):
+            warnings.append(f"{t.get('last_name', '')} {t.get('first_name', '')}".strip())
+    return warnings
 
 
 def present_hotel(hotel: Hotel, rate: int) -> dict[str, Any]:
@@ -187,6 +228,34 @@ async def sync_fx_rates(app, *, force: bool = False) -> Optional[FxSnapshot]:
     return snapshot
 
 
+def save_scan(database, lead_id: int, data: bytes, filename: str, doc_type: str) -> dict[str, Any]:
+    """Validate (size, real file type, per-lead limit) and store one passport scan; shared by the CRM and the site form."""
+    if not data:
+        raise HTTPException(status_code=422, detail="Файл пустой.")
+    if len(data) > MAX_DOCUMENT_BYTES:
+        raise HTTPException(status_code=413, detail="Файл больше 8 МБ.")
+    mime = crm_docs.sniff_mime(data)
+    if mime is None:
+        raise HTTPException(status_code=415, detail="Поддерживаются JPG, PNG, WEBP, HEIC и PDF до 8 МБ.")
+    if doc_type not in crm_docs.DOC_TYPES:
+        raise HTTPException(status_code=422, detail="Неизвестный тип документа.")
+    if database.count_lead_documents(lead_id) >= crm_docs.MAX_DOCS_PER_LEAD:
+        raise HTTPException(status_code=409, detail=f"Не более {crm_docs.MAX_DOCS_PER_LEAD} файлов на заявку.")
+    name = crm_docs.safe_filename(filename, mime)
+    doc_id = database.add_lead_document(lead_id, doc_type, name, mime, data)
+    return {"id": doc_id, "lead_id": lead_id, "doc_type": doc_type, "filename": name, "mime_type": mime, "size_bytes": len(data)}
+
+
+def attachment_headers(filename: str, *, inline: bool = False) -> dict[str, str]:
+    ascii_name = re.sub(r"[^A-Za-z0-9._-]", "_", filename) or "file"
+    disposition = "inline" if inline else "attachment"
+    return {"Content-Disposition": f"{disposition}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}",
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"}
+
+
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
 # ── router ───────────────────────────────────────────────────────────────────
 
 
@@ -242,24 +311,121 @@ def build_admin_router(settings, signer_holder: dict[str, Any]) -> APIRouter:
         return {"status": "ok", "authenticated": True}
 
     # ── leads ────────────────────────────────────────────────────────────────
+    def operators_of(request: Request) -> list[dict[str, str]]:
+        return crm_docs.load_operators(request.app.state.db.get_settings())
+
+    def one_lead(request: Request, lead_id: int) -> dict[str, Any]:
+        row = request.app.state.db.get_lead(lead_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Lead not found.")
+        return request.app.state.db._lead_dict(row)
+
     @guarded.get("/leads")
     async def leads(request: Request) -> dict[str, Any]:
-        rows = await run_in_threadpool(db(request).list_leads)
-        stats = await run_in_threadpool(db(request).lead_stats)
-        return {"stats": stats, "leads": [present_lead(r, rate()) for r in rows]}
+        d = db(request)
+        rows = await run_in_threadpool(d.list_leads)
+        stats = await run_in_threadpool(d.lead_stats)
+        counts = await run_in_threadpool(d.document_counts)
+        operators = await run_in_threadpool(operators_of, request)
+        return {"stats": stats, "operators": [crm_docs.operator_view(o) for o in operators],
+                "leads": [present_lead(r, rate(), operators, counts.get(int(r["id"]), 0)) for r in rows]}
 
     @guarded.patch("/leads/{lead_id}")
     async def patch_lead(lead_id: int, body: LeadPatch, request: Request) -> dict[str, Any]:
-        row = await run_in_threadpool(lambda: db(request).update_lead(lead_id, status=body.status, manager_note=body.manager_note))
+        d = db(request)
+        operators = await run_in_threadpool(operators_of, request)
+        if body.tour_operator and crm_docs.find_operator(operators, body.tour_operator) is None:
+            raise HTTPException(status_code=422, detail="Выберите туроператора из справочника.")
+        fields = {name: getattr(body, name) for name in LEAD_EDITABLE if getattr(body, name) is not None}
+        if body.tour_operator:
+            fields["tour_operator"] = crm_docs.find_operator(operators, body.tour_operator)["name"]
+        tourists = None if body.tourists is None else crm_docs.tourists_to_json(body.tourists)
+        row = await run_in_threadpool(lambda: d.update_lead(lead_id, tourists=tourists, **fields))
         if row is None:
             raise HTTPException(status_code=404, detail="Lead not found.")
-        return {"status": "ok", "lead": present_lead(row, rate()), "stats": await run_in_threadpool(db(request).lead_stats)}
+        count = await run_in_threadpool(d.count_lead_documents, lead_id)
+        return {"status": "ok", "lead": present_lead(row, rate(), operators, count), "stats": await run_in_threadpool(d.lead_stats)}
 
     @guarded.delete("/leads/{lead_id}")
     async def delete_lead(lead_id: int, request: Request) -> dict[str, Any]:
         if not await run_in_threadpool(db(request).delete_lead, lead_id):
             raise HTTPException(status_code=404, detail="Lead not found.")
         return {"status": "ok", "stats": await run_in_threadpool(db(request).lead_stats)}
+
+    # ── agent cabinet: passport scans, ZIP, contract ─────────────────────────
+    @guarded.get("/leads/{lead_id}/documents")
+    async def list_documents(lead_id: int, request: Request) -> dict[str, Any]:
+        await run_in_threadpool(one_lead, request, lead_id)
+        return {"documents": await run_in_threadpool(db(request).list_lead_documents, lead_id)}
+
+    @guarded.post("/leads/{lead_id}/documents")
+    async def upload_document(lead_id: int, request: Request, filename: str = "scan", doc_type: str = "passport") -> dict[str, Any]:
+        """Raw file in the request body (`?filename=…&doc_type=passport|other`); the type is read from the bytes themselves."""
+        await run_in_threadpool(one_lead, request, lead_id)
+        data = await request.body()
+        meta = await run_in_threadpool(save_scan, db(request), lead_id, data, filename, doc_type)
+        logger.info("admin_document_added lead_id=%s doc_id=%s size=%s", lead_id, meta["id"], meta["size_bytes"])
+        return {"status": "ok", "document": meta}
+
+    @guarded.get("/leads/{lead_id}/documents/{doc_id}")
+    async def download_document(lead_id: int, doc_id: int, request: Request, download: bool = False) -> RawResponse:
+        doc = await run_in_threadpool(db(request).get_lead_document, lead_id, doc_id)
+        if doc is None:
+            raise HTTPException(status_code=404, detail="Document not found.")
+        return RawResponse(content=doc["file_bytes"], media_type=doc["mime_type"],
+                           headers=attachment_headers(doc["filename"], inline=not download and doc["mime_type"] != "image/heic"))
+
+    @guarded.delete("/leads/{lead_id}/documents/{doc_id}")
+    async def delete_document(lead_id: int, doc_id: int, request: Request) -> dict[str, Any]:
+        if not await run_in_threadpool(db(request).delete_lead_document, lead_id, doc_id):
+            raise HTTPException(status_code=404, detail="Document not found.")
+        return {"status": "ok", "documents_count": await run_in_threadpool(db(request).count_lead_documents, lead_id)}
+
+    @guarded.get("/leads/{lead_id}/export-zip")
+    async def export_zip(lead_id: int, request: Request) -> RawResponse:
+        lead = await run_in_threadpool(one_lead, request, lead_id)
+        documents = await run_in_threadpool(db(request).all_lead_documents, lead_id)
+        operators = await run_in_threadpool(operators_of, request)
+        presented = present_lead(lead, rate(), operators, len(documents))
+        data = await run_in_threadpool(crm_docs.build_export_zip, presented, documents)
+        return RawResponse(content=data, media_type="application/zip",
+                           headers=attachment_headers(f"passports_{lead.get('contract_number') or lead_id}.zip"))
+
+    @guarded.get("/leads/{lead_id}/contract.docx")
+    async def contract_docx(lead_id: int, request: Request) -> RawResponse:
+        lead = await run_in_threadpool(one_lead, request, lead_id)
+        stored = await run_in_threadpool(db(request).get_settings)
+        operators = crm_docs.load_operators(stored)
+        presented = present_lead(lead, rate(), operators)
+        operator = crm_docs.find_operator(operators, lead.get("tour_operator") or "")
+        data = await run_in_threadpool(crm_docs.build_contract_docx, presented, operator, crm_docs.load_agency(stored),
+                                       request.app.state.today())
+        logger.info("admin_contract_generated lead_id=%s operator=%s", lead_id, (operator or {}).get("name", "-"))
+        return RawResponse(content=data, media_type=DOCX_MIME,
+                           headers=attachment_headers(f"Dogovor_{lead.get('contract_number') or lead_id}.docx"))
+
+    # ── directories: tour operators + agency requisites ──────────────────────
+    @guarded.get("/operators")
+    async def get_operators(request: Request) -> dict[str, Any]:
+        return {"operators": [crm_docs.operator_view(o) for o in await run_in_threadpool(operators_of, request)]}
+
+    @guarded.put("/operators")
+    async def put_operators(body: crm_docs.OperatorDirectory, request: Request) -> dict[str, Any]:
+        value = json.dumps([o.model_dump() for o in body.operators], ensure_ascii=False)
+        await run_in_threadpool(db(request).set_settings, {crm_docs.OPERATORS_KEY: value})
+        logger.info("admin_operators_updated count=%s", len(body.operators))
+        return {"status": "ok", "operators": [crm_docs.operator_view(o.model_dump()) for o in body.operators]}
+
+    @guarded.get("/agency")
+    async def get_agency(request: Request) -> dict[str, Any]:
+        stored = await run_in_threadpool(db(request).get_settings)
+        return {"agency": crm_docs.load_agency(stored)}
+
+    @guarded.put("/agency")
+    async def put_agency(body: crm_docs.Agency, request: Request) -> dict[str, Any]:
+        await run_in_threadpool(db(request).set_settings, {crm_docs.AGENCY_KEY: json.dumps(body.model_dump(), ensure_ascii=False)})
+        logger.info("admin_agency_updated")
+        return {"status": "ok", "agency": body.model_dump()}
 
     # ── exchange rates ───────────────────────────────────────────────────────
     def rates_payload(request: Request) -> dict[str, Any]:

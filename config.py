@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     chat_rate_window_s: int = 60
     lead_rate_limit: int = 5
     lead_rate_window_s: int = 600
+    upload_rate_limit: int = 40
+    upload_rate_window_s: int = 600
     api_rate_limit: int = 60
     api_rate_window_s: int = 60
     llm_timeout_s: float = 5.0

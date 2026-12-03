@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def test_migrations_wal_and_pragmas(tmp_path):
     db = Database(tmp_path / "x.db")
-    assert db.migrate() == SCHEMA_VERSION == 4
-    assert db.migrate() == 4                                          # idempotent
+    assert db.migrate() == SCHEMA_VERSION == 5
+    assert db.migrate() == 5                                          # idempotent
     conn = db.connect()
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1

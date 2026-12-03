@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 import pricing_engine as pe
 from admin import apply_hotel_patch, HotelPatch, whatsapp_digits, whatsapp_url
 from catalog import build_catalog
-from db import Database
+from db import SCHEMA_VERSION, Database
 from main import create_app
 from security import ADMIN_COOKIE, AdminSigner
 from tests.conftest import future, make_settings
@@ -181,7 +181,7 @@ def test_migration_adds_crm_columns_without_losing_leads(tmp_path):
         'BB', 'r', 'R', 'f', 1, 1, 1, 3, 1, 'booked')""")
     conn.commit()
     conn.close()
-    assert Database(path).migrate() == 4 and Database(path).migrate() == 4              # idempotent
+    assert Database(path).migrate() == SCHEMA_VERSION and Database(path).migrate() == SCHEMA_VERSION   # idempotent
     lead = Database(path).list_leads()[0]
     assert lead["client_name"] == "Old Client" and lead["status"] == "booked" and lead["manager_note"] == "" and lead["updated_at"] is None
 
