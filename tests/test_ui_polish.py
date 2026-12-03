@@ -121,18 +121,31 @@ def test_new_vector_logo_replaces_the_letter_v():
     assert 'rel="apple-touch-icon"' in html
 
 
-def test_logo_is_a_bird_in_flight_drawn_with_two_bezier_shapes():
+def test_logo_is_a_wing_plus_an_a_whose_right_leg_ends_in_a_bird_head():
     fav = (STATIC / "favicon.svg").read_text(encoding="utf-8")
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     sprite = html[html.index('<symbol id="logo-mark"'):html.index("</symbol>")]
     for svg in (fav, sprite):
-        assert svg.count('href="#altolite-bird"') == 1 and svg.count('href="#altolite-wing"') == 1
-        assert 'id="altolite-bird"' in svg and 'id="altolite-wing"' in svg
-        assert re.search(r'id="altolite-bird" d="[^"]*C[^"]*"', svg)             # smooth cubic curves, no clip-art
+        for part in ("wing", "a", "head"):
+            assert svg.count(f'href="#altolite-{part}"') == 1 and f'id="altolite-{part}"' in svg
+        wing = re.search(r'id="altolite-wing" d="([^"]*)"', svg).group(1)
+        assert wing.count("M") == 4 and wing.count("Z") == 4 and wing.count("C") >= 12      # four curved feathers
+        assert re.search(r'id="altolite-a"[^>]*stroke-linecap="round"', svg)               # A: legs + rising-arc crossbar
+        assert "M21.6 38.3C" in svg                                                        # crossbar is a cubic arc from the left foot
+        assert 'id="altolite-head"' in svg and svg.count("L47.8 37.4") == 1                  # beak points right
         assert "#0F172A" in svg and "#0EA5E9" in svg and "#0284C7" in svg
         assert "<text" not in svg and "altolite-grad" in svg
-    assert "foreignObject" not in fav and len(fav) < 2000
-    assert "matrix(-1 0 0 1 32 0)" not in html                                    # the old mirrored-wing "A" is gone
+    assert "foreignObject" not in fav and len(fav) < 3500
+    assert 'viewBox="0 0 32 32"' not in html.split("</svg>")[0]                             # old bird-in-flight grid is gone
+
+
+def test_standalone_svg_marks_exist_for_light_and_dark_backgrounds():
+    light = (STATIC / "brand" / "logo-mark-light.svg").read_text(encoding="utf-8")
+    white = (STATIC / "brand" / "logo-mark-white.svg").read_text(encoding="utf-8")
+    assert "#0F172A" in light and "#0EA5E9" in light and "#0284C7" in light and "#FFFFFF" not in light.replace("#fff", "")
+    assert 'fill="#0F172A"' not in white and white.count('"#FFFFFF"') >= 3 and "#0EA5E9" in white   # gradient only in <defs>
+    for svg in (light, white):
+        assert "<rect" not in svg and "<text" not in svg                                    # transparent, text-free mark
 
 
 def test_favicon_routes_serve_the_new_logo(client):
