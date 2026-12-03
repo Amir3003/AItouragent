@@ -194,3 +194,11 @@ def test_entrypoint_defaults_port_but_respects_platform_values(tmp_path):
     assert default.stdout == "7860"
     render = run_entrypoint(tmp_path, "sh", "-c", 'printf %s "$PORT"', SESSION_SECRET_KEY="z" * 40, PORT="10000")
     assert render.stdout == "10000"
+
+
+def test_default_openrouter_model_is_the_current_one(tmp_path):
+    from tests.conftest import make_settings
+
+    assert make_settings(tmp_path).openrouter_model == "google/gemini-2.5-flash-lite"
+    assert "# OPENROUTER_MODEL=google/gemini-2.5-flash-lite" in (ROOT / ".env.example").read_text()
+    assert "gemini-2.0-flash" not in (ROOT / "config.py").read_text()
