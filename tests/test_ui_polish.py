@@ -121,49 +121,65 @@ def test_new_vector_logo_replaces_the_letter_v():
     assert 'rel="apple-touch-icon"' in html
 
 
-def test_logo_is_the_traced_reference_emblem_not_a_hand_drawn_shape():
-    import json
-
+def test_logo_is_a_hand_built_bezier_mark_wing_plus_a_with_a_bird_head():
     fav = (STATIC / "favicon.svg").read_text(encoding="utf-8")
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     sprite = html[html.index('<symbol id="logo-mark"'):html.index("</symbol>")]
-    trace = json.loads((ROOT / "tools" / "mark_path.json").read_text(encoding="utf-8"))
+    geometry = (ROOT / "tools" / "mark_geometry.js").read_text(encoding="utf-8")
+    assert not (ROOT / "tools" / "vectorize_logo.py").exists()                              # no raster tracing any more
     assert (ROOT / "tools" / "reference" / "altolite-reference.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
-    for part in ("wing", "body"):
-        assert trace[part].count("M") >= 1 and trace[part].count("Z") == trace[part].count("M") and trace[part].count("C") > 40
-    assert trace["body"].count("M") >= 2                                                    # A + swoosh, right leg, head
+    assert "feather" in geometry and "HEAD" in geometry and "BAR" in geometry
     for svg in (fav, sprite):
         assert svg.count('href="#altolite-wing"') == 1 and svg.count('href="#altolite-a"') == 1
-        assert f'd="{trace["wing"]}"' in svg and f'd="{trace["body"]}"' in svg and 'fill-rule="evenodd"' in svg
-        assert "#0EA5E9" in svg and "#0284C7" in svg and "altolite-grad" in svg            # brand-gradient tile
-        assert "<text" not in svg and "altolite-bird" not in svg and "altolite-head" not in svg
-    assert "foreignObject" not in fav and len(fav) < 12000
+        wing = re.search(r'<g id="altolite-wing"[^>]*>(.*?)</g>', svg, re.S).group(1)
+        body = re.search(r'<g id="altolite-a"[^>]*>(.*?)</g>', svg, re.S).group(1)
+        assert wing.count("<path") == 3 and all("C" in d for d in re.findall(r'd="([^"]*)"', wing))   # three smooth feathers
+        assert body.count("<path") == 4 and 'fill-rule="evenodd"' in body                           # two legs, crossbar, head with an eye hole
+        assert len(re.findall(r"C", body)) >= 7                                                      # cubic curves: arc crossbar, crest, beak, throat
+        assert 'stroke-linejoin="round"' in svg and "currentColor" in svg
+        assert "#0EA5E9" in svg and "#0284C7" in svg and "altolite-grad" in svg                    # brand-gradient tile
+        assert "<text" not in svg and "altolite-mark" not in svg and "altolite-bird" not in svg
+    assert "foreignObject" not in fav and len(fav) < 6000
     assert 'viewBox="0 0 32 32"' not in html.split("</svg>")[0]
 
 
-def test_wing_is_compact_and_the_letter_a_is_centred_in_circular_avatars():
+def test_letter_a_is_52_percent_tall_centred_and_monochrome_on_every_avatar():
     import json
     import numpy as np
     from PIL import Image
 
-    trace = json.loads((ROOT / "tools" / "mark_path.json").read_text(encoding="utf-8"))
-    bx0, _by0, bx1, _by1 = trace["body_bbox"]
-    wx0, _wy0, wx1, _wy1 = trace["wing_bbox"]
-    av = trace["avatar"]
-    assert trace["wing_scale"] <= 0.75                                                       # wing reduced by 25-30%
-    assert abs((bx0 + bx1) / 2 - av["cx"]) < 0.05                                            # centre of the A = centre of the canvas
-    assert wx0 < bx0 and wx1 < bx1 and (bx1 - bx0) > 1.4 * (wx1 - wx0) * 0.9                # the wing hangs off to the left, smaller than the A
-    assert 0.17 <= 1 - av["reach"] / av["half"] <= 0.21                                      # ~18-20% free space to the circle edge
-    img = np.array(Image.open(STATIC / "brand" / "avatar-light.png").convert("RGB")).astype(int)
-    ys, xs = np.nonzero(img.sum(axis=2) < 200)                                               # the navy mark (#0F172A) only
-    assert len(xs) > 20_000 and np.hypot(xs - 512, ys - 512).max() <= 512 * 0.83             # inside the circle with padding
+    m = json.loads((ROOT / "tools" / "mark_metrics.json").read_text(encoding="utf-8"))
+    assert 0.51 <= m["a_height_share"] <= 0.53 and m["a_centroid_px"] == [512, 512]
+    assert m["circle_free_share"] >= 0.22 and all(v >= 0.22 for v in m["box_free_share"].values())
+    brand = STATIC / "brand"
+
+    def ink(name):
+        img = np.array(Image.open(brand / f"avatar-{name}.png").convert("RGB")).astype(int)
+        return img
+
+    # the real PNGs agree with the measured framing: the mark's extreme pixels sit where the metrics say
+    dark = ink("dark")
+    mask = dark.min(axis=2) > 235                                                           # pure-white mark on #0F172A
+    ys, xs = np.nonzero(mask)
+    assert len(xs) > 15_000
+    assert abs(xs.min() / 1024 - m["box_free_share"]["left"]) < 0.012 and abs(ys.min() / 1024 - m["box_free_share"]["top"]) < 0.012
+    assert abs(1 - (xs.max() + 1) / 1024 - m["box_free_share"]["right"]) < 0.012
+    assert np.hypot(xs - 512, ys - 512).max() <= 512 * 0.78                                  # >=22% free to the circle edge
+    assert (dark[mask].max(axis=1) - dark[mask].min(axis=1)).max() < 20                       # neutral white everywhere: no teal second colour
+    assert dark[8, 8].sum() < 150 and dark[1015, 1015].sum() < 150                          # deep navy ground
+    light = ink("light")
+    navy = (np.abs(light - np.array([15, 23, 42])).sum(axis=2) < 12)
+    assert navy.sum() > 15_000 and (np.abs(light[navy] - np.array([15, 23, 42])).sum(axis=1) < 12).all()
+    grad = ink("gradient")
+    white = grad.min(axis=2) > 245
+    assert white.sum() > 15_000 and abs(int(white.sum()) - int(mask.sum())) / mask.sum() < 0.02   # same mark in every version
 
 
 def test_standalone_svg_marks_exist_for_light_and_dark_backgrounds():
     light = (STATIC / "brand" / "logo-mark-light.svg").read_text(encoding="utf-8")
     white = (STATIC / "brand" / "logo-mark-white.svg").read_text(encoding="utf-8")
-    assert 'fill="#0F172A"' in light and 'fill="#FFFFFF"' not in light
-    assert 'fill="#FFFFFF"' in white and 'fill="#0F172A"' not in white
+    assert 'color="#0F172A"' in light and 'color="#FFFFFF"' not in light
+    assert 'color="#FFFFFF"' in white and 'color="#0F172A"' not in white
     for svg in (light, white):
         assert "<rect" not in svg and "<text" not in svg                                    # transparent, text-free mark
 
