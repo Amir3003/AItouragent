@@ -1,9 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 10 90 94">
-<title>Lanvek</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="7.5 7.5 104 104">
+<title>Lanvek AI</title>
 <defs>
-<linearGradient id="lanvek-back" x1="36" y1="18" x2="36" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3B49DF"/><stop offset="1" stop-color="#1E298A"/></linearGradient>
-<linearGradient id="lanvek-front" x1="38" y1="24" x2="100" y2="96" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF5E3A"/><stop offset="1" stop-color="#FF9500"/></linearGradient>
-<linearGradient id="lanvek-dot" x1="66" y1="42" x2="88" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF8A00"/><stop offset="1" stop-color="#FF5232"/></linearGradient>
+<linearGradient id="lanvek-l" x1="35" y1="21" x2="75" y2="98" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3B49DF"/><stop offset="1" stop-color="#1D267D"/></linearGradient>
+<linearGradient id="lanvek-a" x1="15" y1="64" x2="104" y2="21" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF5E3A"/><stop offset="1" stop-color="#FF9500"/></linearGradient>
 </defs>
-<path d="M24 38C24 25.8497 33.8497 16 46 16C52.5 16 58 20.5 58 27V74C58 86.1503 48.1503 96 36 96C29.3726 96 24 90.6274 24 84V38Z" fill="url(#lanvek-back)"/><path d="M38 27C38 20.9249 42.9249 16 49 16C55.0751 16 60 20.9249 60 27V68C60 72.4183 63.5817 76 68 76H91C97.0751 76 102 80.9249 102 87C102 93.0751 97.0751 98 91 98H62C48.7452 98 38 87.2548 38 74V27Z" fill="url(#lanvek-front)"/><circle cx="78" cy="52" r="11.5" fill="url(#lanvek-dot)"/>
+<path d="M35 21H50.6V80H80C86.6 80 91.5 85 91.5 91C91.5 95 88 98 84 98H35Z" fill="url(#lanvek-l)"/><path d="M15 64C17 90 56 90 94 42.6L100.8 48.2L104 21L78.7 29.6L83 33.2C50 56 20 76 15 64Z" fill="url(#lanvek-a)"/>
 </svg>

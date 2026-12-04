@@ -367,7 +367,7 @@ def test_contract_whatsapp_text_is_a_short_column(admin, lead):
     url = admin.get("/api/admin/leads").json()["leads"][0]["contract_whatsapp_url"]
     text = parse_qs(urlparse(url).query)["text"][0]
     lines = text.split("\n")
-    assert lines[0].startswith("Здравствуйте, ") and lines[0].endswith("Это Lanvek.") and lines[1] == ""
+    assert lines[0].startswith("Здравствуйте, ") and lines[0].endswith("Это Lanvek AI.") and lines[1] == ""
     assert lines[2] == f"Направляем договор № ALT-{date.today().year}-{lead['lead_id']:04d} на тур:"
     assert [l.split(":")[0] for l in lines[3:7]] == ["• Отель", "• Даты", "• Состав", "• Стоимость"]
     assert "Atlantis" in lines[3] and "(7 ноч.)" in lines[4] and lines[5] == "• Состав: 2 взр." and lines[6].endswith("₸")

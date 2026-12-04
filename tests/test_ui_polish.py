@@ -91,7 +91,7 @@ def test_hero_titles_and_subtitles_do_not_end_with_a_period():
     for tag in ("h1", "p"):
         for text in re.findall(rf"<{tag}[^>]*>(.*?)</{tag}>", hero, flags=re.S):
             assert not re.sub(r"<[^>]+>", "", text).strip().endswith(".")
-    assert "Lanvek.<" not in html and "Lanvek.<br>" not in i18n
+    assert "Lanvek AI.<" not in html and "Lanvek AI.<br>" not in i18n
 
 
 def test_hero_fades_smoothly_into_the_chat_section():
@@ -115,25 +115,25 @@ def test_hero_photo_extends_underneath_the_chat_heading():
 def test_lanvek_vector_logo_in_header_footer_and_favicon():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert ">V<" not in html and html.count('<use href="#logo-mark"/>') == 2   # header + footer
-    assert "<title>Lanvek |" in html and len(re.search(r"<title>(.*?)</title>", html).group(1)) <= 32
+    assert "<title>Lanvek AI |" in html and len(re.search(r"<title>(.*?)</title>", html).group(1)) <= 32
     assert "ltolite" not in re.sub(r"og:url\" content=\"[^\"]*\"", "", html)   # no leftover old brand (only the canonical URL is kept until the new domain is live)
     assert (STATIC / "apple-touch-icon.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert 'rel="apple-touch-icon"' in html
     fav = (STATIC / "favicon.svg").read_text(encoding="utf-8")
     sprite = html[html.index('<symbol id="logo-mark"'):html.index("</symbol>")]
     for svg in (fav, sprite):
-        for colour in ("#3B49DF", "#1E298A", "#FF5E3A", "#FF9500", "#FF8A00", "#FF5232"):    # indigo back ribbon, coral-to-amber L, sun dot
+        for colour in ("#3B49DF", "#1D267D", "#FF5E3A", "#FF9500"):    # cobalt L + coral-to-orange arrow, nothing else
             assert colour in svg
-        assert svg.count("lanvek-back") >= 2 and svg.count("lanvek-front") >= 2 and svg.count("lanvek-dot") >= 2
+        assert svg.count("lanvek-l") >= 2 and svg.count("lanvek-a") >= 2 and "<circle" not in svg and "lanvek-dot" not in svg   # two shapes, no dot
         assert "<text" not in svg and "foreignObject" not in svg and "ltolite" not in svg
-        assert 'translate(24 24)' in svg or 'translate(24 24)' in svg.replace("\n", "")  # artwork centred on the 48-unit tile
+        assert 'translate(24 24)' in svg.replace("\n", "")  # artwork centred on the 48-unit tile
 
 
 def test_lanvek_brand_files_are_consistent():
     brand = STATIC / "brand"
     for name in ("logo-mark-light.svg", "logo-mark-white.svg"):
         svg = (brand / name).read_text(encoding="utf-8")
-        assert "<title>Lanvek</title>" in svg and 'viewBox="18 10 90 94"' in svg and "ltolite" not in svg
+        assert "<title>Lanvek AI</title>" in svg and 'viewBox="7.5 7.5 104 104"' in svg and "ltolite" not in svg
     assert 'fill="#FFFFFF"' in (brand / "logo-mark-white.svg").read_text(encoding="utf-8")
     from PIL import Image
 
@@ -148,7 +148,7 @@ def test_lanvek_brand_files_are_consistent():
 def test_standalone_svg_marks_exist_for_light_and_dark_backgrounds():
     light = (STATIC / "brand" / "logo-mark-light.svg").read_text(encoding="utf-8")
     white = (STATIC / "brand" / "logo-mark-white.svg").read_text(encoding="utf-8")
-    assert "url(#lanvek-front)" in light and 'fill="#FFFFFF"' not in light               # full-colour mark for light grounds
+    assert "url(#lanvek-a)" in light and 'fill="#FFFFFF"' not in light               # full-colour mark for light grounds
     assert 'fill="#FFFFFF"' in white and "url(#" not in white                            # flat white mark for dark grounds
     for svg in (light, white):
         assert "<rect" not in svg and "<text" not in svg                                    # transparent, text-free mark
@@ -156,7 +156,7 @@ def test_standalone_svg_marks_exist_for_light_and_dark_backgrounds():
 
 def test_favicon_routes_serve_the_new_logo(client):
     svg = client.get("/static/favicon.svg")
-    assert svg.status_code == 200 and "svg" in svg.headers["content-type"] and "#FF5E3A" in svg.text and "Lanvek" in svg.text
+    assert svg.status_code == 200 and "svg" in svg.headers["content-type"] and "#FF5E3A" in svg.text and "Lanvek AI" in svg.text
     ico = client.get("/favicon.ico")
     assert ico.status_code == 200 and ico.headers["content-type"].startswith("image/x-icon") and ico.content[:4] == b"\x00\x00\x01\x00"
     assert client.get("/static/apple-touch-icon.png").headers["content-type"] == "image/png"

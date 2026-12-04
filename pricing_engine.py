@@ -1,4 +1,4 @@
-"""Single source of truth for Lanvek package prices and flight schedules.
+"""Single source of truth for Lanvek AI package prices and flight schedules.
 
     total_price_kzt = hotel_price + meal_supplement + flight_cost
 

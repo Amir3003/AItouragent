@@ -81,7 +81,7 @@ def _render(lead: Mapping[str, Any], comment_limit: int | None, notes_limit: int
     if comment and comment_limit is not None:
         comment = str(comment)[:comment_limit] or None
     lines = [
-        f"🆕 <b>Новая заявка Lanvek #{e(lead['id'])}</b> · {e(grade_badge(lead.get('lead_grade')))}",
+        f"🆕 <b>Новая заявка Lanvek AI #{e(lead['id'])}</b> · {e(grade_badge(lead.get('lead_grade')))}",
         "",
         f"👤 <b>Клиент:</b> {e(lead['client_name'])}",
         f"📞 <b>Телефон:</b> {e(lead['phone'])}",

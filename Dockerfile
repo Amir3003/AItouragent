@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Lanvek — production image (Render / Railway / any VPS).
+# Lanvek AI — production image (Render / Railway / any VPS).
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

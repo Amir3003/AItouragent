@@ -1,4 +1,4 @@
-"""Persistence for Lanvek: versioned schema, catalog, sessions and leads.
+"""Persistence for Lanvek AI: versioned schema, catalog, sessions and leads.
 
 Two backends behind one `Database` API: SQLite (a file path; local development, tests, Docker volume) and
 PostgreSQL (a `postgres://` / `postgresql://` URL, e.g. Neon; the choice that survives redeploys on hosts without

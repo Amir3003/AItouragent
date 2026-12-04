@@ -1,5 +1,5 @@
 ---
-title: Lanvek
+title: Lanvek AI
 emoji: ✈️
 colorFrom: blue
 colorTo: indigo
@@ -8,9 +8,9 @@ app_port: 7860
 pinned: false
 ---
 
-# Lanvek
+# Lanvek AI
 
-Ассистент подбора туров: пользователь описывает поездку обычным текстом («Дубай из Астаны с 20 января на 7 ночей, двое взрослых, бюджет 3 млн ₸»), а **Lanvek** извлекает параметры, считает пакет «перелёт + отель + питание» и показывает только варианты, которые укладываются в бюджет. Цены **индикативные**: итоговый тариф подтверждает менеджер, поэтому заявка сначала уходит ему в Telegram.
+Ассистент подбора туров: пользователь описывает поездку обычным текстом («Дубай из Астаны с 20 января на 7 ночей, двое взрослых, бюджет 3 млн ₸»), а **Lanvek AI** извлекает параметры, считает пакет «перелёт + отель + питание» и показывает только варианты, которые укладываются в бюджет. Цены **индикативные**: итоговый тариф подтверждает менеджер, поэтому заявка сначала уходит ему в Telegram.
 
 Языки интерфейса и ответов: русский, английский, казахский.
 
@@ -155,4 +155,4 @@ pytest -v        # временная БД, боевая не затрагива
 
 ## Image credits
 
-Country backdrops in `static/countries/*.jpg` are landscape photographs from [Unsplash](https://unsplash.com) (free to use under the Unsplash License), resized and compressed for the web. The matching `*.svg` files are offline vector fallbacks. The Lanvek mark (bird wings forming the letter A) is original artwork (`static/favicon.svg`).
+Country backdrops in `static/countries/*.jpg` are landscape photographs from [Unsplash](https://unsplash.com) (free to use under the Unsplash License), resized and compressed for the web. The matching `*.svg` files are offline vector fallbacks. The Lanvek AI mark (bird wings forming the letter A) is original artwork (`static/favicon.svg`).

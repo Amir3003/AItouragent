@@ -1,4 +1,4 @@
-"""Lanvek — FastAPI application (app factory, lifespan, routes)."""
+"""Lanvek AI — FastAPI application (app factory, lifespan, routes)."""
 
 from __future__ import annotations
 

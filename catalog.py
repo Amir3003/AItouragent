@@ -1,4 +1,4 @@
-"""Builds the Lanvek demo catalog and derives honest, data-driven hotel copy."""
+"""Builds the Lanvek AI demo catalog and derives honest, data-driven hotel copy."""
 
 from __future__ import annotations
 

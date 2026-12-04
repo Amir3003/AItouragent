@@ -1,4 +1,4 @@
-"""Application settings for Lanvek (pydantic-settings + python-dotenv)."""
+"""Application settings for Lanvek AI (pydantic-settings + python-dotenv)."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
-    app_name: str = "Lanvek"
+    app_name: str = "Lanvek AI"
     environment: str = "development"
     database_url: str = "sqlite:///./altolite_ai.db"
     session_secret_key: str = SESSION_SECRET_PLACEHOLDER

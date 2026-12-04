@@ -53,8 +53,8 @@ BADGE_WHY: dict[str, dict[str, str]] = {
 
 T: dict[str, dict[str, str]] = {
     "ru": {
-        "greeting": "Здравствуйте! Я ассистент Lanvek. Расскажите, куда хотите поехать, на сколько ночей, с каким составом гостей и бюджетом — подберу пакетные туры.",
-        "greeting_smalltalk": "Здравствуйте! Спасибо, всё хорошо — с радостью помогу. Я ассистент Lanvek. Расскажите, куда хотите поехать, на сколько ночей, с каким составом гостей и бюджетом — подберу пакетные туры.",
+        "greeting": "Здравствуйте! Я ассистент Lanvek AI. Расскажите, куда хотите поехать, на сколько ночей, с каким составом гостей и бюджетом — подберу пакетные туры.",
+        "greeting_smalltalk": "Здравствуйте! Спасибо, всё хорошо — с радостью помогу. Я ассистент Lanvek AI. Расскажите, куда хотите поехать, на сколько ночей, с каким составом гостей и бюджетом — подберу пакетные туры.",
         "understood": "Принято:",
         "ask_missing": "Чтобы подобрать варианты, уточните, пожалуйста: {items}. Например: «Дубай, с 20 января на 7 ночей, 2 взрослых, бюджет 1,5 млн ₸».",
         "ask_children_ages": "Укажите, пожалуйста, возраст каждого ребёнка ({n}) — от этого зависят стоимость перелёта и размещения.",
@@ -97,8 +97,8 @@ T: dict[str, dict[str, str]] = {
         "passport_no": "Приняли: с паспортами нужна подготовка. Менеджер подскажет по срокам оформления; выбранный вариант можно зарезервировать заранее.",
     },
     "en": {
-        "greeting": "Hello! I'm the Lanvek assistant. Tell me where you'd like to go, for how many nights, with how many guests and what budget — I'll put together package options.",
-        "greeting_smalltalk": "Hello! I'm doing well, thank you for asking. I'm the Lanvek assistant. Tell me where you'd like to go, for how many nights, with how many guests and what budget — I'll put together package options.",
+        "greeting": "Hello! I'm the Lanvek AI assistant. Tell me where you'd like to go, for how many nights, with how many guests and what budget — I'll put together package options.",
+        "greeting_smalltalk": "Hello! I'm doing well, thank you for asking. I'm the Lanvek AI assistant. Tell me where you'd like to go, for how many nights, with how many guests and what budget — I'll put together package options.",
         "understood": "Noted:",
         "ask_missing": "To find options, please tell me: {items}. For example: \"Dubai from Jan 20 for 7 nights, 2 adults, budget 1.5M KZT\".",
         "ask_children_ages": "Please tell me the age of each child ({n}) — flight and room pricing depends on it.",
@@ -141,8 +141,8 @@ T: dict[str, dict[str, str]] = {
         "passport_no": "Noted: the passports need some preparation. A manager will advise on renewal timing; the selected option can still be reserved in advance.",
     },
     "kk": {
-        "greeting": "Сәлеметсіз бе! Мен Lanvek көмекшісімін. Қай бағытқа, қанша түнге, қанша қонақпен және қандай бюджетпен барғыңыз келетінін айтыңыз — пакеттік турларды таңдаймын.",
-        "greeting_smalltalk": "Сәлеметсіз бе! Рахмет, жақсы — көмектесуге қуаныштымын. Мен Lanvek көмекшісімін. Қай бағытқа, қанша түнге, қанша қонақпен және қандай бюджетпен барғыңыз келетінін айтыңыз — пакеттік турларды таңдаймын.",
+        "greeting": "Сәлеметсіз бе! Мен Lanvek AI көмекшісімін. Қай бағытқа, қанша түнге, қанша қонақпен және қандай бюджетпен барғыңыз келетінін айтыңыз — пакеттік турларды таңдаймын.",
+        "greeting_smalltalk": "Сәлеметсіз бе! Рахмет, жақсы — көмектесуге қуаныштымын. Мен Lanvek AI көмекшісімін. Қай бағытқа, қанша түнге, қанша қонақпен және қандай бюджетпен барғыңыз келетінін айтыңыз — пакеттік турларды таңдаймын.",
         "understood": "Қабылданды:",
         "ask_missing": "Нұсқаларды таңдау үшін нақтылаңыз: {items}. Мысалы: «Дубай, 20 қаңтардан 7 түнге, 2 ересек, бюджет 1,5 млн ₸».",
         "ask_children_ages": "Әр баланың жасын көрсетіңіз ({n}) — ұшақ пен орналасу бағасы соған байланысты.",

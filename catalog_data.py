@@ -1,4 +1,4 @@
-"""Raw Lanvek catalog data (illustrative demo catalog, not live inventory).
+"""Raw Lanvek AI catalog data (illustrative demo catalog, not live inventory).
 
 Prices are indicative package prices; see `pricing_engine.py` for how a final
 quote is composed and `catalog.py` for how this data is turned into `Hotel`s.

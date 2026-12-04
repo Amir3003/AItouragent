@@ -69,7 +69,7 @@ def test_booking_inputs_use_16px_to_prevent_ios_zoom():
 
 def test_assets_were_cache_busted():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert "styles.css?v=20261205-9" in html and "app.js?v=20261205-9" in html
+    assert "styles.css?v=20261205-10" in html and "app.js?v=20261205-10" in html
 
 
 def test_header_has_a_subtle_beta_badge_next_to_the_brand():
@@ -79,5 +79,5 @@ def test_header_has_a_subtle_beta_badge_next_to_the_brand():
     html = (root / "index.html").read_text(encoding="utf-8")
     css = (root / "styles.css").read_text(encoding="utf-8")
     header = html.split('<header class="site-header">')[1].split("</header>")[0]
-    assert header.index("<span>Lanvek</span>") < header.index('class="beta-badge"') < header.index("header-badges")
+    assert header.index("<span>Lanvek <b>AI</b></span>") < header.index('class="beta-badge"') < header.index("header-badges")
     assert ">BETA<" in header and ".beta-badge" in css
