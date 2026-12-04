@@ -80,6 +80,12 @@ class Settings(BaseSettings):
     # Operational limits (not exposed in .env.example on purpose).
     session_ttl_hours: int = Field(default=24, ge=1, le=24 * 30)
     session_cleanup_interval_s: int = Field(default=600, ge=1)
+
+    # Keep-alive ping: a free Render instance sleeps after ~15 minutes without traffic. When the public URL is known
+    # (Render sets RENDER_EXTERNAL_URL itself, KEEP_ALIVE_URL overrides it) the app calls its own /health.
+    keep_alive_url: str = ""
+    render_external_url: str = ""
+    keep_alive_interval_s: int = Field(default=600, ge=1)
     max_body_bytes: int = Field(default=64 * 1024, ge=1024)
     chat_rate_limit: int = 30
     chat_rate_window_s: int = 60
@@ -105,6 +111,12 @@ class Settings(BaseSettings):
         if not re.fullmatch(rf"{source}(?: {source})*", value):
             raise ValueError("FRAME_ANCESTORS may contain only 'none', 'self' or space-separated origins")
         return value
+
+    @property
+    def keep_alive_target(self) -> str:
+        """Base URL to ping, or "" when keep-alive is off (no URL configured, or not an http(s) URL)."""
+        url = (self.keep_alive_url or self.render_external_url).strip().rstrip("/")
+        return url if url.lower().startswith(("http://", "https://")) else ""
 
     @property
     def is_production(self) -> bool:

@@ -19,7 +19,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20261205-1">
+  <link rel="stylesheet" href="/static/styles.css?v=20261205-2">
 </head>
 
 <body>
@@ -84,7 +84,7 @@
           <div id="agent-messages" class="agent-messages" aria-live="polite"></div>
           <div id="passport-resume" class="passport-resume hidden">
             <span class="passport-resume-text"></span>
-            <button id="passport-resume-btn" class="secondary-cta" type="button" data-i18n="pp_open">Fill in passport details for the contract</button>
+            <button id="passport-resume-btn" class="secondary-cta" type="button" data-i18n="pp_open">Fill in contract details (optional)</button>
           </div>
           <div class="chat-tools">
             <button id="examples-toggle" class="examples-toggle" type="button" aria-expanded="false" aria-controls="quick-prompts-wrap">
@@ -186,7 +186,8 @@
         <div class="success-check" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" width="1em" height="1em" focusable="false"><path d="M3.2 8.4l3 3 6.6-6.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         <h2 data-i18n="booking_success_title">Request received</h2>
         <p id="booking-success-text" class="booking-success-text" data-i18n="booking_success_desc">A manager will contact you to confirm the tariff, seats and rooms.</p>
-        <button id="passport-open" class="primary-cta full hidden" type="button" data-i18n="pp_open">Fill in passport details for the contract</button>
+        <p id="passport-optional" class="passport-hint hidden" data-i18n="pp_optional">Not required right now — if you like, you can send the details in advance for a faster contract.</p>
+        <button id="passport-open" class="primary-cta full hidden" type="button" data-i18n="pp_open">Fill in contract details (optional)</button>
         <p id="passport-note" class="passport-hint hidden" data-i18n="pp_duplicate_note">This request was already sent earlier. The manager has it and will contact you.</p>
         <button id="success-close" class="secondary-cta" type="button" data-i18n="booking_success_close">Close</button>
       </div>
@@ -274,10 +275,10 @@
     </figure>
   </div>
 
-  <script src="/static/ios-zoom.js?v=20261205-1"></script>
-  <script src="/static/phone.js?v=20261205-1"></script>
-  <script src="/static/i18n.js?v=20261205-1"></script>
-  <script src="/static/app.js?v=20261205-1"></script>
+  <script src="/static/ios-zoom.js?v=20261205-2"></script>
+  <script src="/static/phone.js?v=20261205-2"></script>
+  <script src="/static/i18n.js?v=20261205-2"></script>
+  <script src="/static/app.js?v=20261205-2"></script>
 </body>
 
 </html>

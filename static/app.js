@@ -911,6 +911,7 @@ function openBooking(h) {
   $('booking-form-view').classList.remove('hidden');
   $('booking-success').classList.add('hidden');
   $('passport-open').classList.add('hidden');
+  $('passport-optional').classList.add('hidden');
   $('passport-note').classList.add('hidden');
   state.passportLead = null;
   bookingSubmit.disabled = false;
@@ -979,7 +980,7 @@ bookingForm.addEventListener('submit', async (e) => {
       },
     });
     // Success is shown only after the server answered 200 and stored the request.
-    $('booking-success-text').textContent = t('booking_success_ref', res.lead_id, kzt(res.total_price_kzt));
+    $('booking-success-text').textContent = t('booking_success_ref', kzt(res.total_price_kzt));
     $('booking-form-view').classList.add('hidden');
     $('booking-success').classList.remove('hidden');
     const guests = Math.max(1, (h.adults || 1) + (h.children || 0));
@@ -987,6 +988,7 @@ bookingForm.addEventListener('submit', async (e) => {
     const token = res.upload_token || (String(tabStore.get(LAST_LEAD_ID)) === String(res.lead_id) ? tabStore.get(LAST_LEAD_TOKEN) : null);
     state.passportLead = token ? { id: res.lead_id, token, guests, name: name } : null;
     $('passport-open').classList.toggle('hidden', !state.passportLead);
+    $('passport-optional').classList.toggle('hidden', !state.passportLead);
     $('passport-note').classList.toggle('hidden', !!state.passportLead);
     if (state.passportLead) saveLastLead(state.passportLead);
     bookingForm.reset();
@@ -1022,7 +1024,7 @@ function renderPassportResume() {
   const lead = storedLead();
   const box = $('passport-resume');
   box.classList.toggle('hidden', !lead);
-  if (lead) box.querySelector('.passport-resume-text').textContent = t('pp_resume', lead.id);
+  if (lead) box.querySelector('.passport-resume-text').textContent = t('pp_resume');
 }
 async function restorePassportEntry() {
   const lead = storedLead();
@@ -1181,6 +1183,7 @@ $('passport-form').addEventListener('submit', async (e) => {
     clearLastLead();
     $('passport-form-view').classList.add('hidden'); $('passport-done').classList.remove('hidden');
     $('passport-open').classList.add('hidden');
+    $('passport-optional').classList.add('hidden');
   } catch (err) {
     showPassportError(errorMessage(err));
   } finally {

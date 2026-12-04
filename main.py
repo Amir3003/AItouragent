@@ -94,6 +94,19 @@ def _enforce(request: Request, limiter: str, key: str) -> None:
                             headers={"Retry-After": str(retry_after)})
 
 
+async def keep_alive_loop(http: httpx.AsyncClient, base_url: str, interval_s: float) -> None:
+    """Ping our own /health on a timer so a free-tier host does not put the instance to sleep. Errors stay silent."""
+    url = f"{base_url}/health"
+    while True:
+        await asyncio.sleep(interval_s)
+        try:
+            await http.get(url, timeout=5.0)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # a failed ping must never touch the app
+            logger.debug("keep_alive_failed error=%s", type(exc).__name__)
+
+
 def create_app(
     settings: Optional[Settings] = None,
     *,
@@ -171,13 +184,17 @@ def create_app(
 
         task = asyncio.create_task(cleanup_loop())
         fx_task = asyncio.create_task(fx_loop()) if settings.fx_sync_enabled else None
+        keep_alive_task = (asyncio.create_task(keep_alive_loop(http, settings.keep_alive_target, settings.keep_alive_interval_s))
+                           if settings.keep_alive_target else None)
+        if keep_alive_task:
+            logger.info("keep_alive interval_s=%d", settings.keep_alive_interval_s)
         try:
             yield
         finally:
-            for running in (task, fx_task):
+            for running in (task, fx_task, keep_alive_task):
                 if running:
                     running.cancel()
-            await asyncio.gather(*(x for x in (task, fx_task) if x), return_exceptions=True)
+            await asyncio.gather(*(x for x in (task, fx_task, keep_alive_task) if x), return_exceptions=True)
             await llm.aclose()
             await app.state.flights.aclose()
             await hybrid.registry.aclose()
@@ -284,6 +301,10 @@ def create_app(
     async def health() -> dict[str, Any]:
         count = await run_in_threadpool(app.state.db.count_hotels)
         return {"status": "ok", "app": settings.app_name, "hotels_total": count}
+
+    @app.head("/health", include_in_schema=False)
+    async def health_head() -> Response:
+        return Response(status_code=200)      # no database: the cheapest possible answer for uptime monitors
 
     @app.get("/api/v1/meta")
     async def meta(request: Request) -> dict[str, Any]:
