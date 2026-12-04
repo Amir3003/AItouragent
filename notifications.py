@@ -63,27 +63,6 @@ def passport_status_ru(value: Any, notes: Any = None) -> str:
     return f"{status} — {notes}" if notes else status
 
 
-def guests_short_ru(adults: int, children: int) -> str:
-    return f"{adults} взр." + (f" + {children} дет." if children else "")
-
-
-def whatsapp_message(lead: Mapping[str, Any]) -> str:
-    """Ready-to-send client message: plain business text, no emoji, no markup (HTML-escaped by the caller)."""
-    place = _place(lead)
-    check_out = _ru_date(lead["check_out"])
-    return "\n".join([
-        f"Здравствуйте, {lead['client_name']}! Это Altolite AI.",
-        f"Получили вашу заявку: {lead['hotel_name']} ({place}), {_ru_date(lead['check_in'])} – {check_out}, "
-        f"{lead['nights']} ноч., {guests_short_ru(int(lead['adults']), int(lead['children']))}, "
-        f"питание: {meal_plan_ru(lead['meal_plan'])}.",
-        f"Ориентировочная стоимость пакета: {_money(lead['total_price_kzt'])} ₸ (с перелётом). "
-        "Начинаем проверку наличия мест и актуального тарифа у туроператора.",
-        "Чтобы зафиксировать бронь, пришлите, пожалуйста, фото первой страницы загранпаспортов всех туристов "
-        f"(срок действия — не менее 6 месяцев после даты возвращения, {check_out}).",
-        "Как только тариф подтвердится, пришлём точную стоимость и условия оплаты.",
-    ])
-
-
 def _place(lead: Mapping[str, Any]) -> str:
     country = COUNTRY_NAMES["ru"].get(lead.get("country", ""), lead.get("country", ""))
     resort = RESORT_RU.get(lead.get("resort", ""), lead.get("resort", ""))
@@ -120,9 +99,6 @@ def _render(lead: Mapping[str, Any], comment_limit: int | None, notes_limit: int
     lines += [
         f"💰 <b>Итого: {_money(lead['total_price_kzt'])} ₸</b> (~${_money(lead['total_price_usd'])})",
         "<i>Расчёт индикативный — требуется подтверждение тарифа менеджером</i>",
-        "",
-        "📋 <b>Готовый текст для отправки клиенту в WhatsApp</b> <i>(нажмите на текст ниже, чтобы скопировать)</i>:",
-        f"<pre>{e(whatsapp_message(lead))}</pre>",
     ]
     return "\n".join(lines)
 

@@ -89,6 +89,8 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 
 .brand { display: inline-flex; flex: none; align-items: center; gap: 12px; white-space: nowrap; font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -0.03em; font-size: 1.4rem; color: var(--ink); }
 .brand b { color: var(--primary); }
+.beta-badge { flex: none; align-self: center; margin-left: -2px; padding: 2px 8px 1px; border-radius: 999px; border: 1px solid rgba(186, 230, 253, 0.65); background: rgba(224, 242, 254, 0.16); backdrop-filter: blur(6px); color: #e0f2fe; font: 600 0.62rem/1.5 'Inter', system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; text-shadow: none; pointer-events: none; user-select: none; }
+.footer-brand .beta-badge { display: none; }
 .brand-symbol { display: block; flex: none; width: 40px; height: 40px; border-radius: 12px; box-shadow: 0 6px 16px rgba(2, 132, 199, 0.35); }
 .brand-symbol svg { display: block; width: 100%; height: 100%; }
 

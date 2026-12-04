@@ -210,7 +210,7 @@ def test_compute_lead_grade_rules():
     assert compute_lead_grade(False, slots_complete=True, phone_valid=True) == "cold"
 
 
-def test_telegram_message_carries_grade_passports_and_whatsapp_block(client_factory):
+def test_telegram_message_carries_grade_and_passports_without_whatsapp_block(client_factory):
     import json
 
     import httpx
@@ -228,7 +228,8 @@ def test_telegram_message_carries_grade_passports_and_whatsapp_block(client_fact
     text = seen[0]
     assert "🧊 Требует подготовки документов" in text
     assert "🛂 <b>Загранпаспорта:</b> не у всех / нужно проверить — ребёнку оформляем" in text
-    assert "<pre>Здравствуйте, Aliya Nurova! Это Altolite AI." in text and text.endswith("</pre>")
+    assert "<pre>" not in text and "WhatsApp" not in text and "Здравствуйте" not in text
+    assert text.endswith("менеджером</i>")
     assert HOTEL.name in text
 
 

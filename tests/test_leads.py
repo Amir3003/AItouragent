@@ -184,29 +184,11 @@ def test_telegram_template_is_fully_russian_and_matches_spec():
         "🛂 <b>Загранпаспорта:</b> есть у всех (срок ≥ 6 мес.)",
         f"💰 <b>Итого: 3{nb}786{nb}000 ₸</b> (~$7{nb}572)",
     ]
-    assert lines[12:16] == [
-        "<i>Расчёт индикативный — требуется подтверждение тарифа менеджером</i>",
-        "",
-        "📋 <b>Готовый текст для отправки клиенту в WhatsApp</b> <i>(нажмите на текст ниже, чтобы скопировать)</i>:",
-        "<pre>Здравствуйте, Алия Нурова! Это Altolite AI.",
-    ]
-    assert lines[-1] == "Как только тариф подтвердится, пришлём точную стоимость и условия оплаты.</pre>"
-    assert lines[16] == (
-        "Получили вашу заявку: Atlantis The Royal Dubai (ОАЭ, Дубай), 20.01.2027 – 27.01.2027, 7 ноч., "
-        "2 взр. + 2 дет., питание: Всё включено (AI)."
-    )
-    assert f"Ориентировочная стоимость пакета: 3{nb}786{nb}000 ₸ (с перелётом)." in lines[17]
-    assert "срок действия — не менее 6 месяцев после даты возвращения, 27.01.2027" in lines[18]
+    # the card ends with the indicative-total disclaimer: no WhatsApp template, no <pre> block
+    assert lines[12:] == ["<i>Расчёт индикативный — требуется подтверждение тарифа менеджером</i>"]
+    assert "WhatsApp" not in text and "<pre>" not in text and "Здравствуйте" not in text
     for english in ("New", "lead", "Adults", "nights", "Total", "Hotel:", "indicative"):
         assert english not in text
-
-
-def test_whatsapp_text_is_plain_business_text_without_emoji():
-    from notifications import whatsapp_message
-
-    body = whatsapp_message(_full_lead())
-    assert not any(ord(ch) > 0x2000 and ch not in "–—₸«»" for ch in body)
-    assert "<" not in body and "*" not in body
 
 
 def test_telegram_passport_status_and_grade_badges():
@@ -220,13 +202,13 @@ def test_telegram_passport_status_and_grade_badges():
     assert "🟡 Тёплый лид" in format_lead_message(_full_lead())  # legacy rows without a grade read as warm
 
 
-def test_telegram_message_always_fits_the_limit_and_keeps_pre_block_closed():
+def test_telegram_message_always_fits_the_limit():
     from notifications import TELEGRAM_LIMIT, format_lead_message
 
     text = format_lead_message(_full_lead(client_name="<" * 100, comment="<" * 500, passport_notes="<" * 300,
                                           has_valid_passports=0, lead_grade="cold"))
     assert len(text) <= TELEGRAM_LIMIT
-    assert text.count("<pre>") == 1 and text.endswith("</pre>")
+    assert "<pre>" not in text and text.endswith("менеджером</i>")
 
 
 def test_telegram_template_escapes_html_and_handles_edge_cases():
@@ -257,5 +239,5 @@ def test_telegram_receives_russian_message_for_a_real_lead(client_factory):
     assert "<b>Отель:</b> Atlantis The Royal Dubai — ОАЭ, Дубай" in text
     assert "Взрослых: 2, детей: 0" in text and "Завтраки (BB)" in text and "(7 ноч.)" in text
     assert "(NQZ — DXB)" in text and "окно у прохода" in text
-    assert "<pre>Здравствуйте, Aliya Nurova! Это Altolite AI." in text and "🟡 Тёплый лид" in text
+    assert "🟡 Тёплый лид" in text and "<pre>" not in text and "WhatsApp" not in text
     assert f"{q.total_price_kzt:,}".replace(",", " ") in text
