@@ -249,10 +249,20 @@ function applyStaticI18n() {
   });
 }
 
+// The greeting bubble is the only chat text the client owns (replies come from the server), so it follows the language switch.
+let welcomeEl = null;
+function renderWelcome() {
+  if (!welcomeEl || !welcomeEl.isConnected) return;
+  const bubble = welcomeEl.querySelector('.bubble');
+  bubble.textContent = '';
+  renderReply(bubble, t('welcome_msg'));
+}
+
 function setLanguage(lang) {
   state.lang = LANGS.includes(lang) ? lang : 'en';
   store.set(LANG_KEY, state.lang);
   applyStaticI18n();
+  renderWelcome();
   renderPassportResume();
   renderPrompts();
   renderStatus();
@@ -1230,7 +1240,7 @@ async function init() {
   } catch (_) { /* decorative data; the chat still works */ }
   renderPrompts();
 
-  addMessage('assistant', t('welcome_msg'));       // the greeting is not stored in the session; always first
+  welcomeEl = addMessage('assistant', t('welcome_msg'));   // the greeting is not stored in the session; always first
   try {
     const session = await apiFetch(`/api/agent/session?lang=${state.lang}`);   // always 200, even without a cookie
     if (session.exists) {

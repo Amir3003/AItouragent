@@ -229,3 +229,11 @@ def test_passport_form_hooks_are_localised():
     for key in ("pp_date_ph", "pp_citizenship_default", "close_label", "passport_notes_aria"):
         assert key in _keys("en") and key in _keys("ru") and key in _keys("kk"), key
     assert 'data-i18n-aria="passport_notes_aria"' in html and 'data-i18n-aria="close_label"' in html
+
+
+def test_chat_greeting_follows_the_language_switch():
+    app = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text(encoding="utf-8")
+    set_lang = app.split("function setLanguage")[1].split("\n}\n")[0]
+    assert "renderWelcome()" in set_lang                                         # switching to KK/EN/RU redraws the greeting
+    assert "welcomeEl = addMessage('assistant', t('welcome_msg'))" in app       # the same bubble that init() created
+    assert _value("kk", "welcome_msg").startswith("Сәлеметсіз бе")
