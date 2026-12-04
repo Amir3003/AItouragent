@@ -122,7 +122,7 @@ def test_lanvek_vector_logo_in_header_footer_and_favicon():
     fav = (STATIC / "favicon.svg").read_text(encoding="utf-8")
     sprite = html[html.index('<symbol id="logo-mark"'):html.index("</symbol>")]
     for svg in (fav, sprite):
-        for colour in ("#3B49DF", "#1D267D", "#FF5E3A", "#FF9500"):    # cobalt L + coral-to-orange arrow, nothing else
+        for colour in ("#4F46E5", "#2563EB", "#FF5E3A", "#FF9500"):    # bright indigo-to-blue L + coral-to-orange arrow, nothing else
             assert colour in svg
         assert svg.count("lanvek-l") >= 2 and svg.count("lanvek-a") >= 2 and "<circle" not in svg and "lanvek-dot" not in svg   # two shapes, no dot
         assert "<text" not in svg and "foreignObject" not in svg and "ltolite" not in svg
@@ -133,7 +133,7 @@ def test_lanvek_brand_files_are_consistent():
     brand = STATIC / "brand"
     for name in ("logo-mark-light.svg", "logo-mark-white.svg"):
         svg = (brand / name).read_text(encoding="utf-8")
-        assert "<title>Lanvek AI</title>" in svg and 'viewBox="7.5 7.5 104 104"' in svg and "ltolite" not in svg
+        assert "<title>Lanvek AI</title>" in svg and 'viewBox="6 7.5 104 104"' in svg and "ltolite" not in svg
     assert 'fill="#FFFFFF"' in (brand / "logo-mark-white.svg").read_text(encoding="utf-8")
     from PIL import Image
 

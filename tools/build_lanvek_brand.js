@@ -1,4 +1,4 @@
-// Regenerates the Lanvek AI brand assets from the single vector mark below (120x120 grid, centre of the artwork at 59.5/59.5):
+// Regenerates the Lanvek AI brand assets from the single vector mark below (120x120 grid, centre of the artwork at 58/59.5):
 //   static/favicon.svg, static/favicon.ico, static/apple-touch-icon.png,
 //   static/brand/{logo-mark-light.svg, logo-mark-white.svg, avatar-light.png, avatar-dark.png}
 // and writes tools/lanvek_symbol.txt, the <symbol> used inline by static/index.html and static/admin.html.
@@ -8,25 +8,26 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..');
-// Variation 01.A: one solid L (rounded foot) + a thick coral-to-orange arrow that hooks in under the stem, crosses it diagonally and takes off to the upper right.
-const L_PATH = 'M35 21H50.6V80H80C86.6 80 91.5 85 91.5 91C91.5 95 88 98 84 98H35Z';
-const ARROW = 'M15 64C17 90 56 90 94 42.6L100.8 48.2L104 21L78.7 29.6L83 33.2C50 56 20 76 15 64Z';
+// Variation 01.A, refined: a slim L with softly rounded top and a shaded bend (3D fold) + a light coral-to-orange arrow that hooks under the stem, crosses it diagonally and lifts off to the upper right.
+const L_PATH = 'M36 26C36 23 38 21 41 21H44.5C47.5 21 49.5 23 49.5 26V82H80C86.6 82 91.5 86.5 91.5 90C91.5 94.5 88.5 98 84 98H38Q36 98 36 96Z';
+const ARROW = 'M15 64C17 90 56 90 94.1 42.5L98.4 46.15L100.9 24.9L81.1 31.65L84 34.1C50 56 20 76 15 64Z';
 const DEFS = `<defs>
-<linearGradient id="lanvek-l" x1="35" y1="21" x2="75" y2="98" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3B49DF"/><stop offset="1" stop-color="#1D267D"/></linearGradient>
+<linearGradient id="lanvek-l" x1="36" y1="21" x2="80" y2="98" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4F46E5"/><stop offset="1" stop-color="#2563EB"/></linearGradient>
 <linearGradient id="lanvek-a" x1="15" y1="64" x2="104" y2="21" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF5E3A"/><stop offset="1" stop-color="#FF9500"/></linearGradient>
+<radialGradient id="lanvek-fold" cx="49.5" cy="82" r="17" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1B1A6E" stop-opacity=".5"/><stop offset="1" stop-color="#1B1A6E" stop-opacity="0"/></radialGradient>
+<linearGradient id="lanvek-shade" x1="0" y1="82" x2="0" y2="98" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1B1A6E" stop-opacity="0"/><stop offset="1" stop-color="#1B1A6E" stop-opacity=".28"/></linearGradient>
 </defs>`;
-// dark grounds (avatar-dark only): same hues, but the lower half of the L is lifted so it does not melt into the navy background
-const DEFS_DARK = DEFS.replace('stop-color="#1D267D"', 'stop-color="#3341B8"').replace('stop-color="#3B49DF"', 'stop-color="#5565F2"');
+const STROKE = 'stroke-width="1.6" stroke-linejoin="round"';   // softens the arrow corners
 const mark = (mono) => mono
-  ? `<path d="${L_PATH}" fill="${mono}" fill-opacity=".55"/><path d="${ARROW}" fill="${mono}"/>`
-  : `<path d="${L_PATH}" fill="url(#lanvek-l)"/><path d="${ARROW}" fill="url(#lanvek-a)"/>`;
-// the artwork spans x 15..104, y 21..98 (centre 59.5/59.5); centre it on a size x size tile and scale its longer side (89) to `share` of the tile
-const place = (size, share) => { const k = (size * share) / 89; return `translate(${size / 2} ${size / 2}) scale(${k.toFixed(5)}) translate(-59.5 -59.5)`; };
+  ? `<path d="${L_PATH}" fill="${mono}" fill-opacity=".55"/><path d="${ARROW}" fill="${mono}" stroke="${mono}" ${STROKE}/>`
+  : `<path d="${L_PATH}" fill="url(#lanvek-l)"/><path d="${L_PATH}" fill="url(#lanvek-shade)"/><path d="${L_PATH}" fill="url(#lanvek-fold)"/><path d="${ARROW}" fill="url(#lanvek-a)" stroke="url(#lanvek-a)" ${STROKE}/>`;
+// the artwork spans x 15..101, y 21..98 (centre 58/59.5); centre it on a size x size tile and scale its longer side (86) to `share` of the tile
+const place = (size, share) => { const k = (size * share) / 86; return `translate(${size / 2} ${size / 2}) scale(${k.toFixed(5)}) translate(-58 -59.5)`; };
 const tile = (inner) => `<rect x=".5" y=".5" width="47" height="47" rx="11" fill="#FFFFFF" stroke="#E2E8F0"/>\n<g transform="${place(48, 0.6)}">${inner}</g>`;
 
 const write = (rel, s) => fs.writeFileSync(path.join(ROOT, rel), s);
 write('static/favicon.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">\n<title>Lanvek AI</title>\n${DEFS}\n${tile(mark())}\n</svg>\n`);
-const bare = (inner, defs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="7.5 7.5 104 104">\n<title>Lanvek AI</title>\n${defs}\n${inner}\n</svg>\n`;
+const bare = (inner, defs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 7.5 104 104">\n<title>Lanvek AI</title>\n${defs}\n${inner}\n</svg>\n`;
 write('static/brand/logo-mark-light.svg', bare(mark(), DEFS));
 write('static/brand/logo-mark-white.svg', bare(mark('#FFFFFF')));
 write('tools/lanvek_symbol.txt', `<symbol id="logo-mark" viewBox="0 0 48 48">\n${DEFS}\n${tile(mark())}\n</symbol>\n`);
@@ -51,7 +52,7 @@ function ico(pngs) {                                                // PNG-in-IC
     await p.setContent(html); const buf = await p.screenshot({ omitBackground: !!omitBg, type: 'png' }); await p.close(); return buf;
   };
   fs.writeFileSync(path.join(ROOT, 'static/brand/avatar-light.png'), await shot(page('#F8FAFC', 1024, 0.5, 0, mark()), 1024));
-  fs.writeFileSync(path.join(ROOT, 'static/brand/avatar-dark.png'), await shot(page('#0B1F3A', 1024, 0.5, 0, mark(), DEFS_DARK), 1024));
+  fs.writeFileSync(path.join(ROOT, 'static/brand/avatar-dark.png'), await shot(page('#0B1F3A', 1024, 0.5, 0, mark()), 1024));
   fs.writeFileSync(path.join(ROOT, 'static/apple-touch-icon.png'), await shot(page('#FFFFFF', 180, 0.56, 0, mark()), 180));
   const icos = [];
   for (const s of [16, 32, 48]) icos.push({ size: s, buf: await shot(page('#FFFFFF', s, 0.66, Math.round(s * 0.23), mark()), s, true) });

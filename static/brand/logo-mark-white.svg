@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="7.5 7.5 104 104">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 7.5 104 104">
 <title>Lanvek AI</title>
 
-<path d="M35 21H50.6V80H80C86.6 80 91.5 85 91.5 91C91.5 95 88 98 84 98H35Z" fill="#FFFFFF" fill-opacity=".55"/><path d="M15 64C17 90 56 90 94 42.6L100.8 48.2L104 21L78.7 29.6L83 33.2C50 56 20 76 15 64Z" fill="#FFFFFF"/>
+<path d="M36 26C36 23 38 21 41 21H44.5C47.5 21 49.5 23 49.5 26V82H80C86.6 82 91.5 86.5 91.5 90C91.5 94.5 88.5 98 84 98H38Q36 98 36 96Z" fill="#FFFFFF" fill-opacity=".55"/><path d="M15 64C17 90 56 90 94.1 42.5L98.4 46.15L100.9 24.9L81.1 31.65L84 34.1C50 56 20 76 15 64Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>
 </svg>
