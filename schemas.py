@@ -537,6 +537,11 @@ class HotelOption(PriceBreakdown):
     beach_ru: str
     children_en: str
     children_ru: str
+    pros_kk: list[str] = Field(default_factory=list)
+    cons_kk: list[str] = Field(default_factory=list)
+    summary_kk: str = ""
+    beach_kk: str = ""
+    children_kk: str = ""
     distance_beach_m: int
     distance_center_km: float
     airport_code: str

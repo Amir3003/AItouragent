@@ -85,9 +85,11 @@ class PydanticCriticAndValidatorAgent:
         return AltoliteItineraryResponse.model_validate(kwargs, context={"today": today})
 
     # ── entry points ─────────────────────────────────────────────────────────
-    def greeting(self, lang: Lang, ctx: TravelContext, meta: PipelineMeta, today: date) -> AltoliteItineraryResponse:
+    def greeting(self, lang: Lang, ctx: TravelContext, meta: PipelineMeta, today: date, small_talk: bool = False) -> AltoliteItineraryResponse:
+        # "how are you?" gets one polite clause back, then the offer to put a tour together
+        reply = msg.T[lang]["greeting_smalltalk" if small_talk else "greeting"]
         return self._response(
-            state="INCOMPLETE", reply=msg.T[lang]["greeting"], lang=lang, missing_fields=ctx.missing_fields(),
+            state="INCOMPLETE", reply=reply, lang=lang, missing_fields=ctx.missing_fields(),
             slots=ctx, prompts=msg.seasonal_prompts(lang, today), disclaimer=msg.T[lang]["disclaimer"],
             meta=meta, today=today,
         )

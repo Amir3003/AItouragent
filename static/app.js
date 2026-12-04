@@ -66,10 +66,15 @@ const usd = (n) => `$${fmtNum.format(Math.round(n))}`;
 const shortDate = (iso) => { const p = String(iso || '').split('-'); return p.length === 3 ? `${p[2]}.${p[1]}` : String(iso || ''); };
 const fmtDuration = (d) => {
   const m = /^(\d+)h (\d+)m$/.exec(d || '');
-  return m && state.lang !== 'en' ? `${m[1]} ч ${m[2]} мин` : (d || '');
+  if (!m || state.lang === 'en') return d || '';
+  return state.lang === 'kk' ? `${m[1]} сағ ${m[2]} мин` : `${m[1]} ч ${m[2]} мин`;
 };
-const fmtBaggage = (b) => (state.lang !== 'en' && /^23 kg check-in \+ 8 kg cabin baggage/.test(b || '')
-  ? 'Багаж 23 кг + ручная кладь 8 кг на человека' : (b || ''));
+const BAGGAGE_STD = /^23 kg check-in \+ 8 kg cabin baggage/;
+const fmtBaggage = (b) => {
+  if (!BAGGAGE_STD.test(b || '')) return b || '';
+  if (state.lang === 'kk') return 'Жүк: 23 кг + қол жүгі 8 кг, әр жолаушыға';
+  return state.lang === 'ru' ? 'Багаж 23 кг + ручная кладь 8 кг на человека' : (b || '');
+};
 const isLiveHotel = (h) => !!h && (h.hotel_price_source === 'live' || h.hotel_price_source === 'cached_live') && !!safeUrl(h.booking_url);
 const hotelAgeMin = (h) => {
   const ts = h && h.hotel_fetched_at ? Date.parse(h.hotel_fetched_at) : NaN;
@@ -93,7 +98,11 @@ const flightBadge = (f) => {
   const age = flightAgeMin(f);
   return age === null ? t('flight_live_badge') : `${t('flight_live_badge')} · ${t('flight_fresh', age)}`;
 };
-const pickLang = (hotel, base) => (state.lang === 'en' ? hotel[`${base}_en`] : hotel[`${base}_ru`]);
+// The catalogue copy comes from the server in three languages; a missing Kazakh field falls back to English, never to Russian.
+const pickLang = (hotel, base) => {
+  if (state.lang === 'kk') { const v = hotel[`${base}_kk`]; return (Array.isArray(v) ? v.length : v) ? v : hotel[`${base}_en`]; }
+  return state.lang === 'en' ? hotel[`${base}_en`] : hotel[`${base}_ru`];
+};
 
 // ── API ──────────────────────────────────────────────────────────────────────
 class ApiError extends Error {
@@ -623,7 +632,7 @@ function cardHtml(h, index) {
       <div class="hotel-card-heading">
         <div>
           <h3>${esc(h.hotel_name)}</h3>
-          <p>${esc(h.country_city)} · ${esc(h.stars)} ${ICON_STAR}</p>
+          <p>${esc(localCountryCity(h, state.lang))} · ${esc(h.stars)} ${ICON_STAR}</p>
         </div>
         <div class="rating-badge">${ICON_STAR} ${esc(h.rating)}</div>
       </div>
@@ -738,11 +747,11 @@ const hotelModal = $('hotel-modal');
 const hotelContent = $('hotel-modal-content');
 
 function roomHtml(room, h) {
-  const isRu = state.lang !== 'en';
+  const lang = state.lang;
   const selected = room.id === h.room_id;
   const chips = [
-    ...(room.amenities_included || []).map((a) => `<li class="room-amenity included"><span class="amenity-icon">${ICON_CHECK}</span>${esc(translateAmenity(a, isRu))}</li>`),
-    ...(room.amenities_excluded || []).map((a) => `<li class="room-amenity excluded">${esc(translateAmenity(a, isRu))}</li>`),
+    ...(room.amenities_included || []).map((a) => `<li class="room-amenity included"><span class="amenity-icon">${ICON_CHECK}</span>${esc(translateAmenity(a, lang))}</li>`),
+    ...(room.amenities_excluded || []).map((a) => `<li class="room-amenity excluded">${esc(translateAmenity(a, lang))}</li>`),
   ].join('');
   const delta = room.price_delta_kzt;
   const status = selected ? { text: t('room_selected'), cls: 'is-selected' }
@@ -751,15 +760,15 @@ function roomHtml(room, h) {
   return `
     <div class="room-option${selected ? ' selected' : ''}" role="button" tabindex="0" data-room-id="${esc(room.id)}" aria-pressed="${selected}">
       <div class="room-option-main">
-        <strong class="room-name">${esc(room.name)}</strong>
-        <span class="room-meta">${esc(room.sqm)} m² · ${esc(formatBedType(room.bed_type, isRu))} · ${esc(formatCapacity(room.capacity, isRu))}</span>
-        <span class="room-desc">${esc(getRoomDescription(room, isRu))}</span>
+        <strong class="room-name">${esc(getRoomName(room, lang))}</strong>
+        <span class="room-meta">${esc(room.sqm)} ${state.lang === 'kk' ? 'м²' : 'm²'} · ${esc(formatBedType(room.bed_type, lang))} · ${esc(formatCapacity(room.capacity, lang))}</span>
+        <span class="room-desc">${esc(getRoomDescription(room, lang))}</span>
         <ul class="room-amenity-list">${chips}</ul>
       </div>
       <div class="room-option-side">
         <span class="room-price ${status.cls}">${esc(status.text)}</span>
-        <button type="button" class="zoomable room-zoom" data-caption="${esc(room.name)} · ${esc(h.hotel_name)}" aria-label="${esc(t('zoom_photo'))}">
-          <img class="room-photo" src="${esc(photo)}" alt="${esc(room.name)}" loading="lazy" data-fallback="${PHOTO_FALLBACK}">
+        <button type="button" class="zoomable room-zoom" data-caption="${esc(getRoomName(room, lang))} · ${esc(h.hotel_name)}" aria-label="${esc(t('zoom_photo'))}">
+          <img class="room-photo" src="${esc(photo)}" alt="${esc(getRoomName(room, lang))}" loading="lazy" data-fallback="${PHOTO_FALLBACK}">
           ${ZOOM_ICON}
         </button>
       </div>
@@ -774,14 +783,14 @@ function renderHotelModal() {
   const gallery = (h.gallery_images && h.gallery_images.length ? h.gallery_images : [h.image_url]).map(safeUrl).filter(Boolean);
   const pros = pickLang(h, 'pros') || [];
   const cons = pickLang(h, 'cons') || [];
-  const amenities = (h.amenities || []).join(', ');
+  const amenities = (h.amenities || []).map((a) => localHotelAmenity(a, state.lang)).join(', ');
   const spec = (title, text) => `<div class="hotel-spec-card"><span class="hotel-spec-title">${esc(title)}</span><span class="hotel-spec-desc">${esc(text)}</span></div>`;
   hotelContent.innerHTML = `
     <div class="detail-head">
       <div>
         <span class="eyebrow cyan">${esc(t(`badge_${h.badge}`) === `badge_${h.badge}` ? t('badge_recommended') : t(`badge_${h.badge}`))}</span>
         <h2>${esc(h.hotel_name)}</h2>
-        <p>${esc(h.country_city)} · ${esc(h.stars)} ${ICON_STAR} · ${ICON_STAR} ${esc(h.rating)} (${esc(fmtNum.format(h.reviews_count))})</p>
+        <p>${esc(localCountryCity(h, state.lang))} · ${esc(h.stars)} ${ICON_STAR} · ${ICON_STAR} ${esc(h.rating)} (${esc(fmtNum.format(h.reviews_count))})</p>
       </div>
       <button class="icon-button close-button" type="button" data-close-modal="hotel-modal" aria-label="${esc(t('close_label'))}">×</button>
     </div>
@@ -799,7 +808,7 @@ function renderHotelModal() {
         <div class="modal-flight-box">
           <div class="modal-flight-box-title"><span>${esc(t('modal_flight_title'))}</span><span class="hfc-badge${isLiveFlight(f) ? ' hfc-badge-live' : ''}">${esc(flightBadge(f))}</span></div>
           <div class="mfb-row"><span>${esc(f.airline)} (${esc(f.airline_code)})${f.aircraft ? ` · ${esc(f.aircraft)}` : ''}</span><span class="mfb-accent">${f.duration ? `${esc(fmtDuration(f.duration))} (${esc(flightStops(f))})` : esc(flightStops(f))}</span></div>
-          <div class="mfb-sub">${esc(f.departure_city)} (${esc(f.departure_airport)}) ${esc(f.departure_time)} – ${esc(f.arrival_city)} (${esc(f.arrival_airport)}) ${esc(f.arrival_time)} · ${esc(f.departure_date)}</div>
+          <div class="mfb-sub">${esc(localCity(f.departure_city, state.lang))} (${esc(f.departure_airport)}) ${esc(f.departure_time)} – ${esc(localCity(f.arrival_city, state.lang))} (${esc(f.arrival_airport)}) ${esc(f.arrival_time)} · ${esc(f.departure_date)}</div>
           <div class="mfb-sub">${esc(t('return_flight'))}: ${esc(f.arrival_airport)} – ${esc(f.departure_airport)} · ${esc(f.return_date)} (${esc(f.return_departure_time)} – ${esc(f.return_arrival_time)})</div>
           ${f.baggage ? `<div class="mfb-sub">${esc(fmtBaggage(f.baggage))}</div>` : ''}
         </div>
@@ -905,8 +914,8 @@ function renderBookingSummary() {
   const room = h.rooms.find((r) => r.id === h.room_id) || h.rooms[0];
   const f = h.flight;
   $('booking-summary').innerHTML = `
-    <strong>${esc(h.hotel_name)}</strong> · ${esc(h.country_city)}<br>
-    ${esc(t('booking_summary_room'))}: <em>${esc(room.name)}</em> · ${esc(h.meal_plan)}<br>
+    <strong>${esc(h.hotel_name)}</strong> · ${esc(localCountryCity(h, state.lang))}<br>
+    ${esc(t('booking_summary_room'))}: <em>${esc(getRoomName(room, state.lang))}</em> · ${esc(h.meal_plan)}<br>
     ${esc(t('booking_summary_flight'))}: ${esc(f.airline)} ${esc(f.departure_airport)} – ${esc(f.arrival_airport)} · ${esc(h.check_in)} – ${esc(h.check_out)}<br>
     ${esc(guestsText(h))}<br>
     ${esc(t('booking_summary_total'))}: <span class="booking-total">${esc(kzt(h.total_price_kzt))} (${esc(usd(h.total_price_usd))})</span>`;

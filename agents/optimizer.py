@@ -319,6 +319,8 @@ class RouteAndBudgetOptimizerAgent:
                 pros_en=pros_en, pros_ru=pros_ru, cons_en=cons_en, cons_ru=cons_ru,
                 summary_en=sum_en, summary_ru=sum_ru,
                 beach_en=beach_en, beach_ru=beach_ru, children_en=kids_en, children_ru=kids_ru,
+                pros_kk=catalog_text.pros_kk(hotel), cons_kk=catalog_text.cons_kk(hotel), summary_kk=catalog_text.summary_kk(hotel),
+                beach_kk=catalog_text.beach_text_kk(hotel), children_kk=catalog_text.children_text_kk(hotel),
                 distance_beach_m=hotel.distance_beach_m,
                 distance_center_km=hotel.distance_center_km,
                 airport_code=hotel.airport_code,

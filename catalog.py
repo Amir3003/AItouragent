@@ -33,6 +33,17 @@ RESORT_RU: dict[str, str] = {
     "Bentota & Galle": "Бентота и Галле", "Bali": "Бали", "Barcelona Coast": "Побережье Барселоны",
 }
 
+RESORT_KK: dict[str, str] = {
+    "Antalya / Belek": "Анталия / Белек", "Sharm El Sheikh": "Шарм-эль-Шейх", "Dubai": "Дубай", "Phuket": "Пхукет",
+    "North Malé Atoll": "Мале солтүстік атоллы", "Da Nang": "Дананг", "Batumi & Black Sea": "Батуми және Қара теңіз",
+    "Bentota & Galle": "Бентота және Галле", "Bali": "Бали", "Barcelona Coast": "Барселона жағалауы",
+}
+
+MEAL_LABELS_KK: dict[str, str] = {
+    "RO": "Тамақсыз", "BB": "Таңғы ас", "HB": "Жартылай пансион", "FB": "Толық пансион",
+    "AI": "Бәрі қосылған", "UAI": "Ультра бәрі қосылған",
+}
+
 _PRIVATE_BEACH_MAX_M = 300
 
 
@@ -187,3 +198,54 @@ def summary(hotel: Hotel) -> tuple[str, str]:
         f"{hotel.name} is a {hotel.stars}-star property in {hotel.resort}; base rate: {meal_en.lower()}.",
         f"{hotel.name} — {hotel.stars} зв., {hotel.resort}; базовый тариф: {meal_ru.lower()}.",
     )
+
+
+# ── Kazakh copy (same facts, same order as the EN/RU variants above) ─────────────────────────────────────────
+
+
+def beach_text_kk(hotel: Hotel) -> str:
+    d = hotel.distance_beach_m
+    if d == 0:
+        return "Бірінші жағалау сызығы" + (", жеке жағажай аумағы" if Amenity.PRIVATE_BEACH in hotel.amenities else "")
+    if d <= _PRIVATE_BEACH_MAX_M:
+        return f"Жағажайға дейін шамамен {d} м"
+    return f"Ең жақын жағажайға дейін {_km(d)} км"
+
+
+def children_text_kk(hotel: Hotel) -> str:
+    kids = Amenity.KIDS_CLUB in hotel.amenities
+    park = Amenity.WATERPARK in hotel.amenities
+    if kids and park:
+        return "Аумақта балалар клубы мен аквапарк бар"
+    if kids:
+        return "Аумақта балалар клубы бар"
+    if park:
+        return "Аумақта аквапарк бар"
+    return "Балаларға арналған инфрақұрылым көрсетілмеген — менеджерден нақтылаңыз"
+
+
+def pros_kk(hotel: Hotel) -> list[str]:
+    out = [f"Рейтингі {hotel.rating}/5, {hotel.reviews_count:,} қонақ пікірі бойынша", beach_text_kk(hotel)]
+    if Amenity.KIDS_CLUB in hotel.amenities or Amenity.WATERPARK in hotel.amenities:
+        out.append(children_text_kk(hotel))
+    else:
+        out.append(f"{hotel.stars} жұлдызды санат, {RESORT_KK.get(hotel.resort, hotel.resort)}")
+    return out[:3]
+
+
+def cons_kk(hotel: Hotel) -> list[str]:
+    out: list[str] = []
+    if hotel.distance_beach_m > 500:
+        out.append("Жағажай жаяу жететін қашықтықта емес")
+    if hotel.distance_center_km >= 20:
+        out.append(f"Орталықтан алыс (~{hotel.distance_center_km:g} км)")
+    if hotel.base_meal in ("BB", "RO") and len(out) < 2:
+        out.append("Негізгі тарифке тек таңғы ас кіреді — қажет болса тамақтануды кеңейтуге болады")
+    if not out:
+        out.append("Танымал қонақ үй: сұраныс жоғары күндерге алдын ала брондаған жөн")
+    return out[:2]
+
+
+def summary_kk(hotel: Hotel) -> str:
+    resort = RESORT_KK.get(hotel.resort, hotel.resort)
+    return f"{hotel.name} — {resort} курортындағы {hotel.stars} жұлдызды қонақ үй; негізгі тариф: {MEAL_LABELS_KK[hotel.base_meal].lower()}."

@@ -24,6 +24,7 @@ from typing import Callable, Optional
 import geo
 from agents import knowledge as kb
 from agents import messages as msg
+from agents import sights
 from agents.knowledge_kk import CITY_FROM_KK, KK_IN_MONTH
 from agents.rule_parser import _NOT_A_DAY_AFTER, _WORDNUM, _roll_year, _safe_date, _starts, month_of
 from schemas import (
@@ -78,11 +79,12 @@ class Signals:
     hub_mentions: bool = False
     one_child: bool = False                                      # "2 взрослых и ребёнок": a child without a number
     explicit_meal: bool = False                                  # "пересчитайте с AI" — a request, not a question
+    asks_sights: bool = False                                    # "что посмотреть во Вьетнаме?"
 
     @property
     def any(self) -> bool:
         return bool(self.excluded or self.wishes or self.rooms or self.asks_transfer or self.asks_meal or self.new_year
-                    or self.months or self.date_range or self.departure_alts or self.latest_day or self.interest)
+                    or self.months or self.date_range or self.departure_alts or self.latest_day or self.interest or self.asks_sights)
 
 
 _THROUGH = {"через", "via", "арқылы", "транзитом", "транзит", "пересадка", "пересадки", "пересадку", "пересадке", "пересадкой",
@@ -332,6 +334,9 @@ def parse_signals(message: str, today: date) -> Signals:
             sig.accommodation = "two_rooms"
         if len(groups) >= 2 or (groups and sig.accommodation):
             sig.rooms = groups[:4]
+
+    # sightseeing questions: answered from the landmark table for the country that was named
+    sig.asks_sights = sights.asks_sights(text)
 
     # meal questions
     sig.explicit_meal = any(w in text for w in ("пересчита", "посчита", "с питанием", "хочу all", "нужен all", "нужно all", "recalculate", "re-price", "reprice", "price it with"))
@@ -999,6 +1004,12 @@ def advise(
             text, recs = _recommendation_block(ctx, today, lang, probe)
             adv.before.append(text)
             alternatives_shown = True
+    if sig.asks_sights:
+        country = sig.resolved[0] or ctx.destination_country
+        block = sights.sights_block(country, lang) if country else None
+        if block:
+            adv.tags.append("sights")
+            adv.before.append(block)
     if sig.asks_meal:
         adv.tags.append("meal")
         adv.before.append(meal_block(ctx, sig, lang))

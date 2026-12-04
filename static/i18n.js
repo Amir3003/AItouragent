@@ -515,10 +515,40 @@ const AMENITY_TRANSLATIONS = {
   'Поздний выезд (при наличии)': 'Late check-out (subject to availability)',
 };
 
-function translateAmenity(text, isRu) {
-  if (isRu || !text) return text;
+const AMENITY_KK = {
+  'Кондиционер': 'Кондиционер',
+  'Сейф (бесплатно)': 'Сейф (тегін)',
+  'Wi-Fi': 'Wi-Fi',
+  'Фен': 'Шаш кептіргіш',
+  'Ванна / душ': 'Ванна / душ',
+  'Ванна/душ': 'Ванна / душ',
+  'ТВ': 'Теледидар',
+  'Набор для чая/кофе': 'Шай/кофе жиынтығы',
+  'Балкон / терраса': 'Балкон / террасса',
+  'Балкон/терраса': 'Балкон / террасса',
+  'Мини-бар (платно)': 'Мини-бар (ақылы)',
+  'Халаты и тапочки': 'Халат пен тәпішке',
+  'Гарантированный вид на море': 'Теңіз көрінісіне кепілдік',
+  'Балкон с видом на море': 'Теңізге қараған балкон',
+  'Две раздельные спальни': 'Екі бөлек жатын бөлме',
+  'Две ванные комнаты': 'Екі жуынатын бөлме',
+  'Детские стульчики / кроватка': 'Балаларға арналған орындық / төсек',
+  'Детский клуб без доплат': 'Балалар клубы қосымша ақысыз',
+  'Гостиная зона': 'Қонақ бөлмесі аймағы',
+  'Панорамный балкон': 'Панорамалық балкон',
+  'Ванна и тропический душ': 'Ванна және тропикалық душ',
+  'Кофемашина': 'Кофе машинасы',
+  'Приоритетное заселение': 'Басымдықпен орналастыру',
+  'Поздний выезд (при наличии)': 'Кеш шығу (мүмкіндік болса)',
+};
+
+// `lang` is 'en' | 'ru' | 'kk'. The catalogue stores Russian source text; English and Kazakh are looked up here and
+// the source text is the last-resort fallback.
+function translateAmenity(text, lang) {
+  if (!text || lang === 'ru') return text;
   const trimmed = text.trim();
-  return AMENITY_TRANSLATIONS[trimmed] || trimmed;
+  const table = lang === 'kk' ? AMENITY_KK : AMENITY_TRANSLATIONS;
+  return table[trimmed] || trimmed;
 }
 
 const ROOM_DESC_TRANSLATIONS = {
@@ -548,13 +578,72 @@ const ROOM_DESC_TRANSLATIONS = {
     'Executive suite featuring panoramic city views, grand living room, and club lounge access.',
 };
 
-function getRoomDescription(room, isRu) {
-  if (isRu || !room || !room.description) return room ? (room.description || '') : '';
-  const trimmed = room.description.trim();
-  return ROOM_DESC_TRANSLATIONS[trimmed] || trimmed;
+const ROOM_DESC_KK = {
+  'Стандартный номер с видом на сад или территорию отеля. Кондиционер, ванная комната, балкон.':
+    'Бақ немесе қонақ үй аумағына қараған стандартты нөмір. Кондиционер, жеке жуынатын бөлме, балкон.',
+  'Улучшенный номер с прямым или частичным видом на море, балконом и ванной комнатой.':
+    'Теңізге тікелей немесе ішінара қараған, балконы мен жеке жуынатын бөлмесі бар жайлы нөмір.',
+  'Семейный двухкомнатный номер: 2 спальни, 2 ванные комнаты, балкон, детский набор.':
+    'Екі бөлмелі отбасылық нөмір: 2 жатын бөлме, 2 жуынатын бөлме, балкон және балаларға арналған жиынтық.',
+  'Просторный полулюкс с отдельной гостиной зоной и панорамным балконом с видом на море.':
+    'Бөлек қонақ бөлмесі аймағы мен теңізге қараған панорамалық балконы бар кең жартылай люкс.',
+  'Пляжное бунгало в окружении пальм с прямым выходом к песчаному пляжу и лагуне.':
+    'Пальмалармен қоршалған, құмды жағажай мен лагунаға тікелей шығатын жағажай бунгалосы.',
+  'Вилла на сваях над бирюзовой лагуной с собственной террасой для загара и спуском в воду.':
+    'Көгілдір лагунаның үстіндегі қазықтарға тұрғызылған, күн ванналарына арналған жеке террассасы бар және суға түсетін баспалдағы бар вилла.',
+  'Просторная пляжная вилла с 2 спальнями, открытой террасой и выходом на пляж.':
+    '2 жатын бөлмесі, ашық террассасы және жағажайға шығуы бар кең жағажай вилласы.',
+  'Премиальный водный павильон над лагуной с просторной террасой и панорамными видами.':
+    'Лагунаның үстіндегі, кең террассасы мен панорамалық көрінісі бар премиум су павильоны.',
+  'Улучшенный номер с видом на город. Кондиционер, рабочий стол, сейф, ванная комната.':
+    'Қалаға қараған жайлы нөмір. Кондиционер, жұмыс үстелі, сейф, жеке жуынатын бөлме.',
+  'Делюкс с панорамным видом на море или залив, балконом и отдельной ванной.':
+    'Теңізге немесе шығанаққа панорамалық көрінісі, балконы және бөлек ваннасы бар делюкс.',
+  'Семейный люкс с 2 отдельными спальнями, гостиной зоной и 2 ванными комнатами.':
+    '2 бөлек жатын бөлмесі, қонақ бөлмесі аймағы және 2 жуынатын бөлмесі бар отбасылық люкс.',
+  'Представительский люкс с панорамным видом, просторной гостиной и доступом в лаунж.':
+    'Панорамалық көрінісі, кең қонақ бөлмесі және лаунжға кіру мүмкіндігі бар бизнес-люкс.',
+};
+
+const ROOM_NAME_KK = {
+  'Standard Room': 'Стандартты нөмір',
+  'Superior Sea View': 'Жайлы нөмір, теңіз көрінісімен',
+  'Family Suite': 'Отбасылық люкс',
+  'Junior Suite Sea View': 'Жартылай люкс, теңіз көрінісімен',
+  'Beach Bungalow': 'Жағажай бунгалосы',
+  'Overwater Villa': 'Су үстіндегі вилла',
+  'Two-Bedroom Beach Villa': 'Екі жатын бөлмелі жағажай вилласы',
+  'Presidential Lagoon Pavilion': 'Лагуна үстіндегі президенттік павильон',
+  'Superior City View': 'Жайлы нөмір, қала көрінісімен',
+  'Deluxe Sea View': 'Делюкс, теңіз көрінісімен',
+  'Family Two-Bedroom Suite': 'Екі жатын бөлмелі отбасылық люкс',
+  'Executive Suite': 'Бизнес-люкс',
+};
+
+function getRoomName(room, lang) {
+  if (!room) return '';
+  return (lang === 'kk' && ROOM_NAME_KK[room.name]) || room.name;
 }
 
-function formatCapacity(cap, isRu) {
+function getRoomDescription(room, lang) {
+  if (!room || !room.description) return room ? (room.description || '') : '';
+  if (lang === 'ru') return room.description;
+  const trimmed = room.description.trim();
+  return (lang === 'kk' ? ROOM_DESC_KK : ROOM_DESC_TRANSLATIONS)[trimmed] || trimmed;
+}
+
+function formatCapacity(cap, lang) {
+  if (lang === 'kk') {
+    if (!cap) return '1–2 қонақ';
+    const c = cap.trim();
+    const m = /(\d)\s*[–-]\s*(\d)/.exec(c);
+    if (m) return `${m[1]}–${m[2]} қонақ`;
+    const up = /(\d)/.exec(c);
+    if (/до|up to/i.test(c) && up) return `${up[1]} қонаққа дейін`;
+    if (up) return `${up[1]} қонақ`;
+    return c;
+  }
+  const isRu = lang === 'ru';
   if (!cap) return isRu ? '1–2 гостя' : 'Up to 2 Guests';
   if (isRu) {
     if (cap.toLowerCase().includes('гост')) return cap;
@@ -570,7 +659,16 @@ function formatCapacity(cap, isRu) {
   return clean.replace(/Гостя|гостя|Гостей|гостей/gi, 'Guests').replace(/До/g, 'Up to');
 }
 
-function formatBedType(bed, isRu) {
+function formatBedType(bed, lang) {
+  if (lang === 'kk') {
+    const c = (bed || '1 King Bed').trim();
+    return c
+      .replace('1 Super King Bed', '1 суперкөлемді төсек')
+      .replace(/1 King Bed/g, '1 үлкен екі кісілік төсек')
+      .replace(/2 Twin Beds/g, '2 бөлек төсек')
+      .replace(/\s+(или|or)\s+/, ' немесе ');
+  }
+  const isRu = lang === 'ru';
   if (!bed) return isRu ? '1 большая двуспальная кровать' : '1 King Bed';
   if (isRu) return bed;
   const clean = bed.trim();
@@ -581,3 +679,30 @@ function formatBedType(bed, isRu) {
   if (clean.includes('1 Super King Bed (220x220)')) return '1 Super King Bed (220x220)';
   return clean;
 }
+
+// Hotel-level texts the catalogue stores in English (country/resort, amenity names) and flight strings.
+const COUNTRY_KK = {
+  Turkey: 'Түркия', Egypt: 'Мысыр', UAE: 'БАӘ', Thailand: 'Тайланд', Maldives: 'Мальдив аралдары', Vietnam: 'Вьетнам',
+  Georgia: 'Грузия', 'Sri Lanka': 'Шри-Ланка', Indonesia: 'Индонезия', Spain: 'Испания',
+};
+const RESORT_KK = {
+  'Antalya / Belek': 'Анталия / Белек', 'Sharm El Sheikh': 'Шарм-эль-Шейх', Dubai: 'Дубай', Phuket: 'Пхукет',
+  'North Malé Atoll': 'Мале солтүстік атоллы', 'Da Nang': 'Дананг', 'Batumi & Black Sea': 'Батуми және Қара теңіз',
+  'Bentota & Galle': 'Бентота және Галле', Bali: 'Бали', 'Barcelona Coast': 'Барселона жағалауы',
+};
+const CITY_KK = {
+  Astana: 'Астана', Almaty: 'Алматы', Shymkent: 'Шымкент', Aktau: 'Ақтау', Aktobe: 'Ақтөбе', Karaganda: 'Қарағанды',
+  Antalya: 'Анталия', 'Sharm El Sheikh': 'Шарм-эль-Шейх', Dubai: 'Дубай', Phuket: 'Пхукет', 'Malé': 'Мале',
+  'Da Nang': 'Дананг', Batumi: 'Батуми', Colombo: 'Коломбо', 'Bali (Denpasar)': 'Бали (Денпасар)', Barcelona: 'Барселона',
+};
+const AMENITY_KK_HOTEL = {
+  'Private Beach': 'Жеке жағажай', 'Sandy Beach': 'Құмды жағажай', 'Beachfront (First Line)': 'Бірінші жағалау сызығы',
+  'High-speed Wi-Fi': 'Жылдам Wi-Fi', 'Aqua Park': 'Аквапарк', 'Kids Club': 'Балалар клубы', 'All-Inclusive': 'Бәрі қосылған',
+};
+
+function localCity(name, lang) { return (lang === 'kk' && CITY_KK[name]) || name; }
+function localCountryCity(h, lang) {
+  if (lang !== 'kk') return h.country_city;
+  return `${COUNTRY_KK[h.country] || h.country}, ${RESORT_KK[h.resort] || h.resort}`;
+}
+function localHotelAmenity(a, lang) { return (lang === 'kk' && AMENITY_KK_HOTEL[a]) || a; }

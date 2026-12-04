@@ -36,13 +36,36 @@ from schemas import (
 
 logger = logging.getLogger("altolite_ai.pipeline")
 
-_GREETINGS = {"hi", "hello", "hey", "привет", "здравствуйте", "здравствуй", "салам", "сәлем", "сәлеметсіз", "добрый", "доброе"}
+_GREETINGS = {"hi", "hello", "hey", "привет", "здравствуйте", "здравствуй", "салам", "сәлем", "сәлеметсіз", "добрый", "доброе",
+              "салем", "ассалаумағалейкум", "ассалаумагалейкум", "hola", "good", "хай", "приветствую"}
+# What may follow a greeting without being a trip request: "how are you", "good morning", "күнім қалай".
+_SMALL_TALK = {
+    "how", "are", "you", "u", "doing", "is", "it", "going", "whats", "what's", "up", "morning", "afternoon", "evening", "day", "there", "all",
+    "как", "дела", "делишки", "ты", "вы", "тебя", "вас", "поживаешь", "поживаете", "утро", "день", "вечер", "жизнь", "настроение", "всё", "все", "хорошо",
+    "қалың", "қалай", "қалайсың", "қалайсыз", "қалыңыз", "жағдайың", "жағдайыңыз", "жағдай", "қандай", "істер", "күнің", "күніңіз", "амансың", "амансыз",
+    "ба", "ма", "бе", "пе", "сен", "сіз", "таңертең", "кеш", "күн", "қайырлы", "қалай", "жақсы", "бар", "не", "жаңалық",
+}
 MAX_STORED_MESSAGES = 40
+_HOW_ARE_YOU = ("как дела", "как ты", "как вы", "как жизнь", "как пожива", "how are", "how's it", "hows it", "what's up", "whats up",
+                "қалың қалай", "қалайсың", "қалайсыз", "қалыңыз қалай", "жағдайың қалай", "жағдайыңыз қалай", "қал-жағдай")
 
 
 def _is_greeting(message: str) -> bool:
+    """A hello, optionally with small talk ("Привет, как дела?", "Hi, how are you?", "Сәлем, қалың қалай?") — no trip data in it."""
     tokens = geo.tokenize(message)
-    return 0 < len(tokens) <= 3 and tokens[0] in _GREETINGS and not any(t.isdigit() for t in tokens)
+    if not tokens or any(t.isdigit() for t in tokens):
+        return False
+    if len(tokens) <= 3 and tokens[0] in _GREETINGS:
+        return True
+    if len(tokens) > 8:
+        return False
+    return (tokens[0] in _GREETINGS and all(t in _GREETINGS or t in _SMALL_TALK for t in tokens)) or (
+        any(p in " ".join(tokens) for p in _HOW_ARE_YOU) and all(t in _SMALL_TALK or t in _GREETINGS for t in tokens))
+
+
+def _small_talk(message: str) -> bool:
+    text = " ".join(geo.tokenize(message))
+    return any(p in text for p in _HOW_ARE_YOU)
 
 
 def criteria_from_context(state: SessionState) -> tuple[SearchCriteria, bool]:
@@ -106,7 +129,7 @@ class AltolitePipeline:
         meta = PipelineMeta()
 
         if _is_greeting(message):
-            response = self.critic.greeting(lang, state.context, meta, today)
+            response = self.critic.greeting(lang, state.context, meta, today, small_talk=_small_talk(message))
             return response, self._remember(state, state.context, message, response, count_round=False)
 
         deadline = Deadline(self.deadline_s)
