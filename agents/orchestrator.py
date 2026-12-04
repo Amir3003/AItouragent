@@ -320,7 +320,7 @@ class AltolitePipeline:
             asked = True
         tail.append(msg.T[lang]["closing_invite"])
         response.reply = "\n\n".join([response.reply, *tail])[:4000]
-        response.meta = response.meta.model_copy(update={"lead_comment": advisor.lead_comment(ctx)})
+        response.meta = response.meta.model_copy(update={"lead_comment": advisor.lead_comment(ctx, lang)})
         return asked
 
     @staticmethod

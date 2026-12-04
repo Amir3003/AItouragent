@@ -342,7 +342,7 @@ def create_app(
             "slots": state.context.model_dump(mode="json"),
             "state": state.last_state,
             "missing_fields": state.last_missing,
-            "lead_comment": advisor.lead_comment(state.context) if hotels else None,
+            "lead_comment": advisor.lead_comment(state.context, lang) if hotels else None,
             "prompts": msg.seasonal_prompts(lang, today()),
         }
 

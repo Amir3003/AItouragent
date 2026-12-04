@@ -1057,51 +1057,96 @@ _MEAL_RU = {"RO": "без питания", "BB": "завтраки", "HB": "по
 LEAD_COMMENT_MAX = 480          # LeadCreateRequest.comment allows 500
 
 
-def lead_comment(ctx: TravelContext) -> Optional[str]:
-    """The clarifications the guest gave in the chat as one Russian line for the manager (None when there are none).
+_WISH_L = {
+    "en": {"warm": "warm sea", "calm": "calm sea without wind", "swim": "swimming possible", "city": "city programme", "sea": "sea"},
+    "kk": {"warm": "жылы теңіз", "calm": "желсіз тыныш теңіз", "swim": "шомылуға болатын", "city": "қалалық бағдарлама", "sea": "теңіз"},
+}
+_PREF_L = {
+    "en": {"beachfront": "beachfront", "private_beach": "private beach", "sandy_beach": "sandy beach", "kids_club": "kids club", "aqua_park": "water park"},
+    "kk": {"beachfront": "бірінші жағалау сызығы", "private_beach": "жеке жағажай", "sandy_beach": "құмды жағажай", "kids_club": "балалар клубы", "aqua_park": "аквапарк"},
+}
+_MEAL_L = {
+    "en": {"RO": "room only", "BB": "breakfast", "HB": "half board", "FB": "full board", "AI": "all inclusive", "UAI": "ultra all inclusive"},
+    "kk": {"RO": "тамақсыз", "BB": "таңғы ас", "HB": "жартылай пансион", "FB": "толық пансион", "AI": "бәрі қосылған", "UAI": "ультра бәрі қосылған"},
+}
+_CITY_FROM_EN = {"Astana": "Astana", "Almaty": "Almaty", "Shymkent": "Shymkent", "Aktau": "Aktau", "Aktobe": "Aktobe", "Karaganda": "Karaganda"}
+# Labels of the manager-facing line, per language (the guest sees it in the booking form and can edit it).
+_LC = {
+    "ru": {"head": "Из чата: ", "wishes": "пожелания: ", "hotel": "отель: ", "meal": "питание: ", "villa": "размещение: вилла",
+           "two_rooms": "размещение: два номера", "rooms": "состав по номерам: ", "adults": "взр.", "kids": "дет.",
+           "ages": "возраст детей: ", "dep": "вылет", "dep_from": " из ", "alts": "; рассмотреть также: ",
+           "latest": "заезд не позднее ", "approx": "даты ориентировочные (месяц: {m}), уточнить", "ny": "поездка на Новый год",
+           "hub": "пересадка через ", "budget": "бюджет: до ", "stars": "отель от ", "excl": "не рассматривать: ",
+           "pass_yes": "загранпаспорта есть у всех", "pass_no": "загранпаспорта: нужна подготовка"},
+    "kk": {"head": "Чаттан: ", "wishes": "тілектер: ", "hotel": "қонақүй: ", "meal": "тамақтану: ", "villa": "орналасу: вилла",
+           "two_rooms": "орналасу: екі нөмір", "rooms": "нөмірлер бойынша құрам: ", "adults": "ересек", "kids": "бала",
+           "ages": "балалардың жасы: ", "dep": "ұшу", "dep_from": ": ", "alts": "; мыналарды да қарастыру: ",
+           "latest": "кіру күні ең кеші: ", "approx": "күндері шамалап ({m}), нақтылау керек", "ny": "Жаңа жылға сапар",
+           "hub": "ауысу: ", "budget": "бюджет: ", "stars": "қонақүй: ", "excl": "қарастырмау: ",
+           "pass_yes": "шетелдік паспорт бәріне бар", "pass_no": "шетелдік паспорт: дайындау керек"},
+    "en": {"head": "From chat: ", "wishes": "wishes: ", "hotel": "hotel: ", "meal": "meals: ", "villa": "accommodation: villa",
+           "two_rooms": "accommodation: two rooms", "rooms": "guests per room: ", "adults": "adults", "kids": "children",
+           "ages": "children's ages: ", "dep": "departure", "dep_from": " from ", "alts": "; please also consider: ",
+           "latest": "check-in no later than ", "approx": "dates are approximate ({m}), to be confirmed", "ny": "New Year trip",
+           "hub": "connection via ", "budget": "budget: up to ", "stars": "hotel ", "excl": "do not consider: ",
+           "pass_yes": "everyone has an international passport", "pass_no": "passports: need preparation"},
+}
+
+
+def lead_comment(ctx: TravelContext, lang: str = "ru") -> Optional[str]:
+    """The clarifications the guest gave in the chat as one line for the manager, in the guest's language
+    (None when there are none).
 
     Built only from the structured session context, never from raw messages, so nothing typed
     in the chat (phone numbers, names) can leak into the lead by accident. The guest can edit it before sending."""
+    lg = _lg(lang)
+    L = _LC[lg]
+    wish = _WISH_RU if lg == "ru" else _WISH_L[lg]
+    pref = _PREF_RU if lg == "ru" else _PREF_L[lg]
+    meal = _MEAL_RU if lg == "ru" else _MEAL_L[lg]
     parts: list[str] = []
     if ctx.wishes:
-        parts.append("пожелания: " + ", ".join(_WISH_RU[w] for w in ctx.wishes if w in _WISH_RU))
+        parts.append(L["wishes"] + ", ".join(wish[w] for w in ctx.wishes if w in wish))
     if ctx.preferences:
-        parts.append("отель: " + ", ".join(_PREF_RU.get(p, p) for p in ctx.preferences))
+        parts.append(L["hotel"] + ", ".join(pref.get(p, p) for p in ctx.preferences))
     if ctx.meal_plan:
-        parts.append("питание: " + _MEAL_RU.get(ctx.meal_plan, ctx.meal_plan))
+        parts.append(L["meal"] + meal.get(ctx.meal_plan, ctx.meal_plan))
     if ctx.accommodation == "villa":
-        parts.append("размещение: вилла")
+        parts.append(L["villa"])
     elif ctx.accommodation == "two_rooms":
-        parts.append("размещение: два номера")
+        parts.append(L["two_rooms"])
     if len(ctx.rooms) > 1:
         def _grp(g) -> str:
-            return f"{g.adults} взр." + (f" + {g.children} дет." if g.children else "")
-        parts.append("состав по номерам: " + "; ".join(_grp(g) for g in ctx.rooms))
+            return f"{g.adults} {L['adults']}" + (f" + {g.children} {L['kids']}" if g.children else "")
+        parts.append(L["rooms"] + "; ".join(_grp(g) for g in ctx.rooms))
     if ctx.children_ages:
-        parts.append("возраст детей: " + ", ".join(str(a) for a in ctx.children_ages))
+        parts.append(L["ages"] + ", ".join(str(a) for a in ctx.children_ages))
     if ctx.departure_alt_cities:
-        base = msg.CITY_FROM_RU.get(ctx.departure_city, "") if ctx.departure_city else ""
-        alts = ", ".join(msg.CITY_FROM_RU.get(c, c) for c in ctx.departure_alt_cities)
-        parts.append(f"вылет{' из ' + base if base else ''}; рассмотреть также: {alts}")
+        table = {"ru": msg.CITY_FROM_RU, "kk": CITY_FROM_KK, "en": _CITY_FROM_EN}[lg]
+        base = table.get(ctx.departure_city, "") if ctx.departure_city else ""
+        alts = ", ".join(table.get(c, c) for c in ctx.departure_alt_cities)
+        parts.append(f"{L['dep']}{L['dep_from'] + base if base else ''}{L['alts']}{alts}")
     if ctx.latest_check_in:
-        parts.append(f"заезд не позднее {ctx.latest_check_in.strftime('%d.%m.%Y')}")
+        parts.append(L["latest"] + ctx.latest_check_in.strftime("%d.%m.%Y"))
     if ctx.date_is_approx and ctx.travel_month:
-        parts.append(f"даты ориентировочные (месяц: {_RU_PREP[ctx.travel_month - 1]}), уточнить")
+        month = {"ru": "в " + _RU_PREP[ctx.travel_month - 1], "kk": KK_IN_MONTH[ctx.travel_month - 1],
+                 "en": "in " + _EN_MONTH[ctx.travel_month - 1]}[lg]
+        parts.append(L["approx"].format(m=month))
     if ctx.new_year:
-        parts.append("поездка на Новый год")
+        parts.append(L["ny"])
     if ctx.transfer_hub and ctx.transfer_hub in kb.HUBS:
-        parts.append(f"пересадка через {kb.HUBS[ctx.transfer_hub].ru}")
+        parts.append(L["hub"] + kb.hub_name(kb.HUBS[ctx.transfer_hub], lg))
     if ctx.budget_kzt:
-        parts.append(f"бюджет: до {_money(ctx.budget_kzt)} ₸")
+        parts.append(f"{L['budget']}{_money(ctx.budget_kzt)} ₸" + (" дейін" if lg == "kk" else ""))
     if ctx.stars_min:
-        parts.append(f"отель от {ctx.stars_min}★")
+        parts.append(f"{L['stars']}{ctx.stars_min}★" if lg != "kk" else f"{ctx.stars_min}★ және одан жоғары қонақүй")
     if ctx.excluded_countries:
-        parts.append("не рассматривать: " + _names("ru", ctx.excluded_countries))
+        parts.append(L["excl"] + _names(lg, ctx.excluded_countries))
     if ctx.has_valid_passports is True:
-        parts.append("загранпаспорта есть у всех")
+        parts.append(L["pass_yes"])
     elif ctx.has_valid_passports is False:
-        parts.append("загранпаспорта: нужна подготовка" + (f" ({ctx.passport_notes})" if ctx.passport_notes else ""))
+        parts.append(L["pass_no"] + (f" ({ctx.passport_notes})" if ctx.passport_notes else ""))
     if not parts:
         return None
-    text = "Из чата: " + "; ".join(parts) + "."
+    text = L["head"] + "; ".join(parts) + "."
     return text if len(text) <= LEAD_COMMENT_MAX else text[: LEAD_COMMENT_MAX - 1].rstrip(" ;,") + "…"

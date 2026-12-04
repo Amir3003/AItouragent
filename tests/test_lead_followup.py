@@ -32,6 +32,58 @@ def test_context_clarifications_become_one_russian_line_for_the_manager():
     assert len(text) <= 500
 
 
+_FULL_CTX = dict(
+    wishes=["warm", "calm", "swim"], meal_plan="AI", accommodation="two_rooms", rooms=[{"adults": 3, "children": 1}, {"adults": 2}],
+    children=1, children_ages=[8], departure_city="Astana", departure_alt_cities=["Almaty"], budget_kzt=1_300_000,
+    preferences=["beachfront", "kids_club"], latest_check_in=date(2027, 4, 12), new_year=True, transfer_hub="dubai",
+    date_is_approx=True, travel_month=1,
+)
+_RUSSIAN_ONLY = ("ё", "щ", "ъ", "э")   # letters this Kazakh line never uses
+
+
+def test_comment_is_written_in_kazakh_for_a_kazakh_guest():
+    text = advisor.lead_comment(TravelContext(**_FULL_CTX), "kk")
+    assert text.startswith("Чаттан: тілектер: жылы теңіз, желсіз тыныш теңіз, шомылуға болатын") and text.endswith(".")
+    for part in ("тамақтану: бәрі қосылған", "орналасу: екі нөмір", "3 ересек + 1 бала; 2 ересек", "балалардың жасы: 8",
+                 "ұшу: Астанадан; мыналарды да қарастыру: Алматыдан", "бюджет: 1\u00a0300\u00a0000 ₸ дейін",
+                 "қонақүй: бірінші жағалау сызығы, балалар клубы", "12.04.2027", "Жаңа жылға сапар"):
+        assert part in text, part
+    assert not [c for c in text.lower() if c in _RUSSIAN_ONLY], text
+
+
+def test_comment_is_written_in_english_for_an_english_guest():
+    text = advisor.lead_comment(TravelContext(**_FULL_CTX), "en")
+    assert text.startswith("From chat: wishes: warm sea, calm sea without wind, swimming possible") and text.endswith(".")
+    for part in ("meals: all inclusive", "accommodation: two rooms", "3 adults + 1 children; 2 adults", "children's ages: 8",
+                 "departure from Astana; please also consider: Almaty", "budget: up to", "hotel: beachfront, kids club",
+                 "check-in no later than 12.04.2027", "New Year trip", "connection via Dubai", "dates are approximate (in January)"):
+        assert part in text, part
+    assert not any("а" <= c.lower() <= "я" or c.lower() in "ёәғқңөұүһі" for c in text), text
+
+
+def test_comment_language_follows_the_session_request(client):
+    reply = _chat(client, search_message(future(40).isoformat()), "kk")
+    comment = reply["meta"]["lead_comment"]
+    assert comment is None or comment.startswith("Чаттан: ")
+    assert client.get("/api/agent/session?lang=kk").json()["lead_comment"] == comment
+
+
+def test_passport_and_exclusion_lines_are_translated():
+    ctx = TravelContext(has_valid_passports=False, excluded_countries=["Thailand"], stars_min=4)
+    kk, en = advisor.lead_comment(ctx, "kk"), advisor.lead_comment(ctx, "en")
+    assert kk == "Чаттан: 4★ және одан жоғары қонақүй; қарастырмау: Тайланд; шетелдік паспорт: дайындау керек."
+    assert en == "From chat: hotel 4★; do not consider: Thailand; passports: need preparation."
+
+
+def test_name_placeholder_is_neutral_in_every_language():
+    import re
+    from pathlib import Path
+    js = Path("static/i18n.js").read_text(encoding="utf-8")
+    values = re.findall(r"booking_name_placeholder:\s*'([^']+)'", js)
+    assert values == ["Full name", "Имя и фамилия", "Аты-жөніңіз"]
+    assert "Айдар" not in js and "Сәрсенов" not in js
+
+
 def test_nothing_said_means_no_comment():
     assert advisor.lead_comment(TravelContext()) is None
 
