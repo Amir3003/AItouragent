@@ -63,7 +63,9 @@ from security import (
     SESSION_COOKIE,
     AdminSigner,
     BodySizeLimitMiddleware,
+    LoginGuard,
     RateLimiter,
+    request_ip,
     SecurityHeadersMiddleware,
     SessionSigner,
     mask_name,
@@ -84,7 +86,7 @@ def configure_logging() -> None:
 
 
 def _client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    return request_ip(request)      # real client behind Cloudflare/Render; X-Forwarded-For cannot be spoofed from the left
 
 
 def _enforce(request: Request, limiter: str, key: str) -> None:
@@ -162,7 +164,7 @@ def create_app(
             while True:
                 try:
                     removed = await run_in_threadpool(db.purge_expired_sessions)
-                    for limiter in app.state.limiters.values():
+                    for limiter in (*app.state.limiters.values(), app.state.login_guard, app.state.token_guard):
                         limiter.prune()
                     if removed:
                         logger.info("sessions_purged count=%d", removed)
@@ -216,8 +218,10 @@ def create_app(
         "leads": RateLimiter(settings.lead_rate_limit, settings.lead_rate_window_s),
         "api": RateLimiter(settings.api_rate_limit, settings.api_rate_window_s),
         "uploads": RateLimiter(settings.upload_rate_limit, settings.upload_rate_window_s),
-        "admin_login": RateLimiter(8, 600),
+        "passports": RateLimiter(settings.passport_rate_limit, settings.passport_rate_window_s),
     }
+    app.state.login_guard = LoginGuard(settings.admin_login_max_failures, settings.admin_login_lock_s)
+    app.state.token_guard = LoginGuard(settings.upload_token_max_failures, 900)
     admin_password = settings.resolve_admin_password()
     admin_holder: dict[str, Any] = {"password": admin_password,
                                     "signer": AdminSigner(secret, admin_password) if admin_password else None}
@@ -478,6 +482,12 @@ def create_app(
     @app.post("/api/leads")
     async def create_lead(body: LeadCreateRequest, request: Request, response: Response, background: BackgroundTasks) -> dict[str, Any]:
         _enforce(request, "leads", _client_ip(request))
+        if body.website and body.website.strip():
+            # Honeypot: the field is invisible to people, only a form-filling bot types into it. Answer like a success (so the bot
+            # learns nothing and does not adapt) but store nothing and notify nobody.
+            logger.warning("lead_honeypot ip=%s", _client_ip(request))
+            return {"status": "success", "lead_id": 0, "hotel_name": "", "total_price_kzt": 0, "total_price_usd": 0,
+                    "duplicate": False, "upload_token": None, "notification": notifications.PENDING}
         sid = app.state.signer.verify(request.cookies.get(SESSION_COOKIE))
         fares = await _live_fares(body)
         live_rate = await _live_hotel_rate(body)
@@ -546,7 +556,12 @@ def create_app(
     def _lead_for_upload(request: Request, lead_id: int) -> dict[str, Any]:
         """The lead behind a client's upload token. Wrong id and wrong token look identical (no enumeration)."""
         token = request.headers.get("x-upload-token", "")
+        ip = _client_ip(request)
+        wait = app.state.token_guard.locked_for(ip)
+        if wait:        # somebody is guessing ids/tokens: stop answering, even for a correct pair
+            raise HTTPException(status_code=429, detail="Too many requests. Please slow down.", headers={"Retry-After": str(wait)})
         if not app.state.db.lead_upload_token_ok(lead_id, token):
+            app.state.token_guard.failure(ip)
             raise HTTPException(status_code=404, detail="Заявка не найдена или ссылка устарела.")
         return app.state.db._lead_dict(app.state.db.get_lead(lead_id))
 
@@ -563,7 +578,7 @@ def create_app(
     @app.post("/api/leads/{lead_id}/tourists")
     async def submit_tourists(lead_id: int, body: TouristsSubmission, request: Request) -> dict[str, Any]:
         """Optional step after a booking request: the client's IIN and the travellers' passport data (token in `X-Upload-Token`)."""
-        _enforce(request, "uploads", _client_ip(request))
+        _enforce(request, "passports", _client_ip(request))
         lead = await run_in_threadpool(_lead_for_upload, request, lead_id)
         if len(body.tourists) > int(lead["adults"]) + int(lead["children"]):
             raise HTTPException(status_code=422, detail="Туристов не может быть больше, чем гостей в заявке.")

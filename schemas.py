@@ -119,6 +119,7 @@ class LeadCreateRequest(BaseModel):
     comment: Optional[str] = Field(default=None, max_length=500)
     has_valid_passports: Optional[bool] = None
     passport_notes: Optional[str] = Field(default=None, max_length=MAX_PASSPORT_NOTES)
+    website: Optional[str] = None     # honeypot: invisible in the form; a bot that fills it is dropped silently
 
     clean_text_fields = field_validator("client_name", "comment", "passport_notes", mode="before")(_clean_text)
 

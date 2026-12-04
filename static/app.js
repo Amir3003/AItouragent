@@ -994,7 +994,7 @@ bookingForm.addEventListener('submit', async (e) => {
       body: {
         client_name: name, phone: '+' + phoneDigits, hotel_id: h.id, nights: h.nights, adults: h.adults, children: h.children,
         children_ages: h.children_ages, meal_plan: h.meal_plan, check_in: h.check_in,
-        departure_city: h.flight.departure_city, room_id: h.room_id, ...passportPayload(),
+        departure_city: h.flight.departure_city, room_id: h.room_id, ...passportPayload(), website: $('guest-website').value,
         ...($('booking-comment').value.trim() ? { comment: $('booking-comment').value.trim().slice(0, 500) } : {}),
       },
     });

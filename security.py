@@ -5,7 +5,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
+import math
 import re
 import secrets
 import time
@@ -113,6 +115,105 @@ class RateLimiter:
         cutoff = self._clock() - self.window_s
         for key in [k for k, h in self._hits.items() if not h or h[-1] <= cutoff]:
             del self._hits[key]
+
+
+# ── real client address behind the hosting proxy ─────────────────────────────
+# On Render the request travels Cloudflare -> Render's balancer -> uvicorn, and every hop APPENDS what it saw to
+# X-Forwarded-For. A client may put anything it likes at the START of that header, so the left-most entry (which uvicorn
+# takes when FORWARDED_ALLOW_IPS="*") is attacker-controlled and would let a bot dodge every per-IP limit by sending a new
+# fake address with each request. The trustworthy answer is the right-most entry that does NOT belong to our own
+# infrastructure (private ranges and Cloudflare).
+_TRUSTED_PROXY_NETS = tuple(ipaddress.ip_network(n) for n in (
+    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10", "::1/128", "fc00::/7", "fe80::/10",
+    # Cloudflare (https://www.cloudflare.com/ips/)
+    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18",
+    "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+    "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+    "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
+))
+
+
+def _parse_ip(value: str):
+    value = value.strip()
+    if value.startswith("[") and "]" in value:                 # "[2001:db8::1]:443"
+        value = value[1:value.index("]")]
+    elif value.count(":") == 1:                                # "203.0.113.7:51234"
+        value = value.split(":", 1)[0]
+    try:
+        return ipaddress.ip_address(value)
+    except ValueError:
+        return None
+
+
+def forwarded_client_ip(forwarded_for: Optional[str], peer: Optional[str]) -> str:
+    """The right-most X-Forwarded-For entry that is not one of our own proxies; `peer` when the header says nothing useful."""
+    entries = [e.strip() for e in (forwarded_for or "").split(",") if e.strip()]
+    for entry in reversed(entries):
+        ip = _parse_ip(entry)
+        if ip is None:
+            return entry[:64]                                  # not an address: still bounded, and never left of a real one
+        if not any(ip in net for net in _TRUSTED_PROXY_NETS):
+            return str(ip)
+    return peer or "unknown"
+
+
+def request_ip(request) -> str:
+    """Client address used as the key of every per-IP limit. The header is honoured only where a proxy really sits in front
+    (production, or TRUST_FORWARDED_FOR=true); on a developer machine it is ignored, so nobody can fake an address."""
+    peer = request.client.host if request.client else None
+    if getattr(request.app.state.settings, "forwarded_for_trusted", False):
+        return forwarded_client_ip(request.headers.get("x-forwarded-for"), peer)
+    return peer or "unknown"
+
+
+class LoginGuard:
+    """Blocks a client after `max_failures` failed attempts IN A ROW for `lock_s` seconds (in-memory, per process).
+
+    A success clears the counter; failures older than `lock_s` are forgotten, so an occasional typo never accumulates."""
+
+    def __init__(self, max_failures: int = 5, lock_s: float = 900, *, max_keys: int = 20_000,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self.max_failures = max_failures
+        self.lock_s = lock_s
+        self.max_keys = max_keys
+        self._clock = clock
+        self._state: dict[str, list[float]] = {}               # key -> [consecutive failures, last failure at, locked until]
+
+    def locked_for(self, key: str) -> int:
+        """Seconds left of a block, 0 when the client may try."""
+        entry = self._state.get(key)
+        if not entry:
+            return 0
+        now = self._clock()
+        if entry[2] > now:
+            return max(1, math.ceil(entry[2] - now))
+        if entry[2] and entry[2] <= now:                       # block over: a fresh set of attempts
+            del self._state[key]
+        return 0
+
+    def failure(self, key: str) -> int:
+        """Record a failed attempt; returns the block length (seconds) if this one triggered it, else 0."""
+        now = self._clock()
+        if key not in self._state and len(self._state) >= self.max_keys:
+            self.prune()
+        entry = self._state.setdefault(key, [0, now, 0.0])
+        if now - entry[1] > self.lock_s:
+            entry[0] = 0
+        entry[0] += 1
+        entry[1] = now
+        if entry[0] >= self.max_failures:
+            entry[2] = now + self.lock_s
+            entry[0] = 0
+            return int(self.lock_s)
+        return 0
+
+    def success(self, key: str) -> None:
+        self._state.pop(key, None)
+
+    def prune(self) -> None:
+        now = self._clock()
+        for key in [k for k, e in self._state.items() if e[2] <= now and now - e[1] > self.lock_s]:
+            del self._state[key]
 
 
 # ── ASGI middlewares ─────────────────────────────────────────────────────────

@@ -24,7 +24,7 @@ from catalog import MEAL_LABELS
 from db import LEAD_EDITABLE, LEAD_STATUSES, MAX_DOCUMENT_BYTES
 from providers.fx_rates import FxRateService, FxSnapshot, FxUnavailable
 from schemas import Amenity, Hotel
-from security import ADMIN_COOKIE, AdminSigner
+from security import ADMIN_COOKIE, AdminSigner, request_ip
 from validators import whatsapp_digits as _wa_digits
 
 logger = logging.getLogger("altolite_ai.admin")
@@ -298,18 +298,22 @@ def build_admin_router(settings, signer_holder: dict[str, Any]) -> APIRouter:
 
     @router.post("/login")
     async def login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
-        client = request.client.host if request.client else "unknown"
-        allowed, retry_after = request.app.state.limiters["admin_login"].check(client)
-        if not allowed:
-            raise HTTPException(status_code=429, detail="Too many attempts. Try again later.",
-                                headers={"Retry-After": str(retry_after)})
+        client = request_ip(request)
+        guard = request.app.state.login_guard
+        wait = guard.locked_for(client)
+        if wait:        # blocked: even the right password is not looked at until the lock expires
+            logger.warning("admin_login_blocked ip=%s retry_in=%ss", client, wait)
+            raise HTTPException(status_code=429, headers={"Retry-After": str(wait)},
+                                detail=f"Слишком много неудачных попыток входа. Повторите через {max(1, -(-wait // 60))} мин.")
         signer: Optional[AdminSigner] = signer_holder.get("signer")
         password = signer_holder.get("password", "")
         if signer is None or not password:
             raise HTTPException(status_code=503, detail="Admin panel is not configured (set ADMIN_PASSWORD).")
         if not hmac.compare_digest(body.password.encode("utf-8"), password.encode("utf-8")):
-            logger.warning("admin_login_failed ip=%s", client)
+            locked = guard.failure(client)
+            logger.warning("admin_login_failed ip=%s%s", client, " -> locked" if locked else "")
             raise HTTPException(status_code=401, detail="Wrong password.")
+        guard.success(client)
         ttl = settings.admin_session_days * 86_400
         response.set_cookie(ADMIN_COOKIE, signer.issue(ttl), max_age=ttl, httponly=True, samesite="lax",
                             secure=settings.is_production, path="/")

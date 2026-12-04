@@ -87,12 +87,19 @@ class Settings(BaseSettings):
     render_external_url: str = ""
     keep_alive_interval_s: int = Field(default=600, ge=1)
     max_body_bytes: int = Field(default=64 * 1024, ge=1024)
-    chat_rate_limit: int = 30
+    chat_rate_limit: int = 25
     chat_rate_window_s: int = 60
     lead_rate_limit: int = 5
     lead_rate_window_s: int = 600
     upload_rate_limit: int = 40
     upload_rate_window_s: int = 600
+    passport_rate_limit: int = 5          # POST /api/leads/{id}/tourists: passport data attempts per IP
+    passport_rate_window_s: int = 600
+    admin_login_max_failures: int = 5     # failed /api/admin/login attempts in a row ...
+    admin_login_lock_s: int = 900         # ... lock that IP out for 15 minutes
+    upload_token_max_failures: int = 10   # wrong passport-link tokens per IP before a 15 minute lock
+    # Per-IP limits read X-Forwarded-For only behind a real proxy. None = decide by environment (production: yes).
+    trust_forwarded_for: Optional[bool] = None
     api_rate_limit: int = 60
     api_rate_window_s: int = 60
     llm_timeout_s: float = 5.0
@@ -121,6 +128,10 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def forwarded_for_trusted(self) -> bool:
+        return self.is_production if self.trust_forwarded_for is None else self.trust_forwarded_for
 
     @property
     def origins(self) -> list[str]:

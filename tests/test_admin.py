@@ -86,10 +86,13 @@ def test_signer_expiry_and_password_change():
     assert not AdminSigner("k" * 40, "pw2").verify(token, now=1030)
 
 
-def test_login_is_rate_limited(client_factory):
+def test_login_is_locked_after_five_failures(client_factory):
     c = client_factory(admin_password=PASSWORD)
-    codes = [c.post("/api/admin/login", json={"password": "nope"}).status_code for _ in range(10)]
-    assert codes[:8] == [401] * 8 and codes[8] == 429 and "Retry-After" in c.post("/api/admin/login", json={"password": "x"}).headers
+    codes = [c.post("/api/admin/login", json={"password": "nope"}).status_code for _ in range(8)]
+    assert codes == [401] * 5 + [429] * 3
+    blocked = c.post("/api/admin/login", json={"password": PASSWORD})
+    assert blocked.status_code == 429 and int(blocked.headers["retry-after"]) > 800     # the right password is refused too
+    assert "15 мин" in blocked.json()["message"]
 
 
 def test_production_without_password_disables_the_panel(client_factory):
