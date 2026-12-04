@@ -2,13 +2,15 @@
 
 The numbers are deliberately coarse and honest ("typically", "about"): this is expert guidance used to steer a
 conversation, never a price or availability promise. Concrete package prices always come from the pricing engine.
-Copy is available in Russian and English; Kazakh replies fall back to Russian.
+Copy is available in Russian, English and Kazakh (the Kazakh tables live in `knowledge_kk.py`).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Optional
+
+from agents.knowledge_kk import KK_DESTS, KK_HUBS
 
 Months = tuple[int, ...]
 
@@ -220,10 +222,24 @@ ADVICE_ONLY_BY_NAME = {"Mauritius": "mauritius", "Hainan": "hainan"}
 
 
 def note_for(dest: Dest, month: int, lang: str) -> str:
-    for months, ru, en in dest.notes:
+    for idx, (months, ru, en) in enumerate(dest.notes):
         if month in months:
+            if lang == "kk":
+                return KK_DESTS[dest.key]["notes"][idx]
             return en if lang == "en" else ru
     return ""
+
+
+def dest_name(dest: Dest, lang: str) -> str:
+    return dest.en if lang == "en" else KK_DESTS[dest.key]["name"] if lang == "kk" else dest.ru
+
+
+def dest_pitch(dest: Dest, lang: str) -> str:
+    return dest.pitch_en if lang == "en" else KK_DESTS[dest.key]["pitch"] if lang == "kk" else dest.pitch_ru
+
+
+def dest_meal(dest: Dest, lang: str) -> str:
+    return dest.meal_en if lang == "en" else KK_DESTS[dest.key]["meal"] if lang == "kk" else dest.meal_ru
 
 
 def month_score(dest: Dest, months: list[int]) -> float:
@@ -249,22 +265,30 @@ HUBS: dict[str, Hub] = {h.key: h for h in (
     Hub("istanbul", "Стамбул", "Istanbul",
         "из Астаны и Алматы туда обычно летает несколько рейсов в день (около 5 ч); крупный хаб с плотным расписанием, часто дешевле, но весь путь может занять на 2–4 часа дольше; гражданам Казахстана виза в Турцию не нужна",
         "there are usually several flights a day from Astana and Almaty (about 5 h); a large hub with a dense schedule, often cheaper but the total journey can be 2–4 hours longer; Kazakh citizens need no visa for Turkey",
-        ("стамбул", "istanbul", "стамбуле", "стамбуда")),
+        ("стамбул", "istanbul", "стамбуле", "стамбуда", "ыстамбұл", "ыстамбулда", "ыстамбұлда", "ыстамбұлға", "стамбулда", "стамбулға")),
     Hub("dubai", "Дубай", "Dubai",
         "из Астаны и Алматы около 4–4,5 ч, дальше обычно есть прямые рейсы в Индийский океан; чаще всего это самый быстрый путь, но билеты могут стоить дороже; гражданам Казахстана виза в ОАЭ не нужна",
         "about 4–4.5 h from Astana and Almaty, with direct onward flights to the Indian Ocean; usually the fastest route but tickets can cost more; Kazakh citizens need no visa for the UAE",
-        ("дубай", "dubai", "дубае")),
+        ("дубай", "dubai", "дубае", "дубайда", "дубайға")),
     Hub("doha", "Доха", "Doha",
         "хороший вариант, если нужен комфортный перелёт с короткой стыковкой; рейсы есть не каждый день, поэтому даты важно подбирать заранее",
         "a good choice for a comfortable flight with a short connection; flights do not run every day, so dates need planning ahead",
-        ("доха", "doha", "дохе", "катар")),
+        ("доха", "doha", "дохе", "катар", "дохада", "дохаға")),
 )}
+
+def hub_name(hub: Hub, lang: str) -> str:
+    return hub.en if lang == "en" else KK_HUBS[hub.key]["name"] if lang == "kk" else hub.ru
+
+
+def hub_text(hub: Hub, lang: str) -> str:
+    return hub.en_text if lang == "en" else KK_HUBS[hub.key]["text"] if lang == "kk" else hub.ru_text
+
 
 HUB_ALIASES: dict[str, str] = {alias: h.key for h in HUBS.values() for alias in h.aliases}
 
 
 # ── meals by region ──────────────────────────────────────────────────────────
 MEAL_REGION_WORDS: dict[str, tuple[str, ...]] = {
-    "asia": ("азии", "азия", "азиатск", "asia", "asian"),
+    "asia": ("азии", "азия", "азиатск", "asia", "asian", "азияда", "азиядағы", "азиялық"),
 }
 ASIA_KEYS = ("phuket", "phu_quoc", "da_nang", "sri_lanka", "bali", "maldives", "hainan")

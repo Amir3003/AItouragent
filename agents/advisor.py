@@ -10,7 +10,7 @@ It sits between slot extraction and the search and never replaces them:
   * `advise`         — builds the reply parts: country recommendations with reasoning, transfer/hub guidance, villa or
     two-room options, meal-plan honesty, and a natural (never template) follow-up question.
 
-Copy exists in Russian and English; Kazakh falls back to Russian. Prices are never invented here: the orchestrator
+Copy exists in Russian, English and Kazakh (`lang == "kk"` never falls back to Russian). Prices are never invented here: the orchestrator
 passes a `probe` that asks the real pricing engine.
 """
 
@@ -24,6 +24,7 @@ from typing import Callable, Optional
 import geo
 from agents import knowledge as kb
 from agents import messages as msg
+from agents.knowledge_kk import CITY_FROM_KK, KK_IN_MONTH
 from agents.rule_parser import _NOT_A_DAY_AFTER, _WORDNUM, _roll_year, _safe_date, _starts, month_of
 from schemas import (
     DEPARTURE_CITIES,
@@ -42,7 +43,12 @@ _EN_MONTH = ["January", "February", "March", "April", "May", "June", "July", "Au
 
 
 def _lg(lang: str) -> str:
-    return "en" if lang == "en" else "ru"            # Kazakh copy falls back to Russian
+    return lang if lang in ("en", "kk") else "ru"    # every language has its own copy: "ru", "en" and "kk"
+
+
+def _pick(lang: str, ru: str, en: str, kk: str) -> str:
+    lg = _lg(lang)
+    return en if lg == "en" else kk if lg == "kk" else ru
 
 
 # ── signals ──────────────────────────────────────────────────────────────────
@@ -79,16 +85,16 @@ class Signals:
                     or self.months or self.date_range or self.departure_alts or self.latest_day or self.interest)
 
 
-_THROUGH = {"через", "via", "транзитом", "транзит", "пересадка", "пересадки", "пересадку", "пересадке", "пересадкой",
+_THROUGH = {"через", "via", "арқылы", "транзитом", "транзит", "пересадка", "пересадки", "пересадку", "пересадке", "пересадкой",
             "пересадок", "стыковка", "стыковки", "стыковку", "стыковке", "стыковкой", "layover", "transit",
-            "connection", "connections", "stopover"}
-_TRANSFER_NOUNS = _THROUGH - {"через", "via"}
+            "connection", "connections", "stopover", "ауысу", "ауысуы", "ауысумен", "ауысып", "ауыспалы", "ауысатын", "ауыстыру"}
+_TRANSFER_NOUNS = _THROUGH - {"через", "via", "арқылы"}
 _FILLER = {"в", "во", "на", "at", "in", "through", "or", "или", "и", "and", "либо", "а", "также", "with", "с", "со", "через"}
-_NEG_BEFORE = {"не", "без", "кроме", "исключая", "no", "not", "except", "without", "нет"}
-_NEG_AFTER_STEMS = ("холодн", "ветрен", "ветер", "cold", "windy", "исключ")
+_NEG_BEFORE = {"не", "без", "кроме", "исключая", "no", "not", "except", "without", "нет", "жоқ"}
+_NEG_AFTER_STEMS = ("холодн", "ветрен", "ветер", "cold", "windy", "исключ", "суық", "желді", "қаламай", "басқа")
 _NEG_AFTER_PAIRS = {("не", "хочу"), ("не", "надо"), ("не", "нужен"), ("не", "нужна"), ("не", "нужно"), ("не", "подходит"),
                     ("не", "интересует"), ("не", "рассматриваем"), ("не", "рассматриваю"), ("не", "хотим"),
-                    ("не", "поеду"), ("не", "поедем"), ("не", "летим"), ("not", "interested"), ("no", "thanks")}
+                    ("не", "поеду"), ("не", "поедем"), ("не", "летим"), ("not", "interested"), ("no", "thanks"), ("керек", "емес"), ("барғым", "келмейді")}
 _CLAUSE = re.compile(r"[,.;!?\n]| но | а | but ")
 _DAY_MONTH = re.compile(r"(?<!\d)(\d{1,2})(?:[.\s]*(?:го|th|st|nd|rd))?\s*[-–—]\s*(\d{1,2})(?!\d)[ .]*([^\W\d_]{3,12})", re.U)
 _DAY_MONTH_X2 = re.compile(r"(?<!\d)(\d{1,2})\s+([^\W\d_]{3,12})\s*(?:по|[-–—]|to|until|till)\s*(\d{1,2})\s+([^\W\d_]{3,12})", re.U)
@@ -97,28 +103,33 @@ _LATEST = re.compile(
     r"(?:максимум|не позже|не позднее|latest|at the latest|крайний срок|крайняя дата|not later than|до крайнего)\D{0,6}(\d{1,2})(?:[ .]{1,2}([^\W\d_]{3,12}))?",
     re.U)
 _AGES_LIST = re.compile(
-    r"(?<!\d)(\d{1,2})(?:\s*(?:,|и|and|&)\s*(\d{1,2})){1,3}\s*(?:лет|года|год|yo|y\.o\.?|years?|жас)", re.U)
+    r"(?<!\d)(\d{1,2})(?:\s*(?:,|и|and|&|және)\s*(\d{1,2})){1,3}\s*(?:лет|года|год|yo|y\.o\.?|years?|жас)", re.U)
 _ROOM_GROUP = re.compile(
-    r"(\d{1,2}|[^\W\d_]{3,8})\s*(?:взросл\w{0,6}|adult\w{0,2})"
-    r"(?:\s{0,2}(?:\+|и|,|and|with|с)\s{0,2}(?:(\d{1,2}|[^\W\d_]{3,8})\s*)?(?:ребен\w{0,6}|ребён\w{0,6}|дет\w{0,4}|child\w{0,3}|kid\w{0,2}))?",
+    r"(\d{1,2}|[^\W\d_]{3,8})\s*(?:взросл\w{0,6}|adult\w{0,2}|ересек\w{0,4})"
+    r"(?:\s{0,2}(?:\+|и|,|and|with|с|және)\s{0,2}(?:(\d{1,2}|[^\W\d_]{3,8})\s*)?(?:ребен\w{0,6}|ребён\w{0,6}|дет\w{0,4}|child\w{0,3}|kid\w{0,2}|бала\w{0,4}))?",
     re.U)
-_VILLA = re.compile(r"\bвилл\w{0,4}|\bvilla\w{0,2}|\bбунгало|\bbungalow", re.U)
+_VILLA = re.compile(r"\bвилл\w{0,4}|\bvilla\w{0,2}|\bбунгало|\bbungalow", re.U)           # "вилла" is the same word in Kazakh
 _TWO_ROOMS = re.compile(
-    r"(?<!\d)(?:2|две|два|two)\s{0,2}(?:комнат\w{0,4}|номер\w{0,4}|rooms?|спальн\w{0,4}|bedrooms?)|\bсмежн\w{0,8}|\bconnecting\b|\badjoining\b",
+    r"(?<!\d)(?:2|две|два|two)\s{0,2}(?:комнат\w{0,4}|номер\w{0,4}|rooms?|спальн\w{0,4}|bedrooms?)|\bсмежн\w{0,8}|\bconnecting\b|\badjoining\b|(?<!\d)(?:2|екі)\s{0,2}бөлме\w{0,4}|\bжалғас\w{0,8}",
     re.U)
-_MEAL_WORDS = ("питани", "meal", "all inclusive", "все включено", "всё включено", "завтрак", "полупансион", "board", "ультра")
+_MEAL_WORDS = ("питани", "meal", "all inclusive", "все включено", "всё включено", "завтрак", "полупансион", "board", "ультра",
+               "тамақтан", "тамақ", "таңғы ас", "пансион", "бәрі кіреді", "барлығы кіреді", "бәрі қосылған")
 _QUESTION_WORDS = ("какое", "какой", "какие", "есть ли", "бывает", "везде", "только", "разниц", "что лучше", "what", "which",
-                   "are there", "is there", "does", "do they", "правда", "или только")
+                   "are there", "is there", "does", "do they", "правда", "или только",
+                   "қандай", "қайсы", "бар ма", "бола ма", "әр жерде", "тек ", "айырма", "шынымен", "ма?", "ба?", "бе?", "пе?")
 _SOLO_RE = re.compile(
-    r"\b(?:поеду|поехать|еду|полечу|лечу|лететь|отдохнуть|съездить|собираюсь)\s{1,3}(?:один|одна)\b|\b(?:один|одна)\s{1,3}(?:поеду|поехать|еду|полечу|в|на)\b",
+    r"\b(?:поеду|поехать|еду|полечу|лечу|лететь|отдохнуть|съездить|собираюсь)\s{1,3}(?:один|одна)\b|\b(?:один|одна)\s{1,3}(?:поеду|поехать|еду|полечу|в|на)\b"
+    r"|\bжалғыз\s{1,3}(?:барамын|ұшамын|демаламын|барғым|ұшқым|кетемін|баратын|ұшпақпын)",
     re.U)
 _ONE_CHILD = re.compile(r"(?:\bи|\+|\bплюс|\band|\bplus|\bwith a|\bс)\s{0,2}(?:один\s{1,2})?(?:ребен\w{0,5}|ребён\w{0,5}|child\b|kid\b)", re.U)
-_NEW_YEAR = ("новогод", "новый год", "нового года", "новому году", "новом году", "new year", "новым годом")
-_WISH_WARM = ("тепл", "warm", "тёпл")
-_WISH_CALM = ("не ветрен", "без ветр", "безветр", "спокойн", "calm", "not windy", "no wind", "штил")
-_WISH_SWIM = ("купан", "купаться", "искупа", "поплав", "swim", "бассейн")
+_NEW_YEAR = ("новогод", "новый год", "нового года", "новому году", "новом году", "new year", "новым годом", "жаңа жыл", "жаңажыл")
+_WISH_WARM = ("тепл", "warm", "тёпл", "жылы теңіз", "жылы болсын", "жылы ауа", "жылырақ")
+_WISH_CALM = ("не ветрен", "без ветр", "безветр", "спокойн", "calm", "not windy", "no wind", "штил", "желсіз", "жел жоқ", "желі жоқ", "жел соқпасын", "жел болмасын", "тыныш")
+_WISH_SWIM = ("купан", "купаться", "искупа", "поплав", "swim", "бассейн", "жүзу", "жүзгім", "жүзем", "жүзуге", "шомыл")
 _PLACES = {"город": "city", "city": "city", "города": "city", "городом": "city", "экскурс": "city", "excursion": "city",
-           "море": "sea", "моря": "sea", "sea": "sea", "пляж": "sea", "beach": "sea", "морем": "sea", "пляжем": "sea"}
+           "море": "sea", "моря": "sea", "sea": "sea", "пляж": "sea", "beach": "sea", "морем": "sea", "пляжем": "sea",
+           "қала": "city", "қаланы": "city", "қалада": "city", "қалаға": "city", "экскурсия": "city", "экскурсиялар": "city",
+           "теңіз": "sea", "теңізге": "sea", "теңізде": "sea", "теңізден": "sea", "жағажай": "sea", "жағажайда": "sea", "жағажайға": "sea"}
 
 
 def _words_to_int(token: str) -> Optional[int]:
@@ -210,6 +221,13 @@ def parse_signals(message: str, today: date) -> Signals:
     hub_idx: set[int] = set()
     in_through = False
     for i, tok in enumerate(tokens):
+        if tok == "арқылы" and i > 0 and kb.HUB_ALIASES.get(tokens[i - 1]):      # Kazakh postposition: "Дубай арқылы"
+            hub = kb.HUB_ALIASES[tokens[i - 1]]
+            hub_idx.add(i - 1)
+            if hub not in sig.hubs:
+                sig.hubs.append(hub)
+            in_through = False
+            continue
         if tok in _THROUGH:
             in_through = True
             continue
@@ -456,10 +474,58 @@ def _money(v: int) -> str:
 
 
 def _names(lang: str, countries: list[str]) -> str:
-    return ", ".join(msg.COUNTRY_NAMES[_lg(lang) if lang != "kk" else "ru"].get(c, c) for c in countries)
+    return ", ".join(msg.COUNTRY_NAMES[_lg(lang)].get(c, c) for c in countries)
+
+
+def _summary_kk(ctx: TravelContext) -> str:
+    parts: list[str] = []
+    if ctx.destination_country:
+        parts.append(msg.COUNTRY_NAMES["kk"][ctx.destination_country] + (f" ({ctx.destination_city})" if ctx.destination_city else ""))
+    elif ctx.interest_destination:
+        parts.append(kb.dest_name(kb.DESTINATIONS[ctx.interest_destination], "kk"))
+    if ctx.new_year and ctx.check_in is None:
+        parts.append("Жаңа жыл мерекесі")
+    if ctx.check_in and ctx.nights:
+        end = ctx.check_in + timedelta(days=ctx.nights)
+        label = f"{msg.date_label('kk', ctx.check_in)} – {msg.date_label('kk', end)}"
+        if ctx.date_is_approx and ctx.travel_month:
+            label = f"{KK_IN_MONTH[ctx.travel_month - 1]} (бағдар — {msg.date_label('kk', ctx.check_in)})"
+        parts.append(f"{label}, {msg.nights_label('kk', ctx.nights)}")
+    elif ctx.check_in and ctx.date_is_approx and ctx.travel_month:
+        parts.append(KK_IN_MONTH[ctx.travel_month - 1])
+    elif ctx.check_in:
+        parts.append(msg.date_label("kk", ctx.check_in))
+    elif ctx.travel_month and not ctx.new_year:
+        parts.append(KK_IN_MONTH[ctx.travel_month - 1])
+    if ctx.nights and not ctx.check_in:
+        parts.append(msg.nights_label("kk", ctx.nights))
+    if ctx.adults:
+        party = msg.party_line("kk", ctx.adults, ctx.children)
+        if ctx.children_ages:
+            party += f" ({', '.join(str(a) for a in ctx.children_ages)} жаста)"
+        parts.append(party)
+    if ctx.rooms and len(ctx.rooms) > 1:
+        rooms = " + ".join(f"{g.adults}+{g.children}" if g.children else f"{g.adults}" for g in ctx.rooms)
+        parts.append(f"{len(ctx.rooms)} бөлме ({rooms})")
+    if ctx.departure_city:
+        alts = [CITY_FROM_KK[c] for c in ctx.departure_alt_cities]
+        parts.append(f"{CITY_FROM_KK[ctx.departure_city]} ұшу" + (f" ({', '.join(alts)} ұшумен де салыстырамын)" if alts else ""))
+    if ctx.latest_check_in and ctx.check_in:
+        parts.append(f"ең кеші {msg.date_label('kk', ctx.latest_check_in)} күні келу")
+    if ctx.budget_kzt:
+        parts.append(f"{_money(ctx.budget_kzt)} ₸")
+    if ctx.excluded_countries:
+        parts.append("қарастырылмайды: " + _names("kk", ctx.excluded_countries))
+    wishes = {"warm": "жылы теңіз", "calm": "желсіз ауа райы", "swim": "теңізде жүзу", "city": "қалалық бағдарлама"}
+    wish_text = [wishes[w] for w in ctx.wishes if w in wishes]
+    if wish_text:
+        parts.append(", ".join(wish_text))
+    return f"{msg.T['kk']['understood']} " + "; ".join(parts) + "." if parts else ""
 
 
 def summary(ctx: TravelContext, lang: str) -> str:
+    if _lg(lang) == "kk":
+        return _summary_kk(ctx)
     lg = _lg(lang)
     en = lg == "en"
     parts: list[str] = []
@@ -573,56 +639,68 @@ def recommend_destinations(ctx: TravelContext, today: date, *, limit: int = 3) -
 def _period_label(ctx: TravelContext, lang: str) -> str:
     en = _lg(lang) == "en"
     if ctx.new_year and ctx.check_in is None:
-        return "over New Year" if en else "на Новый год"
+        return _pick(lang, "на Новый год", "over New Year", "Жаңа жыл мерекесі кезінде")
     month = _months_of(ctx, date.today())[0]
+    if _lg(lang) == "kk":
+        return KK_IN_MONTH[month - 1]
     return f"in {_EN_MONTH[month - 1]}" if en else f"в {_RU_PREP[month - 1]}"
 
 
 def _why_not_lines(ctx: TravelContext, today: date, lang: str) -> str:
     """Short expert confirmation for places the client doubted (excluded) when their season really is cool/windy."""
-    en = _lg(lang) == "en"
+    lg = _lg(lang)
     months = _months_of(ctx, today)
     lines = []
     for country in ctx.excluded_countries:
         for key in kb.COUNTRY_TO_KEYS.get(country, ())[:1]:
             d = kb.DESTINATIONS[key]
             if kb.month_score(d, months) < 2:
-                note = kb.note_for(d, months[0], "en" if en else "ru")
-                lines.append(f"{d.en if en else d.ru}: {note}" if note else (d.en if en else d.ru))
+                note = kb.note_for(d, months[0], lg)
+                lines.append(f"{kb.dest_name(d, lg)}: {note}" if note else kb.dest_name(d, lg))
     if not lines:
         return ""
-    head = "You are right to doubt these for your dates — " if en else "Ваши сомнения по этим направлениям оправданны: "
+    head = _pick(lang, "Ваши сомнения по этим направлениям оправданны: ", "You are right to doubt these for your dates — ",
+                 "Бұл бағыттар бойынша күмәніңіз орынды: ")
     return head + "; ".join(lines) + "."
 
 
 def _recommendation_block(ctx: TravelContext, today: date, lang: str, probe: Optional[Probe]) -> tuple[str, list[kb.Dest]]:
     en = _lg(lang) == "en"
+    kk = _lg(lang) == "kk"
+    lg = _lg(lang)
     recs = recommend_destinations(ctx, today)
     months = _months_of(ctx, today)
     period = _period_label(ctx, lang)
-    wish_ru, wish_en = [], []
+    wish_ru, wish_en, wish_kk = [], [], []
     if "warm" in ctx.wishes or "swim" in ctx.wishes:
-        wish_ru.append("тёплое море для купания"); wish_en.append("a warm sea for swimming")
+        wish_ru.append("тёплое море для купания"); wish_en.append("a warm sea for swimming"); wish_kk.append("жүзуге жылы теңіз")
     if "calm" in ctx.wishes:
-        wish_ru.append("без сильного ветра"); wish_en.append("no strong wind")
+        wish_ru.append("без сильного ветра"); wish_en.append("no strong wind"); wish_kk.append("жел соқпайтын ауа райы")
     if "city" in ctx.wishes and "sea" in ctx.wishes:
-        wish_ru.append("море и город"); wish_en.append("sea and city")
-    head = (f"For your dates ({period})" + (f" and wishes — {', '.join(wish_en)} —" if wish_en else "") + " I would look at:") if en else (
-        f"С учётом сезона ({period})" + (f" и ваших пожеланий — {', '.join(wish_ru)} —" if wish_ru else "") + " я бы рассматривал:")
+        wish_ru.append("море и город"); wish_en.append("sea and city"); wish_kk.append("теңіз бен қала")
+    if kk:
+        head = (f"Сапар мерзіміңізді ({period})" + (f" және тілектеріңізді — {', '.join(wish_kk)} —" if wish_kk else "")
+                + " ескеріп, мына бағыттарды қарастырар едім:")
+    elif en:
+        head = f"For your dates ({period})" + (f" and wishes — {', '.join(wish_en)} —" if wish_en else "") + " I would look at:"
+    else:
+        head = f"С учётом сезона ({period})" + (f" и ваших пожеланий — {', '.join(wish_ru)} —" if wish_ru else "") + " я бы рассматривал:"
     lines = []
     for i, d in enumerate(recs, 1):
-        note = kb.note_for(d, months[0], "en" if en else "ru")
-        pitch = d.pitch_en if en else d.pitch_ru
+        note = kb.note_for(d, months[0], lg)
+        pitch = kb.dest_pitch(d, lg)
         price = ""
         if probe and d.priced and d.country:
             value = probe(d.country, ctx)
             if value:
-                price = (f" Package from {_money(value)} ₸ for your party." if en else f" Пакет от {_money(value)} ₸ на вашу компанию.")
+                price = _pick(lang, f" Пакет от {_money(value)} ₸ на вашу компанию.", f" Package from {_money(value)} ₸ for your party.",
+                              f" Сіздің құрамға пакет {_money(value)} ₸-ден басталады.")
         extra = ""
         if not d.priced:
-            extra = (" Automatic pricing for this resort is not available yet — a manager will pick hotels by hand." if en
-                     else " Автоматический расчёт по этому курорту пока недоступен — отели подберёт менеджер.")
-        lines.append(f"{i}. {d.en if en else d.ru} — {note + '; ' if note else ''}{pitch}.{price}{extra}")
+            extra = _pick(lang, " Автоматический расчёт по этому курорту пока недоступен — отели подберёт менеджер.",
+                          " Automatic pricing for this resort is not available yet — a manager will pick hotels by hand.",
+                          " Бұл курорт бойынша автоматты есептеу әзірге қолжетімсіз — қонақ үйлерді менеджер қолмен таңдайды.")
+        lines.append(f"{i}. {kb.dest_name(d, lg)} — {note + '; ' if note else ''}{pitch}.{price}{extra}")
     return head + "\n" + "\n".join(lines), recs
 
 
@@ -633,30 +711,38 @@ def _missing_after_choice(ctx: TravelContext) -> list[str]:
 _ASK_ITEMS = {
     "ru": {"check_in": "даты вылета (хотя бы приблизительные)", "nights": "сколько ночей", "adults": "сколько взрослых летит"},
     "en": {"check_in": "departure dates (approximate is fine)", "nights": "how many nights", "adults": "how many adults are travelling"},
+    "kk": {"check_in": "ұшу күндері (шамамен болса да)", "nights": "неше түнге", "adults": "неше ересек ұшады"},
 }
 
 
 def follow_up(ctx: TravelContext, lang: str, *, asking_destination: bool, budget_hint: bool = True, recs_shown: bool = True) -> str:
     """One natural question; never the old template. Mentions only what is still unknown, at most three things."""
     en = _lg(lang) == "en"
-    lg = "en" if en else "ru"
+    lg = _lg(lang)
     asks = [_ASK_ITEMS[lg][m] for m in _missing_after_choice(ctx)]
     if "children_ages" in ctx.blocking_missing_fields():
         n = ctx.children - len(ctx.children_ages)
-        asks.append((f"the age of {'each child' if n > 1 else 'the child'}" if en else ("возраст каждого ребёнка" if n > 1 else "возраст ребёнка")))
+        asks.append(_pick(lang, "возраст каждого ребёнка" if n > 1 else "возраст ребёнка",
+                          f"the age of {'each child' if n > 1 else 'the child'}",
+                          "әр баланың жасы" if n > 1 else "баланың жасы"))
     pieces = []
     if asking_destination and recs_shown:
-        pieces.append("Which of these appeals to you most?" if en else "Какое из направлений вам ближе?")
+        pieces.append(_pick(lang, "Какое из направлений вам ближе?", "Which of these appeals to you most?",
+                            "Осы бағыттардың қайсысы сізге жақынырақ?"))
     elif asking_destination:
-        pieces.append("Which destination should we look at? Tell me and I will price a package right away." if en
-                      else "В каком направлении посмотрим? Назовите — и я сразу посчитаю пакет.")
+        pieces.append(_pick(lang, "В каком направлении посмотрим? Назовите — и я сразу посчитаю пакет.",
+                            "Which destination should we look at? Tell me and I will price a package right away.",
+                            "Қай бағытты қарастырамыз? Атаңыз — пакетті бірден есептеймін."))
     if asks:
-        pieces.append(("To price a package, please also tell me: " if en else "Чтобы посчитать пакет, подскажите ещё: ") + "; ".join(asks) + ".")
+        pieces.append(_pick(lang, "Чтобы посчитать пакет, подскажите ещё: ", "To price a package, please also tell me: ",
+                            "Пакетті есептеу үшін тағы мыналарды айтыңыз: ") + "; ".join(asks) + ".")
     elif asking_destination and recs_shown:
-        pieces.append("Tell me and I will price the packages right away." if en else "Скажите — и я сразу посчитаю пакеты.")
+        pieces.append(_pick(lang, "Скажите — и я сразу посчитаю пакеты.", "Tell me and I will price the packages right away.",
+                            "Айтсаңыз — пакеттерді бірден есептеймін."))
     if budget_hint and ctx.budget_kzt is None and not asks:
-        pieces.append("You can skip the budget: I will show options in different price segments and then narrow them down."
-                      if en else "Бюджет можно не называть — покажу варианты в разных ценовых сегментах, а потом сузим подборку.")
+        pieces.append(_pick(lang, "Бюджет можно не называть — покажу варианты в разных ценовых сегментах, а потом сузим подборку.",
+                            "You can skip the budget: I will show options in different price segments and then narrow them down.",
+                            "Бюджетті атамауға да болады: әртүрлі баға сегменттеріндегі нұсқаларды көрсетемін, кейін таңдауды тарылтамыз."))
     return " ".join(pieces)
 
 
@@ -673,26 +759,37 @@ def destination_comment(ctx: TravelContext, today: date, lang: str) -> str:
             if kb.DESTINATIONS[key].city_name == ctx.destination_city:
                 d = kb.DESTINATIONS[key]
     months = _months_of(ctx, today)
-    note = kb.note_for(d, months[0], "en" if en else "ru")
+    note = kb.note_for(d, months[0], _lg(lang))
     if not note:
         return ""
     period = _period_label(ctx, lang)
-    return f"{d.en if en else d.ru} {period}: {note}."
+    if _lg(lang) == "kk":
+        return f"{kb.dest_name(d, 'kk').split(',')[0]}, {period} — {note}."
+    return f"{kb.dest_name(d, _lg(lang))} {period}: {note}."
 
 
 def transfer_block(ctx: TravelContext, sig: Signals, lang: str) -> str:
     en = _lg(lang) == "en"
+    kk = _lg(lang) == "kk"
+    lg = _lg(lang)
     hubs = sig.hubs or ([ctx.transfer_hub] if ctx.transfer_hub else ["istanbul", "dubai"])
     dest_key = ctx.interest_destination or sig.interest
     dest = kb.DESTINATIONS[dest_key] if dest_key else None
-    origin = (msg.CITY_NAMES["en"][ctx.departure_city] if en else msg.CITY_FROM_RU[ctx.departure_city]) if ctx.departure_city else (
-        "Astana or Almaty" if en else "Астаны или Алматы")
-    target = (dest.en if en else dest.ru) if dest else (_names(lang, [ctx.destination_country]) if ctx.destination_country else ("your destination" if en else "место назначения"))
+    if ctx.departure_city:
+        origin = msg.CITY_NAMES["en"][ctx.departure_city] if en else msg.CITY_NAMES["kk"][ctx.departure_city] if kk else msg.CITY_FROM_RU[ctx.departure_city]
+    else:
+        origin = _pick(lang, "Астаны или Алматы", "Astana or Almaty", "Астана немесе Алматы")
+    target = kb.dest_name(dest, lg) if dest else (
+        _names(lang, [ctx.destination_country]) if ctx.destination_country else _pick(lang, "место назначения", "your destination", "бағытыңыз"))
     lines = []
     for key in hubs:
         h = kb.HUBS[key]
-        lines.append(f"• {h.en if en else h.ru}: {h.en_text if en else h.ru_text}.")
-    if en:
+        lines.append(f"• {kb.hub_name(h, lg)}: {kb.hub_text(h, lg)}.")
+    if kk:
+        head = f"Ауысып ұшу ({origin} → {target}) былай ұйымдастырылады:"
+        tail = ("Жалпы ереже: бір билетпен алған дұрыс (бірінші рейс кешіксе, багаж бен қорғаныс сақталады); билеттер бөлек болса, ауысуға кемінде 3 сағат қалдырыңыз. "
+                "Кесте мен баға өзгеріп тұрады, сондықтан брондау алдында менеджер оларды тексереді.")
+    elif en:
         head = f"A connection on the way from {origin} to {target} works like this:"
         tail = ("In general: book it as ONE ticket (through-checked baggage and protection if the first flight is late); allow 3+ hours if you must change "
                 "tickets yourself. Exact timetables and fares change, so a manager will verify them before booking.")
@@ -702,27 +799,33 @@ def transfer_block(ctx: TravelContext, sig: Signals, lang: str) -> str:
                 "Расписание и цены меняются, поэтому менеджер проверит их перед бронированием.")
     pieces = [head, *lines, tail]
     if dest is not None and dest.country is None:
-        pieces.append(("Packages to this destination are not in the automatic search yet — a manager will price them by hand; "
-                       "for an instant calculation I can show similar beach destinations.") if en else
-                      ("Пакеты на это направление пока не входят в автоматический расчёт — менеджер посчитает вручную; для мгновенного расчёта могу показать похожие пляжные направления."))
+        pieces.append(_pick(
+            lang,
+            "Пакеты на это направление пока не входят в автоматический расчёт — менеджер посчитает вручную; для мгновенного расчёта могу показать похожие пляжные направления.",
+            "Packages to this destination are not in the automatic search yet — a manager will price them by hand; "
+            "for an instant calculation I can show similar beach destinations.",
+            "Бұл бағыттағы пакеттер әзірге автоматты есепке кірмеген — менеджер қолмен есептейді; жылдам есеп үшін ұқсас жағажай бағыттарын көрсете аламын."))
     return "\n".join(pieces)
 
 
 def transfer_question(ctx: TravelContext, sig: Signals, lang: str) -> str:
-    en = _lg(lang) == "en"
+    lg = _lg(lang)
     if len(sig.hubs) >= 2 or not (sig.hubs or ctx.transfer_hub):
-        pair = (" or " if en else " или ").join((kb.HUBS[h].en if en else kb.HUBS[h].ru) for h in (sig.hubs or ["istanbul", "dubai"])[:3])
-        q = (f"Which hub do you prefer — {pair}? Cheaper or faster?" if en else f"Какой хаб вам ближе — {pair}? Важнее цена или скорость?")
+        pair = _pick(lang, " или ", " or ", " немесе ").join(kb.hub_name(kb.HUBS[h], lg) for h in (sig.hubs or ["istanbul", "dubai"])[:3])
+        q = _pick(lang, f"Какой хаб вам ближе — {pair}? Важнее цена или скорость?", f"Which hub do you prefer — {pair}? Cheaper or faster?",
+                  f"Қай хаб сізге ыңғайлы — {pair}? Баға маңыздырақ па, әлде жылдамдық па?")
     else:
-        q = "Tell me when you plan to fly, and I will check that route." if en else "Скажите, когда планируете вылет, — проверю этот маршрут."
-    asks = [_ASK_ITEMS["en" if en else "ru"][m] for m in _missing_after_choice(ctx)]
+        q = _pick(lang, "Скажите, когда планируете вылет, — проверю этот маршрут.", "Tell me when you plan to fly, and I will check that route.",
+                  "Қашан ұшатыныңызды айтыңыз — осы бағытты тексеріп беремін.")
+    asks = [_ASK_ITEMS[lg][m] for m in _missing_after_choice(ctx)]
     if asks:
-        q += (" Also: " if en else " Также нужно: ") + "; ".join(asks) + "."
+        q += _pick(lang, " Также нужно: ", " Also: ", " Сондай-ақ керек: ") + "; ".join(asks) + "."
     return q
 
 
 def meal_block(ctx: TravelContext, sig: Signals, lang: str) -> str:
     en = _lg(lang) == "en"
+    lg = _lg(lang)
     keys: list[str] = []
     for r in sig.meal_regions:
         keys.extend(kb.ASIA_KEYS if r == "asia" else [r])
@@ -737,14 +840,16 @@ def meal_block(ctx: TravelContext, sig: Signals, lang: str) -> str:
     for k in keys:
         if k in kb.DESTINATIONS and k not in seen:
             seen.append(k)
-    lines = [f"• {kb.DESTINATIONS[k].en if en else kb.DESTINATIONS[k].ru}: {kb.DESTINATIONS[k].meal_en if en else kb.DESTINATIONS[k].meal_ru}." for k in seen]
+    lines = [f"• {kb.dest_name(kb.DESTINATIONS[k], lg)}: {kb.dest_meal(kb.DESTINATIONS[k], lg)}." for k in seen]
     if asked_region:
-        head = ("Meals in Asia vary a lot — mostly breakfast (BB) or half board (HB), with real all-inclusive only in a few places:" if en
-                else "В Азии питание сильно отличается: чаще завтраки (BB) или полупансион (HB), а настоящий All Inclusive есть лишь в отдельных местах:")
+        head = _pick(lang, "В Азии питание сильно отличается: чаще завтраки (BB) или полупансион (HB), а настоящий All Inclusive есть лишь в отдельных местах:",
+                     "Meals in Asia vary a lot — mostly breakfast (BB) or half board (HB), with real all-inclusive only in a few places:",
+                     "Азияда тамақтану айтарлықтай өзгешеленеді: көбіне таңғы ас (BB) немесе жартылай пансион (HB), ал нағыз All Inclusive тек жекелеген жерлерде бар:")
     else:
-        head = "Honestly about meals:" if en else "Честно про питание:"
-    tail = ("Meal plans change the total price, so tell me which one you want and I will re-price the package." if en
-            else "Питание меняет итоговую цену, поэтому скажите, какое нужно, — и я пересчитаю пакет.")
+        head = _pick(lang, "Честно про питание:", "Honestly about meals:", "Тамақтану туралы шынын айтсам:")
+    tail = _pick(lang, "Питание меняет итоговую цену, поэтому скажите, какое нужно, — и я пересчитаю пакет.",
+                 "Meal plans change the total price, so tell me which one you want and I will re-price the package.",
+                 "Тамақтану түрі жиынтық бағаға әсер етеді, сондықтан қайсысы керегін айтыңыз — пакетті қайта есептеймін.")
     return "\n".join([head, *lines, tail])
 
 
@@ -755,6 +860,7 @@ def _room_capacity(room) -> int:
 
 def accommodation_block(ctx: TravelContext, sig: Signals, lang: str, catalog: list[Hotel], recs: list[kb.Dest]) -> str:
     en = _lg(lang) == "en"
+    kk = _lg(lang) == "kk"
     groups = ctx.rooms or []
     adults = sum(g.adults for g in groups) or ctx.adults or 0
     children = sum(g.children for g in groups) or ctx.children
@@ -762,10 +868,12 @@ def accommodation_block(ctx: TravelContext, sig: Signals, lang: str, catalog: li
     kind = ctx.accommodation or sig.accommodation or "two_rooms"
     if groups and len(groups) > 1:
         desc = " + ".join((f"{g.adults} adults" + (f" + {g.children} child" if g.children else "") if en else
+                           f"{g.adults} ересек" + (f" + {g.children} бала" if g.children else "") if kk else
                            f"{g.adults} взр." + (f" + {g.children} реб." if g.children else "")) for g in groups)
-        intro = (f"Party of {total} in {len(groups)} rooms ({desc}). " if en else f"Состав: {total} гостей в {len(groups)} номерах ({desc}). ")
+        intro = _pick(lang, f"Состав: {total} гостей в {len(groups)} номерах ({desc}). ", f"Party of {total} in {len(groups)} rooms ({desc}). ",
+                      f"Құрамы: {total} қонақ, {len(groups)} бөлмеде ({desc}). ")
     else:
-        intro = (f"Party of {total}. " if en else f"Состав: {total} гостей. ") if total else ""
+        intro = _pick(lang, f"Состав: {total} гостей. ", f"Party of {total}. ", f"Құрамы: {total} қонақ. ") if total else ""
     countries = [ctx.destination_country] if ctx.destination_country else [d.country for d in recs if d.country]
     need = [g.adults + g.children for g in groups] or [total]
     picks: list[str] = []
@@ -795,7 +903,14 @@ def accommodation_block(ctx: TravelContext, sig: Signals, lang: str, catalog: li
         if len(picks) >= 3:
             break
     over = total > MAX_GUESTS
-    if en:
+    if kk:
+        text = intro + ("Вилла жекелікті және ортақ кеңістікті береді; екі бөлме арзанырақ әрі әр топтың тәртібі әртүрлі болса ыңғайлы. " if kind == "villa"
+                        else "Екі жалғас бөлме екі топты қатар әрі жайлы орналастыруға мүмкіндік береді. ")
+        text += ("Біздің таңдаудан мысалдар:\n" + "\n".join(f"• {p}" for p in picks)) if picks else "Мұндай құрамға виллалар мен жалғас бөлмелердің бар-жоғын менеджер растайды."
+        if over:
+            text += f"\nБір өтінімде {MAX_GUESTS} қонаққа дейін; үлкен топтарды менеджер қолмен рәсімдейді."
+        text += "\nҚорытынды орналастыруды және жалғас бөлмелерді менеджер брондау кезінде растайды."
+    elif en:
         text = intro + ("A villa gives you privacy and one shared space; two rooms are cheaper and flexible for different sleeping needs. " if kind == "villa"
                         else "Two adjoining rooms keep everyone close but let each group sleep comfortably. ")
         text += "Examples from our selection:\n" + "\n".join(f"• {p}" for p in picks) if picks else "A manager will confirm availability of villas and connecting rooms for this party."
@@ -815,28 +930,34 @@ def accommodation_block(ctx: TravelContext, sig: Signals, lang: str, catalog: li
 def flexibility_note(ctx: TravelContext, lang: str, compare: list[tuple[str, int]], date_compare: list[tuple[date, int]], base_price: int,
                      base_city: str) -> str:
     en = _lg(lang) == "en"
+    kk = _lg(lang) == "kk"
     parts = []
     for city, price in compare:
-        city_name = msg.CITY_NAMES["en"][city] if en else msg.CITY_FROM_RU[city]
+        city_name = msg.CITY_NAMES["en"][city] if en else CITY_FROM_KK[city] if kk else msg.CITY_FROM_RU[city]
         delta = base_price - price
         if delta > 0:
-            parts.append((f"departing {city_name} is cheaper by {_money(delta)} ₸" if en else f"вылет из {city_name} дешевле на {_money(delta)} ₸"))
+            parts.append(_pick(lang, f"вылет из {city_name} дешевле на {_money(delta)} ₸", f"departing {city_name} is cheaper by {_money(delta)} ₸",
+                               f"{city_name} ұшу {_money(delta)} ₸ арзанырақ"))
         elif delta < 0:
-            parts.append((f"departing {city_name} costs {_money(-delta)} ₸ more" if en else f"вылет из {city_name} дороже на {_money(-delta)} ₸"))
+            parts.append(_pick(lang, f"вылет из {city_name} дороже на {_money(-delta)} ₸", f"departing {city_name} costs {_money(-delta)} ₸ more",
+                               f"{city_name} ұшу {_money(-delta)} ₸ қымбатырақ"))
         else:
-            parts.append((f"{city_name} costs the same" if en else f"из {city_name} стоимость такая же"))
+            parts.append(_pick(lang, f"из {city_name} стоимость такая же", f"{city_name} costs the same", f"{city_name} ұшудың бағасы бірдей"))
     for d, price in date_compare:
         delta = base_price - price
-        label = msg.date_label("en" if en else "ru", d)
+        label = msg.date_label(_lg(lang), d)
         if delta > 0:
-            parts.append(f"arriving on {label} saves {_money(delta)} ₸" if en else f"заезд {label} выгоднее на {_money(delta)} ₸")
+            parts.append(_pick(lang, f"заезд {label} выгоднее на {_money(delta)} ₸", f"arriving on {label} saves {_money(delta)} ₸",
+                               f"{label} күні келу {_money(delta)} ₸ тиімдірек"))
         elif delta < 0:
-            parts.append(f"arriving on {label} costs {_money(-delta)} ₸ more" if en else f"заезд {label} дороже на {_money(-delta)} ₸")
+            parts.append(_pick(lang, f"заезд {label} дороже на {_money(-delta)} ₸", f"arriving on {label} costs {_money(-delta)} ₸ more",
+                               f"{label} күні келу {_money(-delta)} ₸ қымбатырақ"))
         else:
-            parts.append(f"{label}: the same price" if en else f"{label}: цена такая же")
+            parts.append(_pick(lang, f"{label}: цена такая же", f"{label}: the same price", f"{label}: баға бірдей"))
     if not parts:
         return ""
-    head = "Flexibility check for the top option: " if en else "Сравнил гибкие варианты для главной рекомендации: "
+    head = _pick(lang, "Сравнил гибкие варианты для главной рекомендации: ", "Flexibility check for the top option: ",
+                 "Басты ұсыныс бойынша икемді нұсқаларды салыстырдым: ")
     return head + "; ".join(parts) + "."
 
 
@@ -851,7 +972,9 @@ def meal_reality_note(ctx: TravelContext, lang: str) -> str:
     d = kb.DESTINATIONS[keys[0]]
     if d.real_ai:
         return ""
-    return (f"A word on meals: {d.en} — {d.meal_en}." if en else f"Про питание: {d.ru} — {d.meal_ru}.")
+    lg = _lg(lang)
+    return _pick(lang, f"Про питание: {kb.dest_name(d, lg)} — {kb.dest_meal(d, lg)}.", f"A word on meals: {kb.dest_name(d, lg)} — {kb.dest_meal(d, lg)}.",
+                 f"Тамақтану туралы: {kb.dest_name(d, lg)} — {kb.dest_meal(d, lg)}.")
 
 
 # ── orchestration helper ─────────────────────────────────────────────────────

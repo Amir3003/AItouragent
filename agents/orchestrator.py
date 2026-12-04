@@ -87,6 +87,7 @@ class AltolitePipeline:
         today: Optional[date] = None,
     ) -> tuple[AltoliteItineraryResponse, SessionState]:
         today = today or date.today()
+        lang = msg.effective_lang(lang, message)      # Kazakh text in a Russian-interface chat is answered in Kazakh
         started = time.monotonic()
         try:
             response, new_state = await asyncio.wait_for(
@@ -197,28 +198,29 @@ class AltolitePipeline:
         if not stuck:
             return ctx, []
         en = lang == "en"
+        kk = lang == "kk"
         upd: dict = {}
         said: list[str] = []
         if "destination_country" in blocking:
             top = advisor.recommend_destinations(ctx, today)[0]
             upd["destination_country"], upd["destination_city"] = top.country, top.city_name
-            country_name = msg.COUNTRY_NAMES["en" if en else "ru"][top.country]
+            country_name = msg.COUNTRY_NAMES["en" if en else "kk" if kk else "ru"][top.country]
             said.append(f"{country_name} ({top.city_name})" if top.city_name else country_name)
         if ctx.nights is None:
             upd["nights"] = 7
-            said.append("7 nights" if en else "7 ночей")
+            said.append("7 nights" if en else "7 түн" if kk else "7 ночей")
         if ctx.adults is None:
             upd["adults"] = 2
-            said.append("2 adults" if en else "2 взрослых")
+            said.append("2 adults" if en else "2 ересек" if kk else "2 взрослых")
         if ctx.check_in is None:
             month = ctx.travel_month
             upd["check_in"] = self._mid_month(month, today) if month else today + timedelta(days=45)
             upd["date_is_approx"] = True
-            said.append("approximate dates" if en else "ориентировочные даты")
+            said.append("approximate dates" if en else "шамамен алынған күндер" if kk else "ориентировочные даты")
         if ctx.children and len(ctx.children_ages) < ctx.children:
             ages = list(ctx.children_ages) + [8] * (ctx.children - len(ctx.children_ages))
             upd["children_ages"] = ages
-            said.append("age 8 for the missing child ages" if en else "возраст 8 лет для недостающих детей")
+            said.append("age 8 for the missing child ages" if en else "жетпейтін балалар үшін 8 жас" if kk else "возраст 8 лет для недостающих детей")
         if not said:
             return ctx, []
         try:
@@ -226,7 +228,8 @@ class AltolitePipeline:
         except Exception:
             return ctx, []
         text = (f"So we do not go round in circles, I assumed: {', '.join(said)}. Tell me if anything should be different and I will re-price."
-                if en else f"Чтобы не ходить по кругу, я принял допущения: {', '.join(said)}. Скажите, если нужно иначе, — пересчитаю.")
+                if en else f"Бір жерде айналып қалмау үшін мына болжамдарды қабылдадым: {', '.join(said)}. Басқаша болса айтыңыз — қайта есептеймін."
+                if kk else f"Чтобы не ходить по кругу, я принял допущения: {', '.join(said)}. Скажите, если нужно иначе, — пересчитаю.")
         return new_ctx, [text]
 
     def _flexibility(self, ctx: TravelContext, criteria: SearchCriteria, result, lang: Lang) -> list[str]:
@@ -255,17 +258,20 @@ class AltolitePipeline:
     @staticmethod
     def _after_notes(ctx: TravelContext, lang: Lang) -> list[str]:
         en = lang == "en"
+        kk = lang == "kk"
         notes: list[str] = []
         if ctx.date_is_approx and ctx.check_in:
-            label = msg.date_label("en" if en else "ru", ctx.check_in)
+            label = msg.date_label(lang if lang in ("en", "kk") else "ru", ctx.check_in)
             notes.append(f"The dates are approximate (about {label}); give me exact dates and I will re-price." if en
+                         else f"Күндер шамамен алынған ({label} шамасында); нақты күндерді айтыңыз — қайта есептеймін." if kk
                          else f"Даты ориентировочные (около {label}); назовите точные — пересчитаю.")
         meal = advisor.meal_reality_note(ctx, lang)
         if meal:
             notes.append(meal)
         if ctx.destination_country == "Vietnam" and ctx.destination_city == "Phu Quoc":
             notes.append("Phu Quoc is not in the automatic catalogue yet: the options above are in Da Nang, and a manager can pick Phu Quoc hotels by hand."
-                         if en else "Фукуок пока не входит в автоматический каталог: показаны отели Дананга, а отели Фукуока менеджер подберёт вручную.")
+                         if en else "Фукуок әзірге автоматты каталогта жоқ: жоғарыда Дананг қонақ үйлері көрсетілген, ал Фукуок қонақ үйлерін менеджер қолмен таңдайды."
+                         if kk else "Фукуок пока не входит в автоматический каталог: показаны отели Дананга, а отели Фукуока менеджер подберёт вручную.")
         return notes
 
     @staticmethod

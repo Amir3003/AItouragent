@@ -19,7 +19,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20261205-2">
+  <link rel="stylesheet" href="/static/styles.css?v=20261205-3">
 </head>
 
 <body>
@@ -145,7 +145,7 @@
   <!-- Booking Modal -->
   <div id="booking-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="booking-title">
     <div class="booking-modal">
-      <button id="modal-close" class="close-button" type="button" aria-label="Close">×</button>
+      <button id="modal-close" class="close-button" type="button" aria-label="Close" data-i18n-aria="close_label">×</button>
       <div id="booking-form-view">
         <span class="eyebrow amber" data-i18n="booking_eyebrow">BOOKING REQUEST</span>
         <h2 id="booking-title" data-i18n="booking_title">Confirm your request</h2>
@@ -162,14 +162,14 @@
           </label>
           <fieldset class="passport-field">
             <legend data-i18n="passport_label">Foreign passports</legend>
-            <div class="segmented" role="radiogroup" aria-label="Foreign passports">
+            <div class="segmented" role="radiogroup" aria-label="Foreign passports" data-i18n-aria="passport_label">
               <label class="seg"><input type="radio" name="passports" value="yes"><span data-i18n="passport_yes">Valid for all (6+ months)</span></label>
               <label class="seg"><input type="radio" name="passports" value="no"><span data-i18n="passport_no">Not for all / need to check</span></label>
               <label class="seg"><input type="radio" name="passports" value="unknown" checked><span data-i18n="passport_unknown">Not sure yet</span></label>
             </div>
             <input id="passport-notes" name="passport_notes" maxlength="300" autocomplete="off"
               placeholder="passports valid to 2030, one is being issued" data-i18n-placeholder="passport_notes_placeholder"
-              aria-label="Passport note (optional)">
+              aria-label="Passport note (optional)" data-i18n-aria="passport_notes_aria">
           </fieldset>
           <label class="booking-comment">
             <span data-i18n="booking_comment_label">Wishes for the manager</span>
@@ -275,10 +275,10 @@
     </figure>
   </div>
 
-  <script src="/static/ios-zoom.js?v=20261205-2"></script>
-  <script src="/static/phone.js?v=20261205-2"></script>
-  <script src="/static/i18n.js?v=20261205-2"></script>
-  <script src="/static/app.js?v=20261205-2"></script>
+  <script src="/static/ios-zoom.js?v=20261205-3"></script>
+  <script src="/static/phone.js?v=20261205-3"></script>
+  <script src="/static/i18n.js?v=20261205-3"></script>
+  <script src="/static/app.js?v=20261205-3"></script>
 </body>
 
 </html>

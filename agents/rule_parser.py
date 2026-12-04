@@ -28,8 +28,8 @@ _USD_PRE = re.compile(r"\$ ?" + _N)
 _USD_POST = re.compile(_N + r" ?(?:\$|usd\b|dollars?\b|долл\w{0,8}|бакс\w{0,4}|доллар\w{0,4})")
 _MLN = re.compile(_N + r" ?(?:млн|миллион\w{0,4}|mln\b|million\b|m(?![a-z]))")
 _THOUSAND = re.compile(_N + r"(?:к|k)(?![a-zа-яё])")
-_THOUSAND_WORD = re.compile(_N + r" ?(?:тыс\w{0,6}|thousand\b)")
-_KZT = re.compile(_N + r" ?(?:₸|тг\b|тенге|kzt\b|tenge\b)")
+_THOUSAND_WORD = re.compile(_N + r" ?(?:тыс\w{0,6}|мың\w{0,3}|thousand\b)")
+_KZT = re.compile(_N + r" ?(?:₸|тг\b|тенге|теңге\w{0,4}|kzt\b|tenge\b)")
 _CUE = re.compile(
     r"(?:бюджет\w{0,3}|budget|до|up to|under|within|around|about|около|порядка|ориентировочно|на сумму)[ :=\-–]{0,3}" + _N
 )
@@ -44,7 +44,7 @@ _AGE_CUE = re.compile(
     r"(?:\bages?\b|\baged\b|возраст\w{0,4}|жас\w{0,4}) ?:? ?(\d{1,2})(?!\d| \d{3})(?: ?(?:,|и|and|&) ?(\d{1,2})(?!\d| \d{3}))?(?: ?(?:,|и|and|&) ?(\d{1,2})(?!\d| \d{3}))?"
 )
 _UNIT_AFTER_SHORT_DATE = re.compile(
-    r"^ ?(?:млн|mln|million|тыс|k\b|к\b|%|\$|usd|₸|тг|тенге|kzt|ноч|night|взросл|adult|дет|реб|child)"
+    r"^ ?(?:млн|mln|million|тыс|мың|k\b|к\b|%|\$|usd|₸|тг|тенге|теңге|kzt|ноч|night|взросл|adult|дет|реб|child)"
 )
 _DATE_CUES = ("вылет", "выезд", "заезд", "числа", "дата", "date", "depart", "from", "starting", "check", "с ", "on ", "от ")
 

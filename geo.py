@@ -38,7 +38,8 @@ _SUPPORTED: dict[str, dict] = {
         },
     },
     "UAE": {
-        "names": ["uae", "emirates", "united arab emirates", "оаэ", "эмираты", "эмиратах", "эмиратов", "эмиратам"],
+        "names": ["uae", "emirates", "united arab emirates", "оаэ", "эмираты", "эмиратах", "эмиратов", "эмиратам",
+                  "баә", "баәге", "баәде", "баәдан", "бәә"],
         "cities": {
             "Dubai": ["dubai", "дубай", "дубае", "дубая", "дубаи", "дубаем", "дубаях", "дубайский"],
             "Abu Dhabi": ["abu dhabi", "абу даби"],
@@ -53,7 +54,7 @@ _SUPPORTED: dict[str, dict] = {
             "Phuket": ["phuket", "пхукет", "пхукете", "пхукета", "пхукетом", "пхукетский"],
             "Pattaya": ["pattaya", "паттайя", "паттайе", "паттайю", "паттайи"],
             "Samui": ["samui", "самуи", "самуй"],
-            "Bangkok": ["bangkok", "бангкок", "бангкоке", "бангкока"],
+            "Bangkok": ["bangkok", "бангкок", "бангкоке", "бангкока", "бангкокқа", "бангкокта", "бангкоктан"],
             "Krabi": ["krabi", "краби"],
         },
     },
@@ -86,7 +87,8 @@ _SUPPORTED: dict[str, dict] = {
         },
     },
     "Sri Lanka": {
-        "names": ["sri lanka", "шри ланка", "шри ланке", "шри ланку", "шри ланки", "шри ланкой", "шриланка", "шриланке"],
+        "names": ["sri lanka", "шри ланка", "шри ланке", "шри ланку", "шри ланки", "шри ланкой", "шриланка", "шриланке",
+                  "шри ланкаға", "шри ланкада", "шри ланкадан", "шри ланкамен"],
         "cities": {
             "Colombo": ["colombo", "коломбо"],
             "Bentota": ["bentota", "бентота", "бентоте"],
@@ -96,7 +98,7 @@ _SUPPORTED: dict[str, dict] = {
     "Indonesia": {
         "names": ["indonesia", "индонезия", "индонезии", "индонезию", "индонезией", "индонезийский"],
         "cities": {
-            "Bali": ["bali", "бали", "балийский"],
+            "Bali": ["bali", "бали", "балийский", "балиге", "балиде", "балиден"],
             "Denpasar": ["denpasar", "денпасар"],
             "Ubud": ["ubud", "убуд", "убуде"],
         },
@@ -122,6 +124,8 @@ _STEMS: dict[str, tuple[str, Optional[str]]] = {
     "грузи": ("Georgia", None), "батуми": ("Georgia", "Batumi"), "тбилис": ("Georgia", "Tbilisi"),
     "шриланк": ("Sri Lanka", None), "индонез": ("Indonesia", None), "испани": ("Spain", None),
     "барселон": ("Spain", "Barcelona"), "майорк": ("Spain", "Mallorca"),
+    # Kazakh forms
+    "түрки": ("Turkey", None), "мысыр": ("Egypt", None), "фукуок": ("Vietnam", "Phu Quoc"),
 }
 
 # Popular destinations we do NOT sell: alias -> canonical English name

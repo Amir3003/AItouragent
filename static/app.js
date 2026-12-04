@@ -773,7 +773,7 @@ function renderHotelModal() {
         <h2>${esc(h.hotel_name)}</h2>
         <p>${esc(h.country_city)} · ${esc(h.stars)} ${ICON_STAR} · ${ICON_STAR} ${esc(h.rating)} (${esc(fmtNum.format(h.reviews_count))})</p>
       </div>
-      <button class="icon-button close-button" type="button" data-close-modal="hotel-modal" aria-label="Close">×</button>
+      <button class="icon-button close-button" type="button" data-close-modal="hotel-modal" aria-label="${esc(t('close_label'))}">×</button>
     </div>
     <div class="detail-layout">
       <div>
@@ -1058,7 +1058,6 @@ function maskDate(value) {
 function showPassportError(text) {
   const el = $('pp-error'); el.textContent = text; el.classList.toggle('hidden', !text);
 }
-const PP_DEFAULT_CITIZENSHIP = 'Казахстан';
 const ppDraftKey = () => (state.passportLead ? `lead_passport_draft_${state.passportLead.id}` : null);
 
 function readPassportForm() {
@@ -1085,7 +1084,7 @@ function clearPassportDraft() {
 function passportIsDirty() {
   if ($('passport-form-view').classList.contains('hidden')) return false;   // already sent
   if ($('pp-iin').value.trim() || $('pp-city').value.trim()) return true;
-  return [...document.querySelectorAll('[data-pp]')].some((inp) => inp.value.trim() !== (inp.dataset.pp === 'citizenship' ? PP_DEFAULT_CITIZENSHIP : ''));
+  return [...document.querySelectorAll('[data-pp]')].some((inp) => inp.value.trim() !== (inp.dataset.pp === 'citizenship' ? t('pp_citizenship_default') : ''));
 }
 function showPassportConfirm(show) {
   const layer = $('pp-confirm');
@@ -1116,8 +1115,8 @@ function renderPassportForm() {
       <h3>${esc(t('pp_tourist', n + 1))}</h3>
       <div class="pp-grid">${PP_FIELDS.map((f) => {
         const isDate = PP_DATES.includes(f);
-        const attrs = isDate ? 'inputmode="numeric" maxlength="10" placeholder="DD.MM.YYYY"' : f === 'passport_number' ? 'maxlength="12" autocapitalize="characters"' : 'maxlength="60"';
-        const value = f === 'citizenship' ? 'Казахстан' : '';
+        const attrs = isDate ? `inputmode="numeric" maxlength="10" placeholder="${esc(t('pp_date_ph'))}"` : f === 'passport_number' ? 'maxlength="12" autocapitalize="characters"' : 'maxlength="60"';
+        const value = f === 'citizenship' ? esc(t('pp_citizenship_default')) : '';
         return `<label><span>${esc(t(PP_LABELS[f]))}</span><input data-pp="${f}" autocomplete="off" value="${value}" ${attrs}></label>`;
       }).join('')}</div>
     </fieldset>`).join('');

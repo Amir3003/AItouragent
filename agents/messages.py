@@ -158,7 +158,7 @@ T: dict[str, dict[str, str]] = {
         "invalid_input": "Сұраныстың бір бөлігі түсініксіз болды — жиналған параметрлер сақталды.",
         "invalid_generic": "«{field}» өрісінің мәнін тану мүмкін болмады.",
         "budget_mismatch": "«{country}» бағытына {nights} түнге {guests} қонаққа ең қолжетімді пакет (ұшақ + қонақ үй) {min} ₸ (~${usd}) бастап — {hotel}. Сіздің бюджет: {budget} ₸. Бюджетті арттырыңыз, түн санын азайтыңыз немесе басқа бағыт таңдаңыз.",
-        "complete_head": "Таңдау дайын — {budget} ₸ дейінгі бюджетке сыятын {options} таптық:",
+        "complete_head": "Таңдау дайын — {budget} ₸-ге дейінгі бюджетке сыятын {options} таптық:",
         "complete_head_open": "Таңдау дайын. Бюджетті көрсетпегендіктен, әртүрлі баға сегменттеріндегі нұсқаларды ұсынамын:",
         "segment_optimal": "Тиімді",
         "segment_comfort": "Комфорт",
@@ -188,6 +188,18 @@ _MONTHS = {
     "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
     "kk": ["қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан", "қараша", "желтоқсан"],
 }
+
+
+_KK_LETTERS = set("әғқңөұүһӘҒҚҢӨҰҮҺ")
+
+
+def effective_lang(lang: str, message: str) -> str:
+    """A Russian-interface guest who writes in Kazakh (two or more Kazakh-only letters) gets a Kazakh answer.
+
+    English stays English (an explicit UI choice) and an explicit "kk" never changes."""
+    if lang == "ru" and sum(1 for ch in message if ch in _KK_LETTERS) >= 2:
+        return "kk"
+    return lang
 
 
 def money(value: int) -> str:
