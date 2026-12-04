@@ -625,7 +625,7 @@ def build_contract_docx(lead: dict[str, Any], operator: Optional[dict[str, str]]
     fixed_layout(sign, [text_width / 2, text_width / 2])
 
     doc.core_properties.title = f"Договор № {number}"
-    doc.core_properties.author = "Altolite AI"
+    doc.core_properties.author = "Lanvek"
     out = io.BytesIO()
     doc.save(out)
     return out.getvalue()

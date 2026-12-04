@@ -1,4 +1,4 @@
-"""Pydantic v2 schemas for Altolite AI: API contracts, slots, catalog and responses."""
+"""Pydantic v2 schemas for Lanvek: API contracts, slots, catalog and responses."""
 
 from __future__ import annotations
 

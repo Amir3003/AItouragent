@@ -1,4 +1,4 @@
-/* Altolite AI — manager CRM. All text from the API is escaped; no inline handlers (strict CSP). */
+/* Lanvek — manager CRM. All text from the API is escaped; no inline handlers (strict CSP). */
 (() => {
   'use strict';
 

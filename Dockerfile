@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Altolite AI — production image (Render / Railway / any VPS).
+# Lanvek — production image (Render / Railway / any VPS).
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

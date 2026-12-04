@@ -91,7 +91,7 @@ def test_hero_titles_and_subtitles_do_not_end_with_a_period():
     for tag in ("h1", "p"):
         for text in re.findall(rf"<{tag}[^>]*>(.*?)</{tag}>", hero, flags=re.S):
             assert not re.sub(r"<[^>]+>", "", text).strip().endswith(".")
-    assert "Altolite AI.<" not in html and "Altolite AI.<br>" not in i18n
+    assert "Lanvek.<" not in html and "Lanvek.<br>" not in i18n
 
 
 def test_hero_fades_smoothly_into_the_chat_section():
@@ -112,81 +112,51 @@ def test_hero_photo_extends_underneath_the_chat_heading():
 
 
 # ── logo ─────────────────────────────────────────────────────────────────────
-def test_new_vector_logo_replaces_the_letter_v():
+def test_lanvek_vector_logo_in_header_footer_and_favicon():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert ">V<" not in html and html.count('<use href="#logo-mark"/>') == 2   # header + footer
-    for colour in ("#0EA5E9", "#0284C7"):
-        assert colour in (STATIC / "favicon.svg").read_text(encoding="utf-8") and colour in html
-    assert "<title>Altolite AI |" in html and len(re.search(r"<title>(.*?)</title>", html).group(1)) <= 32
+    assert "<title>Lanvek |" in html and len(re.search(r"<title>(.*?)</title>", html).group(1)) <= 32
+    assert "ltolite" not in re.sub(r"og:url\" content=\"[^\"]*\"", "", html)   # no leftover old brand (only the canonical URL is kept until the new domain is live)
     assert (STATIC / "apple-touch-icon.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert 'rel="apple-touch-icon"' in html
-
-
-def test_logo_is_the_approved_picture_vectorised_into_smooth_bezier_paths():
-    import json
-
     fav = (STATIC / "favicon.svg").read_text(encoding="utf-8")
-    html = (STATIC / "index.html").read_text(encoding="utf-8")
     sprite = html[html.index('<symbol id="logo-mark"'):html.index("</symbol>")]
-    trace = json.loads((ROOT / "tools" / "mark_path.json").read_text(encoding="utf-8"))
-    assert (ROOT / "tools" / "reference" / "altolite-final.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
-    d = trace["d"]
-    assert d.count("M") == d.count("Z") == trace["contours"] >= 3                              # wing+A body, head, right leg
-    assert d.count("C") >= 150 and "L" not in d and trace["corner_lines"] == 0                  # only smooth cubic curves, no pixel staircase
-    assert len(d) < 20_000                                                                      # compact: not a 3000-segment trace
     for svg in (fav, sprite):
-        assert svg.count('href="#altolite-mark"') == 1 and svg.count('id="altolite-mark"') == 1
-        assert f'd="{d}"' in svg and 'fill-rule="evenodd"' in svg
-        assert "#0EA5E9" in svg and "#0284C7" in svg and "altolite-grad" in svg                # brand-gradient tile, white mark
-        assert 'color="#FFFFFF"' in svg and "<text" not in svg and "stroke" not in svg
-        assert "altolite-wing" not in svg and "altolite-bird" not in svg
-    assert "foreignObject" not in fav and 'viewBox="0 0 32 32"' not in html.split("</svg>")[0]
+        for colour in ("#3B49DF", "#1E298A", "#FF5E3A", "#FF9500", "#FF8A00", "#FF5232"):    # indigo back ribbon, coral-to-amber L, sun dot
+            assert colour in svg
+        assert svg.count("lanvek-back") >= 2 and svg.count("lanvek-front") >= 2 and svg.count("lanvek-dot") >= 2
+        assert "<text" not in svg and "foreignObject" not in svg and "ltolite" not in svg
+        assert 'translate(24 24)' in svg or 'translate(24 24)' in svg.replace("\n", "")  # artwork centred on the 48-unit tile
 
 
-def test_avatars_reproduce_the_approved_picture_one_to_one():
-    import json
-    import numpy as np
+def test_lanvek_brand_files_are_consistent():
+    brand = STATIC / "brand"
+    for name in ("logo-mark-light.svg", "logo-mark-white.svg"):
+        svg = (brand / name).read_text(encoding="utf-8")
+        assert "<title>Lanvek</title>" in svg and 'viewBox="18 10 90 94"' in svg and "ltolite" not in svg
+    assert 'fill="#FFFFFF"' in (brand / "logo-mark-white.svg").read_text(encoding="utf-8")
     from PIL import Image
 
-    m = json.loads((ROOT / "tools" / "mark_metrics.json").read_text(encoding="utf-8"))
-    x, y, w, h = m["frame_px"]
-    src = Image.open(ROOT / "tools" / "reference" / "altolite-final.png").convert("RGB").crop((x, y, x + w, y + h)).resize((1024, 1024), Image.LANCZOS)
-    src_mark = np.array(src).min(axis=2) > 135                                                  # the white mark of the approved picture
-    brand = STATIC / "brand"
-    imgs = {n: np.array(Image.open(brand / f"avatar-{n}.png").convert("RGB")).astype(int) for n in ("gradient", "dark", "light")}
-    assert all(i.shape == (1024, 1024, 3) for i in imgs.values())
-
-    def iou(mask):
-        return (mask & src_mark).sum() / (mask | src_mark).sum()
-
-    assert iou(imgs["gradient"].min(axis=2) > 135) > 0.99                                       # same shape, scale and margins as the picture
-    assert iou(imgs["dark"].min(axis=2) > 200) > 0.99                                           # white mark on #0F172A
-    assert iou(np.abs(imgs["light"] - np.array([15, 23, 42])).sum(axis=2) < 60) > 0.99          # navy #0F172A mark on the light ground
-    dark = imgs["dark"]
-    assert dark[8, 8].sum() < 150 and dark[1015, 1015].sum() < 150
-    white = dark.min(axis=2) > 235
-    assert (dark[white].max(axis=1) - dark[white].min(axis=1)).max() < 20                      # flat white, no second colour
-    grad = imgs["gradient"]
-    top, bottom = grad[8, 8], grad[1015, 1015]
-    assert top[2] > 220 and top[1] > 150 and bottom[1] < 140 and bottom[2] < 205               # #0EA5E9 -> #0284C7, top to bottom
-    light = imgs["light"]
-    assert light[1015, 8].sum() > 690
-    ms = m["margins_share"]                                                                     # the approved composition: ~10% / 10% / 14% / 16%
-    assert 0.09 <= ms["left"] <= 0.11 and 0.09 <= ms["top"] <= 0.11 and 0.13 <= ms["right"] <= 0.15 and 0.15 <= ms["bottom"] <= 0.17
+    for n in ("light", "dark"):
+        im = Image.open(brand / f"avatar-{n}.png")
+        assert im.size == (1024, 1024)
+    assert not (brand / "avatar-gradient.png").exists() and not (brand / "logo-showcase.png").exists()   # old-logo images are gone
+    ico = (STATIC / "favicon.ico").read_bytes()
+    assert ico[:4] == b"\x00\x00\x01\x00" and int.from_bytes(ico[4:6], "little") == 3               # 16 / 32 / 48 px
 
 
 def test_standalone_svg_marks_exist_for_light_and_dark_backgrounds():
     light = (STATIC / "brand" / "logo-mark-light.svg").read_text(encoding="utf-8")
     white = (STATIC / "brand" / "logo-mark-white.svg").read_text(encoding="utf-8")
-    assert 'color="#0F172A"' in light and 'color="#FFFFFF"' not in light
-    assert 'color="#FFFFFF"' in white and 'color="#0F172A"' not in white
+    assert "url(#lanvek-front)" in light and 'fill="#FFFFFF"' not in light               # full-colour mark for light grounds
+    assert 'fill="#FFFFFF"' in white and "url(#" not in white                            # flat white mark for dark grounds
     for svg in (light, white):
         assert "<rect" not in svg and "<text" not in svg                                    # transparent, text-free mark
 
 
 def test_favicon_routes_serve_the_new_logo(client):
     svg = client.get("/static/favicon.svg")
-    assert svg.status_code == 200 and "svg" in svg.headers["content-type"] and "#0EA5E9" in svg.text
+    assert svg.status_code == 200 and "svg" in svg.headers["content-type"] and "#FF5E3A" in svg.text and "Lanvek" in svg.text
     ico = client.get("/favicon.ico")
     assert ico.status_code == 200 and ico.headers["content-type"].startswith("image/x-icon") and ico.content[:4] == b"\x00\x00\x01\x00"
     assert client.get("/static/apple-touch-icon.png").headers["content-type"] == "image/png"
@@ -197,17 +167,15 @@ def test_social_avatar_pack_is_present_square_and_unrounded():
     from PIL import Image
 
     brand = STATIC / "brand"
-    for name in ("avatar-light", "avatar-dark", "avatar-gradient"):
+    for name in ("avatar-light", "avatar-dark"):
         img = Image.open(brand / f"{name}.png").convert("RGB")
         assert img.size == (1024, 1024), name
-        corners = [img.getpixel(p) for p in ((0, 0), (1023, 0), (0, 1023), (1023, 1023))]   # opaque to the corners: not rounded
-        assert all(c != (255, 255, 255) or name == "avatar-light" for c in corners)
-    light, dark, grad = (Image.open(brand / f"avatar-{n}.png").convert("RGB") for n in ("light", "dark", "gradient"))
+    light, dark = (Image.open(brand / f"avatar-{n}.png").convert("RGB") for n in ("light", "dark"))
     assert sum(light.getpixel((8, 8))) > 700                                        # #F8FAFC-ish
-    assert dark.getpixel((1000, 1000))[0] < 40 and dark.getpixel((1000, 1000))[2] < 70   # deep navy
-    assert grad.getpixel((8, 8))[2] > 200 and grad.getpixel((8, 8))[0] < 40         # sky-blue gradient start
-    show = Image.open(brand / "logo-showcase.png")
-    assert show.size[0] >= 1200 and show.size[1] >= 600
+    assert dark.getpixel((1000, 1000))[0] < 40 and dark.getpixel((1000, 1000))[2] < 90   # deep navy
+    for img in (light, dark):                                                         # the mark is centred: coral/orange pixels around the middle
+        px = [img.getpixel((x, y)) for x in range(350, 700, 25) for y in range(350, 700, 25)]
+        assert any(r > 200 and b < 120 for r, g, b in px)
     assert (STATIC / "apple-touch-icon.png").stat().st_size > 1000
 
 

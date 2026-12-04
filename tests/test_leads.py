@@ -171,7 +171,7 @@ def test_telegram_template_is_fully_russian_and_matches_spec():
     nb = "\u00a0"
     lines = text.split("\n")
     assert lines[:12] == [
-        "🆕 <b>Новая заявка Altolite AI #7</b> · 🔥 Горячий лид",
+        "🆕 <b>Новая заявка Lanvek #7</b> · 🔥 Горячий лид",
         "",
         "👤 <b>Клиент:</b> Алия Нурова",
         "📞 <b>Телефон:</b> +7 701 999 88 77",
@@ -235,7 +235,7 @@ def test_telegram_receives_russian_message_for_a_real_lead(client_factory):
     assert r.status_code == 200
     text = seen[0]
     q = expected_quote()
-    assert f"Новая заявка Altolite AI #{r.json()['lead_id']}" in text
+    assert f"Новая заявка Lanvek #{r.json()['lead_id']}" in text
     assert "<b>Отель:</b> Atlantis The Royal Dubai — ОАЭ, Дубай" in text
     assert "Взрослых: 2, детей: 0" in text and "Завтраки (BB)" in text and "(7 ноч.)" in text
     assert "(NQZ — DXB)" in text and "окно у прохода" in text

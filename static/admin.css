@@ -1,4 +1,4 @@
-/* Altolite AI — manager CRM. Light theme only: page #F8FAFC, cards #FFFFFF with #E2E8F0 borders. */
+/* Lanvek — manager CRM. Light theme only: page #F8FAFC, cards #FFFFFF with #E2E8F0 borders. */
 
 :root {
   color-scheme: only light;
@@ -57,7 +57,7 @@ p { margin: 0; }
 /* ── brand ───────────────────────────────────────────────────────────────── */
 .brand { display: inline-flex; align-items: center; gap: 10px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 1.25rem; letter-spacing: -0.03em; white-space: nowrap; }
 .brand b { color: var(--primary); }
-.brand-symbol { display: block; width: 36px; height: 36px; border-radius: 11px; box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25); }
+.brand-symbol { display: block; width: 36px; height: 36px; border-radius: 11px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18); }
 .brand-symbol svg { display: block; width: 100%; height: 100%; }
 .brand-tag { padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary-dark); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; }
 

@@ -112,7 +112,7 @@ def whatsapp_url(lead: dict[str, Any]) -> str:
     meal = MEAL_LABELS.get(lead.get("meal_plan", ""), ("", lead.get("meal_plan", "")))[1]
     total = f"{int(lead.get('total_price_kzt') or 0):,}".replace(",", " ")
     text = (
-        f"Здравствуйте, {lead['client_name']}! Это Altolite AI. Вы оставили заявку на тур: {lead['hotel_name']} "
+        f"Здравствуйте, {lead['client_name']}! Это Lanvek. Вы оставили заявку на тур: {lead['hotel_name']} "
         f"({lead['destination']}), {_ru_date(lead['check_in'])} – {_ru_date(lead['check_out'])}, {lead['nights']} ноч., "
         f"{lead['adults']} взр.{kids}, вылет из города {lead['departure_city']}, питание: {meal}. "
         f"Ориентировочная стоимость пакета — {total} ₸. Подскажите, удобно ли сейчас обсудить детали и подтвердить тариф?"
@@ -125,7 +125,7 @@ def contract_whatsapp_text(lead: dict[str, Any]) -> str:
     kids = f" + {lead['children']} реб." if lead.get("children") else ""
     total = f"{int(lead.get('total_price_kzt') or 0):,}".replace(",", " ")
     return "\n".join([
-        f"Здравствуйте, {lead['client_name']}! Это Altolite AI.",
+        f"Здравствуйте, {lead['client_name']}! Это Lanvek.",
         "",
         f"Направляем договор № {lead.get('contract_number') or ''} на тур:",
         f"• Отель: {lead['hotel_name']} ({lead['destination']})",

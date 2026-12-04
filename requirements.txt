@@ -1,4 +1,4 @@
-# Altolite AI runtime dependencies (pinned; tested on Python 3.11-3.13)
+# Lanvek runtime dependencies (pinned; tested on Python 3.11-3.13)
 fastapi==0.165.0
 starlette==1.10.0
 pydantic==2.14.4

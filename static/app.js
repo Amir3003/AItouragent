@@ -1,5 +1,5 @@
 /**
- * Altolite AI — frontend client.
+ * Lanvek — frontend client.
  * No inline handlers, no innerHTML with untrusted data (all server text goes through esc()).
  */
 'use strict';

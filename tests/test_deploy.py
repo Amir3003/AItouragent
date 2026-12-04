@@ -177,9 +177,9 @@ def test_readme_starts_with_valid_hugging_face_frontmatter():
     assert text.startswith("---\n")
     block, _, rest = text[4:].partition("\n---\n")
     meta = yaml.safe_load(block)
-    assert meta == {"title": "Altolite AI", "emoji": "✈️", "colorFrom": "blue", "colorTo": "indigo",
+    assert meta == {"title": "Lanvek", "emoji": "✈️", "colorFrom": "blue", "colorTo": "indigo",
                     "sdk": "docker", "app_port": 7860, "pinned": False}
-    assert rest.lstrip().startswith("# Altolite AI")
+    assert rest.lstrip().startswith("# Lanvek")
 
 
 def test_container_defaults_to_port_7860_and_user_1000():

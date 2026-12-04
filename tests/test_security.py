@@ -98,7 +98,7 @@ def test_frontend_api_wrapper_has_timeout_and_abort():
 
 
 def test_index_is_served_and_static_dir_is_not_listable(client):
-    assert client.get("/").status_code == 200 and "Altolite AI" in client.get("/").text
+    assert client.get("/").status_code == 200 and "Lanvek" in client.get("/").text
     assert client.get("/static/").status_code == 404
     assert client.get("/static/../main.py").status_code in (400, 404)
 
