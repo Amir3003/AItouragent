@@ -497,6 +497,9 @@ def sanitize(slots: ExtractedTravelSlots, sig: Signals, today: date) -> Extracte
             upd["destination_country"], upd["destination_city"] = None, None   # the "country" was only the hub city
     if clear_destination:
         upd["reset_slots"] = [*slots.reset_slots, "destination_country", "destination_city"]
+    if (slots.check_in is not None and slots.check_in == today and not re.search(r"\d|сегодня|today|бүгін", sig.text) and not sig.date_range and not sig.arrival_window and not sig.months
+            and not sig.new_year):
+        upd["check_in"] = None                               # an LLM «departure today» that the guest never said (seen on a bare «багаж кіре ме»): nobody flies today
     if sig.date_range:
         start, end = sig.date_range
         upd["check_in"], upd["nights"] = start, max(1, (end - start).days)

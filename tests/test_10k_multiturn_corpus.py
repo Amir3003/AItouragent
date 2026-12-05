@@ -188,3 +188,15 @@ def test_kk_child_without_age_is_one_child(talk):
 def test_greeting_with_a_typo_mid_booking_keeps_the_slots(talk):
     resp, state = talk(["Турция, в августе", "ночей 7", "првиет"])
     assert state.context.destination_country == "Turkey" and state.context.nights == 7 and not resp.results
+
+
+def test_llm_departure_today_that_the_guest_never_said_is_dropped():
+    """Production regression: on a bare «багаж кіре ме» the LLM extractor returned check_in = today, and the summary said «5 желтоқсан»."""
+    from agents import advisor
+    from schemas import ExtractedTravelSlots
+    sig = advisor.parse_signals("багаж кіре ме", TODAY)
+    out = advisor.sanitize(ExtractedTravelSlots(check_in=TODAY), sig, TODAY)
+    assert out.check_in is None
+    sig = advisor.parse_signals("в июне", TODAY)
+    kept = advisor.sanitize(ExtractedTravelSlots(check_in=date(2027, 6, 15)), sig, TODAY)
+    assert kept.check_in == date(2027, 6, 15)
