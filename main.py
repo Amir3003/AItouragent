@@ -495,7 +495,9 @@ def create_app(
         def work() -> tuple[int, dict[str, Any], bool]:
             hotel, price = _quote(body, fares, live_rate)
             flight = _flight_for(body, hotel, price, fares)
-            room = next(r for r in hotel.rooms if r.id == price.room_id)
+            room = next((r for r in hotel.rooms if r.id == price.room_id), None)
+            if room is None:      # cannot normally happen (price_package falls back to the first room), but never turn it into a 500
+                raise HTTPException(status_code=422, detail="Unknown room_id for this hotel.")
             digits = phone_digits(body.phone)            # body.phone is already "+7 708 325 25 20"
             now = int(time.time())
             existing = app.state.db.find_recent_duplicate_lead(digits, hotel.id, body.check_in.isoformat(), now - 600)

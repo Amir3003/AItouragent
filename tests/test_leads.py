@@ -241,3 +241,16 @@ def test_telegram_receives_russian_message_for_a_real_lead(client_factory):
     assert "(NQZ — DXB)" in text and "окно у прохода" in text
     assert "🟡 Тёплый лид" in text and "<pre>" not in text and "WhatsApp" not in text
     assert f"{q.total_price_kzt:,}".replace(",", " ") in text
+
+
+def test_lead_with_unresolvable_room_is_a_clean_422_not_a_500(client, monkeypatch):
+    """Audit: next(...) without a default raised StopIteration (HTTP 500) if the priced room was not among the hotel's rooms."""
+    real = pe.price_package
+
+    def ghost_room(*args, **kwargs):
+        return real(*args, **kwargs).model_copy(update={"room_id": "room-does-not-exist"})
+
+    monkeypatch.setattr(pe, "price_package", ghost_room)
+    r = client.post("/api/leads", json=lead(phone="+7 701 222 33 44"))
+    assert r.status_code == 422 and r.json() == {"status": "error", "message": "Unknown room_id for this hotel."}
+    assert client.app.state.db.find_recent_duplicate_lead("77012223344", HOTEL.id, future().isoformat(), 0) is None   # nothing was stored
