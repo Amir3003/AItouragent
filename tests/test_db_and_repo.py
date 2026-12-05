@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def test_migrations_wal_and_pragmas(tmp_path):
     db = Database(tmp_path / "x.db")
-    assert db.migrate() == SCHEMA_VERSION == 5
-    assert db.migrate() == 5                                          # idempotent
+    assert db.migrate() == SCHEMA_VERSION == 6
+    assert db.migrate() == 6                                          # idempotent
     conn = db.connect()
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
@@ -26,7 +26,7 @@ def test_seed_never_wipes_existing_catalog(tmp_path):
     db = Database(tmp_path / "x.db")
     db.migrate()
     catalog = build_catalog()
-    assert db.seed_hotels(catalog) == 100
+    assert db.seed_hotels(catalog) == 110
     with db.session() as conn:
         conn.execute("UPDATE hotels SET name = 'EDITED BY MANAGER' WHERE hotel_id = 'htl-001'")
     assert db.seed_hotels(catalog) == 0                               # non-empty: untouched
@@ -58,7 +58,7 @@ def test_restart_keeps_leads_and_sessions(client_factory, tmp_path):
     assert lead.status_code == 200
     first.__exit__(None, None, None)
     second = client_factory()                                         # same DB file, new process-like startup
-    assert second.app.state.db.count_hotels() == 100
+    assert second.app.state.db.count_hotels() == 110
     assert second.app.state.db.get_lead(lead.json()["lead_id"]) is not None
     assert second.app.state.db.count_sessions() == 1
 
@@ -93,8 +93,8 @@ def test_lifespan_creates_schema_and_catalog_only_once(settings):
 
     for _ in range(2):
         with TestClient(create_app(settings)) as c:
-            assert c.get("/health").json()["hotels_total"] == 100
-    assert Database(settings.database_target).count_hotels() == 100
+            assert c.get("/health").json()["hotels_total"] == 110
+    assert Database(settings.database_target).count_hotels() == 110
 
 
 # ── repository hygiene ───────────────────────────────────────────────────────

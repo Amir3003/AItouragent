@@ -48,7 +48,8 @@ JSON keys (use null when the user did not state the value):
 - check_in: ISO date YYYY-MM-DD (resolve relative dates using today's date; if no year is given choose the next future occurrence)
 - nights: integer
 - adults: integer; children: integer; children_ages: list of integers (one per child)
-- budget_kzt: integer in KZT (convert USD at {rate} KZT per USD; "2 млн" = 2000000)
+- budget_kzt: integer in KZT (convert USD at {rate} KZT per USD; "2 млн" = 2000000); for a corridor such as "3-4 млн" use the UPPER bound here
+- budget_min_kzt: the LOWER bound of a budget corridor ("3-4 млн" -> 3000000), otherwise null
 - meal_plan: one of RO, BB, HB, FB, AI, UAI or null
 - stars_min: 3, 4 or 5 or null
 - preferences: subset of ["beachfront","private_beach","sandy_beach","kids_club","aqua_park"]

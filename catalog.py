@@ -22,8 +22,11 @@ AIRPORTS: dict[str, str] = {
     "Turkey": "AYT", "Egypt": "SSH", "UAE": "DXB", "Thailand": "HKT", "Maldives": "MLE",
     "Vietnam": "DAD", "Georgia": "BUS", "Sri Lanka": "CMB", "Indonesia": "DPS", "Spain": "BCN",
     "Argentina": "EZE", "Italy": "FCO", "France": "CDG", "Greece": "HER", "Czechia": "PRG", "Hungary": "BUD",
-    "Cyprus": "LCA", "Germany": "MUC", "Austria": "VIE",
+    "Cyprus": "LCA", "Germany": "MUC", "Austria": "VIE", "Montenegro": "TIV",
 }
+
+# Visa-free destinations where the entry rule is worth a highlight line in the hotel pros
+_VISA_HIGHLIGHT = ("Argentina", "Montenegro")
 
 MEAL_LABELS: dict[str, tuple[str, str]] = {
     "RO": ("Room only", "Без питания"),
@@ -41,6 +44,7 @@ RESORT_RU: dict[str, str] = {
     "Buenos Aires": "Буэнос-Айрес", "Iguazu": "Игуасу", "Costa Brava": "Коста-Брава", "Rome": "Рим", "Rimini": "Римини",
     "Paris": "Париж", "Nice": "Ницца", "Crete": "Крит", "Rhodes": "Родос", "Prague": "Прага", "Budapest": "Будапешт",
     "Ayia Napa": "Айя-Напа", "Limassol": "Лимассол", "Munich": "Мюнхен", "Berlin": "Берлин", "Vienna": "Вена",
+    "Budva": "Будва", "Becici": "Бечичи", "Kotor": "Котор", "Phu Quoc": "Фукуок",
 }
 
 RESORT_KK: dict[str, str] = {
@@ -50,6 +54,7 @@ RESORT_KK: dict[str, str] = {
     "Buenos Aires": "Буэнос-Айрес", "Iguazu": "Игуасу", "Costa Brava": "Коста-Брава", "Rome": "Рим", "Rimini": "Римини",
     "Paris": "Париж", "Nice": "Ницца", "Crete": "Крит", "Rhodes": "Родос", "Prague": "Прага", "Budapest": "Будапешт",
     "Ayia Napa": "Айя-Напа", "Limassol": "Лимассол", "Munich": "Мюнхен", "Berlin": "Берлин", "Vienna": "Вена",
+    "Budva": "Будва", "Becici": "Бечичи", "Kotor": "Котор", "Phu Quoc": "Фукуок",
 }
 
 MEAL_LABELS_KK: dict[str, str] = {
@@ -163,7 +168,7 @@ def no_beach(hotel: Hotel) -> bool:
 
 def visa_note(hotel: Hotel) -> tuple[str, str, str] | None:
     """(en, ru, kk) entry rule for citizens of Kazakhstan, only for the destinations where it is worth a line."""
-    if hotel.country in VISA_FREE_COUNTRIES and hotel.country == "Argentina":
+    if hotel.country in VISA_FREE_COUNTRIES and hotel.country in _VISA_HIGHLIGHT:
         return ("Visa-free for Kazakhstan citizens for up to 30 days", "Безвиз для граждан РК до 30 дней",
                 "ҚР азаматтары үшін 30 күнге дейін визасыз")
     if hotel.country in SCHENGEN_COUNTRIES:
@@ -214,7 +219,7 @@ def pros(hotel: Hotel) -> tuple[list[str], list[str]]:
     if Amenity.KIDS_CLUB in hotel.amenities or Amenity.WATERPARK in hotel.amenities:
         en.append(kids)
         ru.append(kids_ru)
-    elif visa and hotel.country == "Argentina":
+    elif visa and hotel.country in _VISA_HIGHLIGHT:
         en.append(visa[0])
         ru.append(visa[1])
     else:
@@ -233,7 +238,7 @@ def cons(hotel: Hotel) -> tuple[list[str], list[str]]:
         en.append(f"Far from the city centre (~{hotel.distance_center_km:g} km)")
         ru.append(f"Далеко от центра (~{hotel.distance_center_km:g} км)")
     visa = visa_note(hotel)
-    if visa and hotel.country != "Argentina" and len(en) < 2:
+    if visa and hotel.country not in _VISA_HIGHLIGHT and len(en) < 2:
         en.append(visa[0])
         ru.append(visa[1])
     if hotel.base_meal in ("BB", "RO") and len(en) < 2:
@@ -287,7 +292,7 @@ def pros_kk(hotel: Hotel) -> list[str]:
     visa = visa_note(hotel)
     if Amenity.KIDS_CLUB in hotel.amenities or Amenity.WATERPARK in hotel.amenities:
         out.append(children_text_kk(hotel))
-    elif visa and hotel.country == "Argentina":
+    elif visa and hotel.country in _VISA_HIGHLIGHT:
         out.append(visa[2])
     else:
         out.append(f"{hotel.stars} жұлдызды санат, {RESORT_KK.get(hotel.resort, hotel.resort)}")
@@ -301,7 +306,7 @@ def cons_kk(hotel: Hotel) -> list[str]:
     if hotel.distance_center_km >= 20:
         out.append(f"Орталықтан алыс (~{hotel.distance_center_km:g} км)")
     visa = visa_note(hotel)
-    if visa and hotel.country != "Argentina" and len(out) < 2:
+    if visa and hotel.country not in _VISA_HIGHLIGHT and len(out) < 2:
         out.append(visa[2])
     if hotel.base_meal in ("BB", "RO") and len(out) < 2:
         out.append("Негізгі тарифке тек таңғы ас кіреді — қажет болса тамақтануды кеңейтуге болады")

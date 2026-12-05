@@ -267,4 +267,56 @@ HOTEL_COPY: dict[str, tuple[str, str, str]] = {
         "A design-led three-star hotel near the Vienna State Opera: the Ringstrasse, Karlsplatz and Kärntner Strasse close by; compact, cosy rooms at an accessible price.",
         "Вена мемлекеттік операсына жақын дизайнерлік үш жұлдызды қонақ үй: Рингштрассе, Карлсплац және Кернтнер-штрассе қасында; қолжетімді бағадағы шағын, жайлы бөлмелер.",
     ),
+    # ── Montenegro ───────────────────────────────────────────────────────────────────────────────────────────────
+    "Avala Resort & Villas": (
+        "Курортный отель 4★ на склоне над Будвой: белые корпуса и виллы в средиземноморском саду, бассейн, спа и вид на Адриатику; до Старого города — несколько минут.",
+        "A four-star resort on the hillside above Budva: white buildings and villas in a Mediterranean garden, a pool, a spa and views over the Adriatic; the Old Town is a few minutes away.",
+        "Будва үстіндегі баурайда орналасқан төрт жұлдызды курорттық қонақ үй: жерорта теңізі бағындағы ақ корпустар мен виллалар, бассейн, спа және Адриатика көрінісі; Ескі қала бірнеше минут жерде.",
+    ),
+    "Splendid Conference & Spa Resort": (
+        "Пятизвёздочный курорт у пляжа Бечичи: большой спа-центр, бассейны, детский клуб и конференц-залы; Будва — около трёх километров по набережной и по дороге.",
+        "A five-star resort on Bečići beach: a large spa centre, pools, a kids' club and conference halls; Budva is about three kilometres away.",
+        "Бечичи жағажайындағы бес жұлдызды курорт: үлкен спа-орталық, бассейндер, балалар клубы және конференц-залдар; Будваға шамамен үш шақырым.",
+    ),
+    "Iberostar Bellevue": (
+        "Семейный отель 4★ в Бечичи с питанием «всё включено»: бассейны, анимация, детская зона; песчано-галечный пляж Бечичи — в нескольких минутах.",
+        "A family-friendly four-star in Bečići with all-inclusive board: pools, entertainment and a kids' area; Bečići beach is a few minutes away.",
+        "Бечичидегі «бәрі қосылған» форматтағы отбасылық төрт жұлдызды қонақ үй: бассейндер, анимация, балалар аймағы; Бечичи жағажайы бірнеше минут жерде.",
+    ),
+    "Hotel Astoria Budva": (
+        "Городской отель 4★ в Будве недалеко от Старого города и набережной: удобно для вечерних прогулок, пляжных дней и поездок вдоль Будванской ривьеры.",
+        "A four-star city hotel in Budva near the Old Town and the seafront: handy for evening walks, beach days and trips along the Budva Riviera.",
+        "Будвадағы Ескі қала мен жағалаудың жанындағы төрт жұлдызды қалалық қонақ үй: кешкі серуенге, жағажай күндеріне және Будва ривьерасы бойымен саяхатқа ыңғайлы.",
+    ),
+    "Huma Kotor Bay Hotel & Villas": (
+        "Пятизвёздочный курорт на берегу Которского залива (список ЮНЕСКО): виллы и номера с видом на горы и воду, спа, бассейн; рядом старый Котор и Пераст.",
+        "A five-star resort on the shore of the Bay of Kotor (a UNESCO World Heritage area): villas and rooms facing the mountains and the water, a spa and a pool; old Kotor and Perast are close.",
+        "Бока-Которска шығанағының жағасындағы (ЮНЕСКО тізімі) бес жұлдызды курорт: тау мен суға қараған виллалар мен нөмірлер, спа, бассейн; көне Котор және Пераст жақын.",
+    ),
+    # ── Vietnam · Phu Quoc ───────────────────────────────────────────────────────────────────────────────────────
+    "Vinpearl Resort & Spa Phu Quoc": (
+        "Большой семейный курорт 5★ на северо-западе Фукуока у пляжа Бай-Дай: бассейны, водные горки, детские клубы; парк Vinpearl Land и сафари — рядом. Питание «всё включено».",
+        "A large five-star family resort in the north-west of Phu Quoc by Bai Dai beach: pools, water slides and kids' clubs, with Vinpearl Land and the safari park nearby. Rate shown with all-inclusive board.",
+        "Фукуоктың солтүстік-батысындағы Бай-Дай жағажайындағы үлкен бес жұлдызды отбасылық курорт: бассейндер, су сырғанақтары, балалар клубтары; Vinpearl Land және сафари-парк жақын. «Бәрі қосылған» тамақтануымен.",
+    ),
+    "InterContinental Phu Quoc Long Beach Resort": (
+        "Пятизвёздочный курорт на длинном песчаном пляже Лонг-Бич: номера и виллы среди тропического сада, спа, бассейны, детский клуб и закаты на западном берегу острова.",
+        "A five-star resort on the long sandy Long Beach: rooms and villas in a tropical garden, a spa, pools, a kids' club and sunsets on the island's west coast.",
+        "Ұзын құмды Лонг-Бич жағажайындағы бес жұлдызды курорт: тропикалық бақтағы нөмірлер мен виллалар, спа, бассейндер, балалар клубы және аралдың батыс жағалауындағы күннің батуы.",
+    ),
+    "JW Marriott Phu Quoc Emerald Bay Resort & Spa": (
+        "Дизайнерский курорт 5★ в бухте Бай-Кхем на юге острова: оформлен в необычном стиле вымышленного университета Ламарк, с белым песком, бассейнами и спа.",
+        "A design-led five-star resort in Bai Khem bay on the island's south coast, styled as the fictional Lamarck University, with white sand, pools and a spa.",
+        "Аралдың оңтүстігіндегі Бай-Кхем шығанағындағы дизайнерлік бес жұлдызды курорт: ойдан шығарылған Ламарк университеті стилінде безендірілген, ақ құм, бассейндер және спа бар.",
+    ),
+    "Novotel Phu Quoc Resort": (
+        "Курорт 4★ на пляже Лонг-Бич: бассейны, детский клуб, несколько ресторанов; недалеко от центра Зыонг-Донг с ночным рынком и от аэропорта.",
+        "A four-star resort on Long Beach: pools, a kids' club and several restaurants, not far from Duong Dong's night market and the airport.",
+        "Лонг-Бич жағажайындағы төрт жұлдызды курорт: бассейндер, балалар клубы, бірнеше мейрамхана; түнгі базары бар Зыонг-Донг орталығына және әуежайға жақын.",
+    ),
+    "Sol by Meliá Phu Quoc": (
+        "Курорт 4★ на западном побережье острова: бассейны, детский клуб, пляж и спокойная атмосфера; хороший вариант для семей без переплаты за 5★.",
+        "A four-star resort on the island's west coast: pools, a kids' club, the beach and a relaxed mood — a good family option without paying five-star prices.",
+        "Аралдың батыс жағалауындағы төрт жұлдызды курорт: бассейндер, балалар клубы, жағажай және тыныш атмосфера; бес жұлдызды бағасын төлемей отбасыларға жақсы нұсқа.",
+    ),
 }

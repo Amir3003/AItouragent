@@ -74,7 +74,7 @@ class PydanticCriticAndValidatorAgent:
         if ctx.adults:
             parts.append(msg.party(lang, ctx.adults, ctx.children))
         if ctx.budget_kzt:
-            parts.append(f"{msg.money(ctx.budget_kzt)} ₸")
+            parts.append(advisor.budget_text(ctx, lang))
         return f"{msg.T[lang]['understood']} " + ", ".join(parts) + "." if parts else ""
 
     def _party(self, lang: Lang, adults: int, children: int) -> str:
@@ -182,9 +182,14 @@ class PydanticCriticAndValidatorAgent:
                        total=msg.money(top.total_price_kzt)),
         ]
         open_budget = context.budget_kzt is None
-        head = (msg.T[lang]["complete_head_open"] if open_budget else
-                msg.render(lang, "complete_head", options=msg.options_label(lang, len(options)),
-                           budget=msg.money(context.budget_kzt or 0)))
+        if open_budget:
+            head = msg.T[lang]["complete_head_open"]
+        elif context.budget_min_kzt:
+            head = msg.render(lang, "complete_head_range", options=msg.options_label(lang, len(options)),
+                              budget=f"{msg.money(context.budget_min_kzt)} – {msg.money(context.budget_kzt or 0)}")
+        else:
+            head = msg.render(lang, "complete_head", options=msg.options_label(lang, len(options)),
+                              budget=msg.money(context.budget_kzt or 0))
         # Paragraphs are separated by blank lines; the key facts are one "• label: value" bullet per line.
         reply_paragraphs: list[str] = []
         if issue_lines:

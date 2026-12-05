@@ -1,0 +1,642 @@
+"""Direct-question layer: answer first, clarify next.
+
+A guest who asks «Аргентина есть?», «нужна ли виза в Черногорию?», «сколько стоит в Турцию?», «сколько лететь в Дубай?»,
+«когда лучше ехать в Таиланд?» or «что лучше: Турция или Египет?» is asking a question — not filling in a form. This module
+
+  * `classify`  — reads the question type from the wording (RU / KK / EN), never from a country list;
+  * `answer`    — builds paragraph 1 of the reply from the live catalog, the knowledge base and the pricing engine
+                   (hotel count, resorts, an indicative «from … ₸» price, flight time, visa rule, season), for ANY of the
+                   catalogue countries, and an honest answer with close analogues for a country we do not sell.
+
+Paragraph 2 (the soft question about dates / nights / party) stays in `advisor.follow_up`.
+Prices are indicative and always come from `probe` (the optimizer); nothing here is invented.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date, timedelta
+from typing import Callable, Optional, Sequence
+
+import pricing_engine as pe
+from agents import knowledge as kb
+from agents import messages as msg
+from agents.knowledge_kk import CITY_FROM_KK, KK_IN_MONTH
+from catalog import RESORT_KK, RESORT_RU
+from schemas import (
+    EUROPE_COUNTRIES,
+    PASSPORT_MIN_VALIDITY_DAYS,
+    REGION_COUNTRIES,
+    SCHENGEN_COUNTRIES,
+    SUPPORTED_COUNTRIES,
+    VISA_FREE_COUNTRIES,
+    Hotel,
+    TravelContext,
+    country_set,
+)
+
+Probe = Callable[..., Optional[int]]
+
+AVAILABILITY, VISA, PRICE, FLIGHT, SEASON, COMPARISON = (
+    "availability", "visa", "price_estimate", "flight_info", "season_advice", "comparison")
+QUESTION_TYPES = (AVAILABILITY, VISA, PRICE, FLIGHT, SEASON, COMPARISON)
+
+# ── classification ───────────────────────────────────────────────────────────
+_IS_QUESTION = (
+    "есть ли", "а есть", "делаете", "летаете", "возите", "работаете с", "продаете", "продаёте", "организуете", "отправляете",
+    "нужна ли", "нужен ли", "нужно ли", "надо ли", "требуется ли", "сколько", "почём", "почем", "как погода", "какая погода",
+    "какая там погода", "когда лучше", "когда ехать", "когда лететь", "что лучше", "лучше ли", "чем отличается", "в чём разница",
+    "в чем разница", "как долетим", "как добраться", "правда ли", "можно ли", "можно ли без",
+    "бар ма", "бола ма", "керек пе", "керек ме", "қанша", "қашан", "қайсысы", "қандай", "ұшасыздар ма", "ұшасыз ба", "жасайсыздар ма",
+    "ұйымдастырасыздар ма", "ма?", "ба?", "ме?", "бе?", "па?", "пе?",
+    "do you have", "do you fly", "do you offer", "do you do", "is there", "are there", "do i need", "is a visa", "is visa", "visa required",
+    "how much", "how long", "how far", "how is the weather", "what's the weather", "whats the weather", "when is the best", "best time",
+    "which is better", "what is better", "what's better", "can i", "is it", "does ",
+)
+_VISA_RE = re.compile(r"\bвиз(?!ит)\w*|\bбезвиз\w*|\bvisa\w*|\bшенген\w*|\bschengen\b|\bвиза\w*|\bвизасыз\w*", re.U)
+_PRICE_MARKS = (
+    "сколько стоит", "сколько будет стоить", "сколько стоят", "почём", "почем", "по чём", "от скольки", "какая цена", "какие цены",
+    "цена на", "цены на", "стоимость", "сколько надо", "сколько нужно денег", "сколько денег", "в какую сумму",
+    "how much", "price of", "prices for", "what does it cost", "cost of", "how expensive",
+    "қанша тұрады", "бағасы қанша", "қанша болады", "қанша ақша", "баға",
+)
+_FLIGHT_MARKS = (
+    "сколько лететь", "сколько лёту", "сколько лету", "сколько часов", "сколько времени лететь", "сколько в пути", "долго лететь",
+    "прямой рейс", "прямые рейсы", "прямым рейсом", "прямой перелёт", "прямой перелет", "без пересадки", "есть прямой", "есть прямые",
+    "время в пути", "как долетим", "как добраться", "длительность перелёта", "длительность перелета", "перелёт займёт", "перелет займет",
+    "how long is the flight", "how long is the trip", "how long to fly", "how long does it take to fly", "flight time", "direct flight",
+    "nonstop", "non-stop", "how far",
+    "қанша сағат", "ұшу қанша", "ұшу уақыты", "тікелей рейс", "тікелей ұшақ", "жолда қанша",
+)
+_SEASON_MARKS = (
+    "как погода", "какая погода", "какая там погода", "погода", "когда лучше", "лучшее время", "лучшие месяцы", "в какое время",
+    "когда ехать", "когда лететь", "когда там", "какой сезон", "сезон", "жарко ли", "холодно ли", "тепло ли", "купаться можно",
+    "можно купаться", "дожд", "weather", "best time", "when is the best", "when to go", "season", "is it hot", "is it cold", "is it warm",
+    "ауа райы", "қашан жақсы", "қай мезгіл", "маусым", "қашан барған", "қашан жақсырақ", "суық па", "ыстық па", "жылы ма",
+)
+_COMPARE_MARKS = (
+    "что лучше", "что выбрать", "куда лучше", "лучше или", "сравни", "сравнить", "сравнение", "чем отличается", "чем отличаются",
+    "в чём разница", "в чем разница", "разница между", "что интереснее", "что дешевле", "что дороже", " vs ", " versus ",
+    "compare", "comparison", "which is better", "what is better", "what's better", "difference between", "which one", "or better",
+    "қайсысы жақсы", "қайсысы тиімді", "салыстыр", "айырмашылығы", "қайсысы арзан", "қайсысын",
+)
+_AVAIL_MARKS = (
+    "есть ли", "есть ", " есть", "делаете", "летаете", "возите", "работаете с", "продаете", "продаёте", "организуете", "отправляете",
+    "бывают ли", "имеется", "доступн", "бар ма", "бола ма", "ұшасыздар ма", "ұшасыз ба", "жасайсыздар ма", "ұйымдастырасыздар ма",
+    "do you have", "do you fly", "do you offer", "do you do", "do you sell", "is there", "are there", "available", "do you cover",
+)
+
+
+def _has(text: str, marks: Sequence[str]) -> bool:
+    return any(m in text for m in marks)
+
+
+def is_question(text: str) -> bool:
+    return "?" in text or _has(text, _IS_QUESTION) or text.rstrip().endswith((" ма", " ба", " бе", " ме", " па", " пе"))
+
+
+def classify(text: str, *, n_countries: int = 0, n_tokens: int = 99) -> Optional[str]:
+    """Question type of a message (lower-cased, whitespace-normalised) or None when it is not a question.
+
+    `n_countries` is the number of distinct supported destinations the message names (a comparison needs two)."""
+    if not text or not is_question(text):
+        return None
+    if n_countries >= 2 and (_has(text, _COMPARE_MARKS) or " или " in text or " or " in text or " немесе " in text):
+        return COMPARISON
+    if _VISA_RE.search(text):
+        return VISA
+    if _has(text, _FLIGHT_MARKS):
+        return FLIGHT
+    if _has(text, _PRICE_MARKS):
+        return PRICE
+    if _has(text, _SEASON_MARKS):
+        return SEASON
+    if _has(text, _AVAIL_MARKS) or (n_tokens <= 5 and "?" in text):
+        return AVAILABILITY
+    return None
+
+
+# ── copy helpers ─────────────────────────────────────────────────────────────
+def _lg(lang: str) -> str:
+    return lang if lang in ("en", "kk") else "ru"
+
+
+def _p(lang: str, ru: str, en: str, kk: str) -> str:
+    lg = _lg(lang)
+    return en if lg == "en" else kk if lg == "kk" else ru
+
+
+_MONTH_NOM = {
+    "ru": ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"],
+    "en": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    "kk": ["қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан", "қараша", "желтоқсан"],
+}
+_MONTH_PREP_RU = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"]
+
+
+def _in_month(lang: str, month: int) -> str:
+    lg = _lg(lang)
+    return f"in {_MONTH_NOM['en'][month - 1]}" if lg == "en" else KK_IN_MONTH[month - 1] if lg == "kk" else f"в {_MONTH_PREP_RU[month - 1]}"
+
+
+def _name(country: str, lang: str) -> str:
+    return msg.COUNTRY_NAMES[_lg(lang)].get(country, country)
+
+
+def _origin_from(ctx: TravelContext, lang: str) -> str:
+    city = ctx.departure_city or "Astana"
+    lg = _lg(lang)
+    if lg == "en":
+        return f"from {msg.CITY_NAMES['en'][city]}"
+    return CITY_FROM_KK[city] if lg == "kk" else f"из {msg.CITY_FROM_RU[city]}"
+
+
+def _hotels_label(lang: str, n: int) -> str:
+    lg = _lg(lang)
+    if lg == "ru":
+        return f"{n} {msg._plural_ru(n, 'отель', 'отеля', 'отелей')}"
+    if lg == "kk":
+        return f"{n} қонақүй"
+    return f"{n} hotel{'s' if n != 1 else ''}"
+
+
+def _resort_label(resort: str, lang: str) -> str:
+    lg = _lg(lang)
+    return RESORT_RU.get(resort, resort) if lg == "ru" else RESORT_KK.get(resort, resort) if lg == "kk" else resort
+
+
+def _money(v: int) -> str:
+    return msg.money(int(round(v, -3)))
+
+
+def _party_phrase(lang: str, adults: int, children: int) -> str:
+    lg = _lg(lang)
+    if lg == "ru":
+        if not children:
+            return {1: "на одного", 2: "за двоих"}.get(adults, f"на {adults} взр.")
+        return f"на {adults} взр. + {children} дет."
+    if lg == "kk":
+        if not children:
+            return {1: "бір адамға", 2: "екі адамға"}.get(adults, f"{adults} ересекке")
+        return f"{adults} ересек + {children} бала үшін"
+    if not children:
+        return {1: "for one", 2: "for two"}.get(adults, f"for {adults} adults")
+    return f"for {adults} adults + {children} children"
+
+
+# ── data lookups ─────────────────────────────────────────────────────────────
+def _hotels_of(catalog: Sequence[Hotel], country: str, city: Optional[str] = None) -> list[Hotel]:
+    rows = [h for h in catalog if h.country in country_set(country)]
+    if city:
+        in_city = [h for h in rows if city.lower() in h.resort.lower()]
+        if in_city:
+            return in_city
+    return rows
+
+
+def _resorts(hotels: Sequence[Hotel], lang: str, limit: int = 3) -> str:
+    counts: dict[str, int] = {}
+    for h in hotels:
+        counts[h.resort] = counts.get(h.resort, 0) + 1
+    ordered = sorted(counts, key=lambda r: (-counts[r], r))
+    shown = [_resort_label(r, lang) for r in ordered[:limit]]
+    extra = len(ordered) - len(shown)
+    text = ", ".join(shown)
+    if extra > 0:
+        text += _p(lang, f" и ещё {extra}", f" and {extra} more", f" және тағы {extra}")
+    return text
+
+
+def _reference_ctx(ctx: TravelContext, months: list[int], today: date) -> TravelContext:
+    """The party and dates a reference price is quoted for: what the guest said, otherwise 2 adults / 7 nights in the month asked."""
+    adults = ctx.adults or 2
+    kids = ctx.children if (ctx.children and len(ctx.children_ages) >= ctx.children) else 0
+    ages = list(ctx.children_ages[:kids]) if kids else []
+    check_in = ctx.check_in
+    if check_in is None:
+        month = months[0] if months else ctx.travel_month
+        if month:
+            for year in (today.year, today.year + 1):
+                cand = date(year, month, 15)
+                if cand >= today + timedelta(days=3):
+                    check_in = cand
+                    break
+        if check_in is None:
+            check_in = today + timedelta(days=45)
+    return ctx.model_copy(update={"adults": adults, "children": kids, "children_ages": ages, "check_in": check_in,
+                                  "nights": ctx.nights or 7, "new_year": False})
+
+
+def _price_for(country: str, ref: TravelContext, probe: Optional[Probe], city: Optional[str] = None) -> Optional[int]:
+    if probe is None:
+        return None
+    try:
+        return probe(country, ref, city)
+    except Exception:       # a reference price is a nicety: never break the chat over it
+        return None
+
+
+def _price_phrase(lang: str, price: Optional[int], ref: TravelContext, ctx: TravelContext, *, with_origin: bool = True) -> str:
+    if price is None:
+        return ""
+    party = _party_phrase(lang, ref.adults or 2, ref.children)
+    nights = msg.nights_label(_lg(lang), ref.nights or 7)
+    origin = (" " + _origin_from(ctx, lang)) if with_origin else ""
+    return _p(
+        lang,
+        f"пакеты с перелётом{origin} от ~{_money(price)} ₸ {party} на {nights} (ориентир, зависит от отеля и даты)",
+        f"packages with flights{origin} from ~{_money(price)} ₸ {party} for {nights} (indicative, depends on the hotel and date)",
+        f"ұшақ билетін қоса пакеттер{origin} ~{_money(price)} ₸ бастап, {party}, {nights} (бағдарлық баға, қонақүй мен күнге байланысты)",
+    )
+
+
+# ── visa ─────────────────────────────────────────────────────────────────────
+_VISA_DAYS = {"Argentina": 30, "Montenegro": 30}      # the stays stated in the catalogue; other visa-free rules are not quoted by days
+
+
+def visa_kind(country: str) -> str:
+    if country in SCHENGEN_COUNTRIES:
+        return "schengen"
+    if country == "Cyprus":
+        return "cyprus"
+    if country in VISA_FREE_COUNTRIES:
+        return "free"
+    return "unknown"
+
+
+def visa_short(country: str, lang: str) -> str:
+    kind = visa_kind(country)
+    days = _VISA_DAYS.get(country)
+    if kind == "free":
+        return _p(lang, "безвиз для граждан РК" + (f" до {days} дней" if days else ""),
+                  "visa-free for Kazakhstan citizens" + (f" for up to {days} days" if days else ""),
+                  "ҚР азаматтары үшін визасыз" + (f" ({days} күнге дейін)" if days else ""))
+    if kind == "schengen":
+        return _p(lang, "нужна шенгенская виза", "a Schengen visa is required", "Шенген визасы қажет")
+    if kind == "cyprus":
+        return _p(lang, "нужна виза (Pro-Visa)", "a visa (Pro-Visa) is required", "виза (Pro-Visa) қажет")
+    return _p(lang, "визовые правила уточнит менеджер", "a manager will confirm the visa rules", "виза ережесін менеджер нақтылайды")
+
+
+def _passport_months(country: str) -> int:
+    return round(PASSPORT_MIN_VALIDITY_DAYS.get(country, 180) / 30)
+
+
+def visa_answer(country: str, lang: str) -> str:
+    if country in REGION_COUNTRIES:
+        free = [c for c in country_set(country) if visa_kind(c) == "free"]
+        names = ", ".join(_name(c, lang) for c in free)
+        return _p(
+            lang,
+            f"Европа — виза зависит от страны: без визы для граждан РК — {names}; для остальных (Шенген и Кипр) нужна виза, "
+            f"оформлять её лучше заранее. Загранпаспорт должен быть действителен не менее 6 месяцев на момент возвращения.",
+            f"Europe — it depends on the country: visa-free for Kazakhstan citizens — {names}; the rest (Schengen and Cyprus) need a visa, "
+            f"best arranged in advance. The passport must be valid for at least 6 months at the time of return.",
+            f"Еуропа — елге байланысты: ҚР азаматтары үшін визасыз — {names}; қалғандарына (Шенген және Кипр) виза қажет, оны алдын ала рәсімдеген дұрыс. "
+            f"Шетелдік паспорт қайтқан күні кемінде 6 ай жарамды болуы керек.")
+    name = _name(country, lang)
+    kind = visa_kind(country)
+    months = _passport_months(country)
+    passport = _p(lang, f"Загранпаспорт должен быть действителен не менее {months} месяцев на момент возвращения.",
+                  f"The passport must be valid for at least {months} months at the time of return.",
+                  f"Шетелдік паспорт қайтқан күні кемінде {months} ай жарамды болуы керек.")
+    note = _p(lang, "Правила могут меняться — менеджер проверит условия перед бронированием.",
+              "Rules can change — a manager will double-check them before booking.",
+              "Ережелер өзгеруі мүмкін — брондау алдында менеджер тексереді.")
+    days = _VISA_DAYS.get(country)
+    if kind == "free":
+        stay = _p(lang, f" (пребывание до {days} дней)", f" (stay up to {days} days)", f" ({days} күнге дейін болуға болады)") if days else ""
+        return _p(lang, f"{name}: для граждан РК виза не нужна — безвиз{stay}. {passport} {note}",
+                  f"{name}: Kazakhstan citizens do not need a visa — it is visa-free{stay}. {passport} {note}",
+                  f"{name}: ҚР азаматтарына виза қажет емес — визасыз режим{stay}. {passport} {note}")
+    if kind == "schengen":
+        return _p(lang, f"{name}: нужна шенгенская виза — подавайте документы заранее (обычно за 1–2 месяца до поездки). {passport} {note}",
+                  f"{name}: a Schengen visa is required — apply in advance (usually 1–2 months before the trip). {passport} {note}",
+                  f"{name}: Шенген визасы қажет — құжаттарды алдын ала тапсырыңыз (әдетте сапарға 1–2 ай қалғанда). {passport} {note}")
+    if kind == "cyprus":
+        return _p(lang, f"{name}: нужна виза — для Кипра оформляется Pro-Visa, лучше заранее. {passport} {note}",
+                  f"{name}: a visa is required — Cyprus uses the Pro-Visa, best arranged in advance. {passport} {note}",
+                  f"{name}: виза қажет — Кипр үшін Pro-Visa рәсімделеді, алдын ала жасаған дұрыс. {passport} {note}")
+    return _p(lang, f"{name}: визовые правила для граждан РК уточнит менеджер. {passport}",
+              f"{name}: a manager will confirm the visa rules for Kazakhstan citizens. {passport}",
+              f"{name}: ҚР азаматтары үшін виза ережесін менеджер нақтылайды. {passport}")
+
+
+# ── flight ───────────────────────────────────────────────────────────────────
+def _flight(country: str, ctx: TravelContext, today: date, catalog: Sequence[Hotel], city: Optional[str]):
+    origin = ctx.departure_city or "Astana"
+    main = country if country in pe.FLIGHT_ROUTES else (country_set(country)[0] if country in REGION_COUNTRIES else country)
+    airport = None
+    if city:
+        hotels = _hotels_of(catalog, main, city)
+        airports = {h.airport_code for h in hotels if h.airport_code}
+        if len(airports) == 1:
+            airport = next(iter(airports))
+    depart = ctx.check_in or today + timedelta(days=45)
+    try:
+        return pe.build_flight(origin, main, depart, depart + timedelta(days=(ctx.nights or 7)), 1, [], 500, airport=airport)
+    except Exception:
+        return None
+
+
+def _duration_text(lang: str, duration: str) -> str:
+    m = re.match(r"(\d+)h\s*(\d+)m", duration or "")
+    if not m:
+        return duration
+    h, mi = int(m.group(1)), int(m.group(2))
+    return _p(lang, f"{h} ч {mi:02d} мин", f"{h} h {mi:02d} min", f"{h} сағ {mi:02d} мин")
+
+
+def flight_answer(country: str, ctx: TravelContext, lang: str, today: date, catalog: Sequence[Hotel], city: Optional[str]) -> str:
+    if country in REGION_COUNTRIES:
+        country = "Italy"
+    fl = _flight(country, ctx, today, catalog, city)
+    name = _name(country, lang) + (f" ({_resort_label(city, lang)})" if city else "")
+    if fl is None:
+        return ""
+    origin = _origin_from(ctx, lang)
+    dur = _duration_text(lang, fl.duration)
+    if fl.stops == 0:
+        way = _p(lang, f"прямой рейс, {fl.airline}", f"a direct flight, {fl.airline}", f"тікелей рейс, {fl.airline}")
+    else:
+        way = _p(lang, f"с пересадкой ({fl.stops}), {fl.airline}", f"with a connection ({fl.stops} stop{'s' if fl.stops > 1 else ''}), {fl.airline}",
+                 f"ауысып ұшады ({fl.stops}), {fl.airline}")
+    return _p(
+        lang,
+        f"{name}: {origin} лёта около {dur} в одну сторону — {way}. Время и расписание ориентировочные, точные рейсы подтвердит менеджер.",
+        f"{name}: the flight {origin} takes about {dur} one way — {way}. Times are indicative; a manager will confirm the exact flights.",
+        f"{name}: {origin} ұшу шамамен {dur} — {way}. Уақыт бағдарлық, нақты рейстерді менеджер растайды.",
+    )
+
+
+# ── season ───────────────────────────────────────────────────────────────────
+def _ranges(months: list[int], lang: str) -> str:
+    names = _MONTH_NOM[_lg(lang)]
+    months = sorted(set(months))
+    runs: list[list[int]] = []
+    for m in months:
+        if runs and m == runs[-1][-1] + 1:
+            runs[-1].append(m)
+        else:
+            runs.append([m])
+    if len(runs) > 1 and runs[0][0] == 1 and runs[-1][-1] == 12:       # December–March is one season, not two
+        runs[0] = runs.pop() + runs[0]
+    out = [names[r[0] - 1] if len(r) == 1 else f"{names[r[0] - 1]}–{names[r[-1] - 1]}" for r in runs]
+    return ", ".join(out)
+
+
+def _dest_for(country: str, city: Optional[str]) -> Optional[kb.Dest]:
+    keys = kb.COUNTRY_TO_KEYS.get(country, ())
+    if not keys:
+        return None
+    if city:
+        for k in keys:
+            resort = (kb.DESTINATIONS[k].city_name or "").lower()
+            if resort and (resort in city.lower() or city.lower() in resort):
+                return kb.DESTINATIONS[k]
+    return kb.DESTINATIONS[keys[0]]
+
+
+# Countries the knowledge base does not carry as a beach «destination» (city / mixed trips): best months and one honest line.
+_SEASON_FALLBACK: dict[str, tuple[tuple[int, ...], str, str, str]] = {
+    "Argentina": ((3, 4, 5, 9, 10, 11),
+                  "в южном полушарии времена года обратные: весной и осенью (+18…26 °C) комфортнее всего; декабрь–февраль — лето, жарко и влажно (+30…35 °C), особенно в Игуасу",
+                  "seasons are reversed in the southern hemisphere: spring and autumn (+18…26 °C) are the most comfortable; December–February is summer, hot and humid (+30…35 °C), especially at Iguazú",
+                  "оңтүстік жарты шарда мезгілдер кері: көктем мен күзде (+18…26 °C) ең жайлы; желтоқсан–ақпан — жаз, ыстық әрі ылғалды (+30…35 °C), әсіресе Игуасуда"),
+    "Italy": ((5, 6, 9, 10),
+              "пляжи Римини работают с июня по сентябрь (море +23…26 °C в июле–августе); для Рима и экскурсий лучше апрель–июнь и сентябрь–октябрь, без жары",
+              "the Rimini beaches work June to September (sea +23…26 °C in July–August); for Rome and sightseeing April–June and September–October are best, without the heat",
+              "Римини жағажайлары маусымнан қыркүйекке дейін жұмыс істейді (шілде–тамызда теңіз +23…26 °C); Рим мен экскурсияларға сәуір–маусым және қыркүйек–қазан, ыстықсыз қолайлы"),
+    "France": ((5, 6, 9, 10),
+               "для Парижа лучше апрель–июнь и сентябрь–октябрь; на пляжах Ниццы купаются с июня по сентябрь; зимой прохладно, зато нет очередей",
+               "Paris is best in April–June and September–October; Nice beaches are for swimming June to September; winter is cool but quiet",
+               "Париж үшін сәуір–маусым және қыркүйек–қазан қолайлы; Ницца жағажайында маусымнан қыркүйекке дейін жүзуге болады; қыста салқын, бірақ тыныш"),
+    "Greece": ((6, 7, 8, 9),
+               "на Крите и Родосе вода +23…26 °C, май и октябрь — мягкое «бархатное» межсезонье; июль–август жарко (+33…36 °C)",
+               "sea in Crete and Rhodes is +23…26 °C; May and October are a gentle shoulder season; July–August is hot (+33…36 °C)",
+               "Крит пен Родоста су +23…26 °C; мамыр мен қазан — жұмсақ аралық кезең; шілде–тамыз ыстық (+33…36 °C)"),
+    "Czechia": ((4, 5, 6, 9, 10),
+                "Прага лучше всего весной и в начале осени (+15…24 °C); в декабре — рождественские ярмарки, но холодно (около 0 °C)",
+                "Prague is best in spring and early autumn (+15…24 °C); December brings Christmas markets but it is cold (about 0 °C)",
+                "Прага көктемде және күздің басында (+15…24 °C) ең жақсы; желтоқсанда Рождество жәрмеңкелері өтеді, бірақ суық (шамамен 0 °C)"),
+    "Hungary": ((4, 5, 6, 9, 10),
+                "Будапешт хорош в апреле–июне и сентябре–октябре (+15…25 °C); термальные бани работают круглый год, в декабре — ярмарки",
+                "Budapest is lovely in April–June and September–October (+15…25 °C); the thermal baths work all year, December has Christmas markets",
+                "Будапешт сәуір–маусым және қыркүйек–қазан айларында (+15…25 °C) тамаша; термалды моншалар жыл бойы жұмыс істейді, желтоқсанда жәрмеңкелер өтеді"),
+    "Cyprus": ((5, 6, 9, 10),
+               "купальный сезон — с мая по октябрь; в июле–августе жарко (+33…36 °C), самое приятное время — май–июнь и сентябрь–октябрь (вода +22…27 °C)",
+               "the swimming season is May to October; July–August is hot (+33…36 °C), the nicest months are May–June and September–October (sea +22…27 °C)",
+               "жүзу маусымы — мамырдан қазанға дейін; шілде–тамызда ыстық (+33…36 °C), ең жайлы кезең — мамыр–маусым және қыркүйек–қазан (су +22…27 °C)"),
+    "Germany": ((5, 6, 7, 8, 9),
+                "лучше всего с мая по сентябрь (+18…26 °C); в конце сентября — Октоберфест в Мюнхене, в декабре — рождественские ярмарки (холодно)",
+                "best from May to September (+18…26 °C); Oktoberfest in Munich runs from late September, December has Christmas markets (cold)",
+                "мамырдан қыркүйекке дейін (+18…26 °C) ең қолайлы; қыркүйектің соңында Мюнхенде Октоберфест, желтоқсанда Рождество жәрмеңкелері (суық)"),
+    "Austria": ((5, 6, 9, 10),
+                "Вена лучше всего в апреле–июне и сентябре–октябре (+15…25 °C); в декабре — рождественские ярмарки, но холодно",
+                "Vienna is best in April–June and September–October (+15…25 °C); December has Christmas markets, but it is cold",
+                "Вена сәуір–маусым және қыркүйек–қазан айларында (+15…25 °C) ең жақсы; желтоқсанда Рождество жәрмеңкелері өтеді, бірақ суық"),
+}
+
+
+def season_answer(country: str, city: Optional[str], months: list[int], lang: str) -> str:
+    if country in REGION_COUNTRIES:
+        return ""
+    lg = _lg(lang)
+    d = _dest_for(country, city)
+    if d is None:
+        fallback = _SEASON_FALLBACK.get(country)
+        if not fallback:
+            return ""
+        best, ru, en, kk = fallback
+        name = _name(country, lang)
+        text = _p(lang, ru, en, kk)
+        head = _p(lang, f"{name}: лучшее время — {_ranges(list(best), lang)}; ", f"{name}: the best time is {_ranges(list(best), lang)}; ",
+                  f"{name}: ең қолайлы кезең — {_ranges(list(best), lang)}; ")
+        return head + text + "."
+    best_score = max(d.beach)
+    best = [i + 1 for i, v in enumerate(d.beach) if v == best_score or v >= 3]
+    title = _name(country, lang) + (f" ({_resort_label(d.city_name, lang)})" if d.city_name else "")
+    parts = [_p(lang, f"{title}: лучшее время для пляжного отдыха — {_ranges(best, lang)}.",
+                f"{title}: the best time for a beach holiday is {_ranges(best, lang)}.",
+                f"{title}: жағажай демалысына ең қолайлы кезең — {_ranges(best, lang)}.")]
+    if months:
+        note = kb.note_for(d, months[0], lg)
+        if note:
+            parts.append(f"{_in_month(lang, months[0]).capitalize()}: {note}.")
+    return " ".join(parts)
+
+
+# ── unsupported countries ────────────────────────────────────────────────────
+UNSUPPORTED_NAMES: dict[str, tuple[str, str]] = {
+    "China": ("Китай", "Қытай"), "Hainan": ("Хайнань", "Хайнань"), "Taiwan": ("Тайвань", "Тайвань"), "Japan": ("Япония", "Жапония"),
+    "Tunisia": ("Тунис", "Тунис"), "Morocco": ("Марокко", "Марокко"), "India": ("Индия", "Үндістан"), "Seychelles": ("Сейшелы", "Сейшел"),
+    "Mauritius": ("Маврикий", "Маврикий"), "Dominican Republic": ("Доминикана", "Доминикана"), "Cuba": ("Куба", "Куба"),
+    "Mexico": ("Мексика", "Мексика"), "USA": ("США", "АҚШ"), "UK": ("Великобритания", "Ұлыбритания"), "Bulgaria": ("Болгария", "Болгария"),
+    "Croatia": ("Хорватия", "Хорватия"), "South Korea": ("Южная Корея", "Оңтүстік Корея"), "Philippines": ("Филиппины", "Филиппин"),
+    "Malaysia": ("Малайзия", "Малайзия"), "Singapore": ("Сингапур", "Сингапур"), "Uzbekistan": ("Узбекистан", "Өзбекстан"),
+    "Kyrgyzstan": ("Кыргызстан", "Қырғызстан"), "Russia": ("Россия", "Ресей"), "Azerbaijan": ("Азербайджан", "Әзірбайжан"),
+    "Armenia": ("Армения", "Армения"), "Brazil": ("Бразилия", "Бразилия"), "Portugal": ("Португалия", "Португалия"),
+    "Switzerland": ("Швейцария", "Швейцария"), "Poland": ("Польша", "Польша"), "Netherlands": ("Нидерланды", "Нидерланды"),
+    "Chile": ("Чили", "Чили"), "Peru": ("Перу", "Перу"), "Australia": ("Австралия", "Аустралия"), "Canada": ("Канада", "Канада"),
+}
+_ANALOGS: dict[str, tuple[str, ...]] = {
+    "China": ("Vietnam", "Thailand"), "Hainan": ("Vietnam", "Thailand"), "Taiwan": ("Vietnam", "Thailand"),
+    "Japan": ("Thailand", "Vietnam"), "Tunisia": ("Egypt", "Turkey"), "Morocco": ("Egypt", "Spain"),
+    "India": ("Sri Lanka", "Thailand"), "Seychelles": ("Maldives", "Sri Lanka"), "Mauritius": ("Maldives", "Sri Lanka"),
+    "Dominican Republic": ("Maldives", "Thailand"), "Cuba": ("Maldives", "Argentina"), "Mexico": ("Argentina", "Maldives"),
+    "USA": ("UAE", "Spain"), "UK": ("France", "Germany"), "Bulgaria": ("Turkey", "Georgia", "Greece"),
+    "Croatia": ("Montenegro", "Greece", "Italy"), "South Korea": ("Vietnam", "Thailand"), "Philippines": ("Indonesia", "Thailand"),
+    "Malaysia": ("Thailand", "Indonesia"), "Singapore": ("Thailand", "UAE"), "Uzbekistan": ("Georgia", "Turkey"),
+    "Kyrgyzstan": ("Georgia", "Turkey"), "Russia": ("Georgia", "Turkey"), "Azerbaijan": ("Georgia", "Turkey"),
+    "Armenia": ("Georgia", "Turkey"), "Brazil": ("Argentina", "Maldives"), "Portugal": ("Spain", "Italy"),
+    "Switzerland": ("Austria", "Germany"), "Poland": ("Czechia", "Germany"), "Netherlands": ("Germany", "France"),
+    "Chile": ("Argentina",), "Peru": ("Argentina",), "Australia": ("Indonesia", "Thailand"), "Canada": ("Austria", "Germany"),
+}
+_DEFAULT_ANALOGS = ("Turkey", "UAE", "Thailand")
+
+
+def unsupported_label(name: str, lang: str) -> str:
+    ru_kk = UNSUPPORTED_NAMES.get(name)
+    if not ru_kk:
+        return name
+    lg = _lg(lang)
+    return name if lg == "en" else ru_kk[1] if lg == "kk" else ru_kk[0]
+
+
+def unsupported_answer(name: str, qtype: str, ctx: TravelContext, months: list[int], lang: str, today: date,
+                       probe: Optional[Probe]) -> tuple[str, list[str]]:
+    """Honest «we do not sell that» with the closest catalogue analogues (and a reference price for each)."""
+    label = unsupported_label(name, lang)
+    analogs = [c for c in _ANALOGS.get(name, _DEFAULT_ANALOGS) if c in SUPPORTED_COUNTRIES]
+    ref = _reference_ctx(ctx, months, today)
+    bits: list[str] = []
+    for c in analogs:
+        price = _price_for(c, ref, probe)
+        bits.append(_name(c, lang) + (f" ({_p(lang, 'от', 'from', 'бастап')} ~{_money(price)} ₸)" if price else ""))
+    total = len(SUPPORTED_COUNTRIES)
+    head = _p(
+        lang,
+        f"Направления «{label}» пока нет в нашем онлайн-каталоге — сейчас в нём {total} направлений, поэтому честно не буду обещать цену или наличие.",
+        f"“{label}” is not in our online catalogue yet — it currently has {total} destinations, so I will not promise a price or availability.",
+        f"«{label}» әзірге онлайн-каталогымызда жоқ — қазір онда {total} бағыт бар, сондықтан баға мен қолжетімділікке уәде бермеймін.")
+    if qtype == VISA:
+        head += _p(lang, f" Визовые правила по направлению «{label}» уточнит менеджер.",
+                   f" A manager will confirm the visa rules for {label}.", f" «{label}» бойынша виза ережесін менеджер нақтылайды.")
+    near = _p(lang, "Ближайшие аналоги из каталога: ", "The closest alternatives in the catalogue: ", "Каталогтағы ең жақын баламалар: ") + "; ".join(bits) + "."
+    manager = _p(lang, "Если нужен именно этот вариант — передам запрос менеджеру агентства для индивидуального расчёта.",
+                 "If you want exactly that one, I will pass the request to an agency manager for an individual quote.",
+                 "Дәл осы бағыт керек болса — сұранысты агенттік менеджеріне жеке есептеуге береміз.")
+    return f"{head} {near} {manager}", analogs
+
+
+# ── per-type answers for supported destinations ──────────────────────────────
+def availability_answer(country: str, city: Optional[str], ctx: TravelContext, months: list[int], lang: str, today: date,
+                        catalog: Sequence[Hotel], probe: Optional[Probe]) -> str:
+    hotels = _hotels_of(catalog, country, city)
+    name = _name(country, lang)
+    where = _resort_label(city, lang) if city and any(city.lower() in h.resort.lower() for h in hotels) else ""
+    label = f"{where} ({name})" if where else name
+    ref = _reference_ctx(ctx, months, today)
+    price = _price_phrase(lang, _price_for(country, ref, probe, city), ref, ctx)
+    visa = visa_short(country, lang) if country not in REGION_COUNTRIES else ""
+    if not hotels:
+        return _p(lang, f"{label} в онлайн-каталоге пока без отелей — менеджер подберёт вариант вручную.",
+                  f"{label} has no hotels in the online catalogue yet — a manager can pick one by hand.",
+                  f"{label} бойынша онлайн-каталогта әзірге қонақүй жоқ — менеджер қолмен таңдайды.")
+    resorts = "" if where else _resorts(hotels, lang)
+    tail_ru, tail_en = (f": {resorts}" if resorts else ""), (f": {resorts}" if resorts else "")
+    head = _p(lang, f"Да, {label} есть! В каталоге {_hotels_label(lang, len(hotels))}{tail_ru}.",
+              f"Yes, {label} is in the catalogue! {_hotels_label(lang, len(hotels)).capitalize()}{tail_en}.",
+              f"Иә, {label} бар! Каталогта {_hotels_label(lang, len(hotels))}{tail_en}.")
+    parts = [head]
+    if price:
+        parts.append(price[0].upper() + price[1:] + ".")
+    if visa:
+        parts.append(_p(lang, f"Виза: {visa}.", f"Visa: {visa}.", f"Виза: {visa}."))
+    return " ".join(parts)
+
+
+def price_answer(country: str, city: Optional[str], ctx: TravelContext, months: list[int], lang: str, today: date,
+                 probe: Optional[Probe]) -> str:
+    name = _name(country, lang) + (f" ({_resort_label(city, lang)})" if city else "")
+    ref = _reference_ctx(ctx, months, today)
+    price = _price_phrase(lang, _price_for(country, ref, probe, city), ref, ctx)
+    if not price:
+        return _p(lang, f"{name}: точную цену посчитаю, как только узнаю даты и состав группы.",
+                  f"{name}: I will give an exact price once I know the dates and the party.",
+                  f"{name}: күндер мен топ құрамын білісімен нақты бағаны есептеймін.")
+    month_note = ""
+    if months and ctx.check_in is None:
+        month_note = " " + _p(lang, f"(расчёт на {_in_month(lang, months[0])})", f"(priced for {_in_month(lang, months[0])})",
+                               f"({_in_month(lang, months[0])} есептелген)")
+    return f"{name}: {price}.{month_note}"
+
+
+def comparison_answer(countries: list[str], ctx: TravelContext, months: list[int], lang: str, today: date, catalog: Sequence[Hotel],
+                      probe: Optional[Probe]) -> str:
+    lg = _lg(lang)
+    ref = _reference_ctx(ctx, months, today)
+    lines: list[str] = []
+    prices: dict[str, int] = {}
+    for c in countries[:3]:
+        price = _price_for(c, ref, probe)
+        if price:
+            prices[c] = price
+        d = _dest_for(c, None)
+        bits: list[str] = []
+        if d:
+            bits.append(kb.dest_pitch(d, lg))
+        if price:
+            bits.append(_p(lang, f"от ~{_money(price)} ₸ {_party_phrase(lang, ref.adults or 2, ref.children)}",
+                           f"from ~{_money(price)} ₸ {_party_phrase(lang, ref.adults or 2, ref.children)}",
+                           f"~{_money(price)} ₸ бастап, {_party_phrase(lang, ref.adults or 2, ref.children)}"))
+        fl = _flight(c, ctx, today, catalog, None) if not d else None
+        if fl is not None:
+            bits.append(_p(lang, f"лёта около {_duration_text(lang, fl.duration)}" + ("" if fl.stops else ", прямой"),
+                           f"about {_duration_text(lang, fl.duration)} in the air" + ("" if fl.stops else ", direct"),
+                           f"ұшу шамамен {_duration_text(lang, fl.duration)}" + ("" if fl.stops else ", тікелей")))
+        bits.append(visa_short(c, lang))
+        if d and months:
+            note = kb.note_for(d, months[0], lg)
+            if note:
+                bits.append(f"{_in_month(lang, months[0])}: {note}")
+        lines.append(f"• {_name(c, lang)}: " + "; ".join(bits) + ".")
+    head = _p(lang, "Сравню по каталогу и ориентировочным ценам:", "Here is a quick comparison from the catalogue and indicative prices:",
+              "Каталог пен бағдарлық бағалар бойынша салыстырамын:")
+    verdict = ""
+    if len(prices) >= 2:
+        cheap = min(prices, key=prices.get)
+        other = max(prices, key=prices.get)
+        diff = prices[other] - prices[cheap]
+        if diff >= 20_000:
+            verdict = _p(lang, f"По цене {_name(cheap, lang)} выгоднее примерно на {_money(diff)} ₸; выбор зависит от сезона, формата отдыха и перелёта.",
+                         f"{_name(cheap, lang)} is cheaper by about {_money(diff)} ₸; the choice depends on the season, the kind of holiday and the flight.",
+                         f"Баға жағынан {_name(cheap, lang)} шамамен {_money(diff)} ₸ тиімді; таңдау маусымға, демалыс түріне және ұшуға байланысты.")
+    return "\n".join([head, *lines] + ([verdict] if verdict else []))
+
+
+# ── entry point ──────────────────────────────────────────────────────────────
+def answer(
+    qtype: str, *, country: Optional[str], city: Optional[str], unsupported: Optional[str], countries: list[str],
+    ctx: TravelContext, months: list[int], lang: str, today: date, catalog: Sequence[Hotel], probe: Optional[Probe],
+) -> Optional[tuple[str, list[str]]]:
+    """Paragraph 1 of the reply and the analogue countries it suggested (non-empty only for an unsupported destination).
+
+    None when there is no destination to talk about (the generic recommendation flow takes over)."""
+    if qtype == COMPARISON and len(countries) >= 2:
+        return comparison_answer(countries, ctx, months, lang, today, catalog, probe), []
+    if country is None and unsupported:
+        return unsupported_answer(unsupported, qtype, ctx, months, lang, today, probe)
+    if country is None:
+        return None
+    if qtype == VISA:
+        return visa_answer(country, lang), []
+    if qtype == FLIGHT:
+        text = flight_answer(country, ctx, lang, today, catalog, city)
+        return (text, []) if text else None
+    if qtype == SEASON:
+        text = season_answer(country, city, months, lang)
+        return (text, []) if text else None
+    if qtype == PRICE:
+        return price_answer(country, city, ctx, months, lang, today, probe), []
+    return availability_answer(country, city, ctx, months, lang, today, catalog, probe), []

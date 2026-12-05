@@ -370,8 +370,22 @@ def create_app(
                 new_state = state
             if new_state is not state or is_new:
                 await run_in_threadpool(app.state.db.save_session, sid, new_state, settings.session_ttl_hours * 3600)
+        await run_in_threadpool(_log_chat, sid, body, result)
         attach_cookie(response, sid)
         return result
+
+    def _log_chat(sid: str, body: ChatRequest, result: AltoliteItineraryResponse) -> None:
+        """Keep the transcript for the manager. A logging failure must never break the guest's chat."""
+        try:
+            app.state.db.add_chat_messages(sid, [
+                ("user", body.message, {"lang": body.lang}),
+                ("assistant", result.reply, {
+                    "state": result.state, "lang": body.lang, "advisory": list(result.meta.advisory),
+                    "hotels": [o.hotel_name for o in result.results[:5]],
+                }),
+            ])
+        except Exception:
+            logger.exception("chat_log_failed")
 
     # ── pricing ──────────────────────────────────────────────────────────────
     async def _live_fares(body: RepriceRequest | LeadCreateRequest) -> Optional[LiveFares]:
@@ -536,6 +550,10 @@ def create_app(
             }
             values["upload_token"] = secrets.token_urlsafe(24)
             lead_id = app.state.db.insert_lead(values)
+            try:
+                app.state.db.link_chat_to_lead(sid, lead_id)
+            except Exception:
+                logger.exception("chat_link_failed lead_id=%s", lead_id)
             return lead_id, {**values, "id": lead_id}, False
 
         lead_id, data, duplicate = await run_in_threadpool(work)

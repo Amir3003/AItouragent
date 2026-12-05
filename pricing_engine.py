@@ -148,6 +148,7 @@ FLIGHT_ROUTES: dict[str, tuple[str, str, str, str, str, int, int, float]] = {
     "Cyprus":    ("Larnaca",         "LCA", "Air Astana",       "KC", "Airbus A321LR",           335, 285_000, 2.0),
     "Germany":   ("Munich",          "MUC", "Lufthansa",        "LH", "Airbus A320neo",          450, 345_000, 1.0),
     "Austria":   ("Vienna",          "VIE", "Air Astana",       "KC", "Airbus A321LR",           365, 320_000, 1.0),
+    "Montenegro": ("Tivat",          "TIV", "Turkish Airlines", "TK", "Airbus A321neo",          520, 335_000, 1.0),
 }
 # Secondary airports of a country: used when a hotel's own gateway is not the country's main one.
 AIRPORT_ROUTES: dict[str, tuple[str, str, str, str, str, int, int, float]] = {
@@ -156,13 +157,14 @@ AIRPORT_ROUTES: dict[str, tuple[str, str, str, str, str, int, int, float]] = {
     "NCE": ("Nice",     "NCE", "Turkish Airlines", "TK", "Airbus A321neo",    540, 385_000, 1.0),
     "RHO": ("Rhodes",   "RHO", "Turkish Airlines", "TK", "Airbus A321neo",    455, 350_000, 2.0),
     "BER": ("Berlin",   "BER", "Lufthansa",        "LH", "Airbus A320neo",    450, 340_000, 1.0),
+    "PQC": ("Phu Quoc", "PQC", "VietJet Air",      "VJ", "Airbus A321neo",    600, 290_000, 7.0),
 }
 # Connecting itineraries (the rest are nonstop in the indicative tables).
 ROUTE_STOPS: dict[str, int] = {
-    "EZE": 1, "IGR": 2, "CDG": 1, "NCE": 1, "RMI": 1, "HER": 1, "RHO": 1, "MUC": 1, "BER": 1,
+    "EZE": 1, "IGR": 2, "CDG": 1, "NCE": 1, "RMI": 1, "HER": 1, "RHO": 1, "MUC": 1, "BER": 1, "TIV": 1, "PQC": 1,
 }
 # The Caspian and western cities are closer to Europe, Karaganda is farther: same logic as the existing routes.
-for _c in ("Spain", "Italy", "France", "Greece", "Czechia", "Hungary", "Cyprus", "Germany", "Austria"):
+for _c in ("Spain", "Italy", "France", "Greece", "Czechia", "Hungary", "Cyprus", "Germany", "Austria", "Montenegro"):
     ROUTE_FACTOR.update({("Aktau", _c): 0.93, ("Aktobe", _c): 0.95, ("Karaganda", _c): 1.02})
     ROUTE_MINUTES_DELTA.update({("Aktau", _c): -60, ("Aktobe", _c): -40, ("Karaganda", _c): 10})
 ROUTE_FACTOR.update({("Aktau", "Argentina"): 0.98, ("Aktobe", "Argentina"): 0.99, ("Karaganda", "Argentina"): 1.01})

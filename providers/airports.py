@@ -29,6 +29,7 @@ COUNTRY_AIRPORTS: dict[str, tuple[str, ...]] = {
     "Cyprus": ("LCA",),
     "Germany": ("MUC", "BER"),
     "Austria": ("VIE",),
+    "Montenegro": ("TIV",),
 }
 COUNTRY_BY_IATA: dict[str, str] = {code: country for country, codes in COUNTRY_AIRPORTS.items() for code in codes}
 
@@ -39,7 +40,7 @@ UTC_OFFSET_BY_IATA: dict[str, float] = {
     "HKT": 7.0, "BKK": 7.0, "MLE": 5.0, "DAD": 7.0, "CXR": 7.0, "PQC": 7.0, "TBS": 4.0, "BUS": 4.0,
     "CMB": 5.5, "DPS": 8.0, "BCN": 1.0,
     "EZE": -3.0, "IGR": -3.0, "FCO": 1.0, "RMI": 1.0, "CDG": 1.0, "NCE": 1.0, "HER": 2.0, "RHO": 2.0, "PRG": 1.0,
-    "BUD": 1.0, "LCA": 2.0, "MUC": 1.0, "BER": 1.0, "VIE": 1.0,
+    "BUD": 1.0, "LCA": 2.0, "MUC": 1.0, "BER": 1.0, "VIE": 1.0, "TIV": 1.0,
 }
 
 CITY_BY_IATA: dict[str, str] = {
@@ -48,7 +49,7 @@ CITY_BY_IATA: dict[str, str] = {
     "CXR": "Nha Trang", "PQC": "Phu Quoc", "TBS": "Tbilisi", "BUS": "Batumi", "CMB": "Colombo",
     "DPS": "Bali (Denpasar)", "BCN": "Barcelona", "EZE": "Buenos Aires", "IGR": "Iguazú", "FCO": "Rome", "RMI": "Rimini",
     "CDG": "Paris", "NCE": "Nice", "HER": "Heraklion", "RHO": "Rhodes", "PRG": "Prague", "BUD": "Budapest",
-    "LCA": "Larnaca", "MUC": "Munich", "BER": "Berlin", "VIE": "Vienna",
+    "LCA": "Larnaca", "MUC": "Munich", "BER": "Berlin", "VIE": "Vienna", "TIV": "Tivat",
 }
 
 AIRLINE_NAMES: dict[str, str] = {

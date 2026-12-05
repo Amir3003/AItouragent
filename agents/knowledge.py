@@ -101,7 +101,7 @@ DESTINATIONS: dict[str, Dest] = {d.key: d for d in (
         pitch_en="a warm, quiet winter sea and plenty of all-inclusive resorts — rare in Asia; flight with a stop or a charter",
         meal_ru="здесь много курортов с All Inclusive — одно из немногих мест в Азии с таким форматом",
         meal_en="many resorts here sell all-inclusive — one of few places in Asia with that format",
-        real_ai=True, city_name="Phu Quoc", priced=False,
+        real_ai=True, city_name="Phu Quoc",
     ),
     Dest(
         "da_nang", "Vietnam", "Дананг (Вьетнам)", "Da Nang (Vietnam)",
@@ -187,6 +187,17 @@ DESTINATIONS: dict[str, Dest] = {d.key: d for d in (
         pitch_en="a beach and a great city in one: architecture, museums, food",
         meal_ru="чаще завтраки (BB); All Inclusive — у части курортных отелей побережья",
         meal_en="mostly breakfast (BB); some coastal resorts offer all-inclusive", city_name="Barcelona",
+    ),
+    Dest(
+        "budva", "Montenegro", "Будва / Которский залив (Черногория)", "Budva / Bay of Kotor (Montenegro)",
+        beach=_t(0, 0, 0, 1, 2, 3, 3, 3, 3, 2, 0, 0), calm=_t(1, 1, 1, 1, 2, 2, 2, 2, 2, 1, 1, 1), city=2, family=3, tier=2,
+        notes=(((6, 7, 8, 9), "+28…32 °C, вода +23…26 °C — пляжный сезон; в июле–августе многолюдно", "+28…32 °C, sea +23…26 °C — beach season; busy in July–August"),
+               ((5, 10), "+20…25 °C, вода +17…21 °C — мягкое плечо сезона: пляж для закалённых и отличные экскурсии", "+20…25 °C, sea +17…21 °C — a gentle shoulder season: a beach for the hardy and great sightseeing"),
+               ((11, 12, 1, 2, 3, 4), "прохладно и дождливо (+8…15 °C): море не для купания", "cool and rainy (+8…15 °C): the sea is not for swimming")),
+        pitch_ru="Адриатика, средневековые Будва и Котор и горы рядом; безвиз для граждан Казахстана до 30 дней",
+        pitch_en="the Adriatic, medieval Budva and Kotor and mountains close by; visa-free for Kazakhstan citizens for up to 30 days",
+        meal_ru="чаще завтраки (BB) или полупансион; All Inclusive — у части семейных отелей в Бечичи",
+        meal_en="mostly breakfast (BB) or half board; some family hotels in Bečići sell all-inclusive", city_name="Budva",
     ),
     # advice only — no packages in the catalogue
     Dest(

@@ -492,7 +492,7 @@ def _ids(urls):
 
 def test_original_50_hotels_use_the_approved_resort_photo_set():
     hotels = build_catalog()
-    assert len(hotels) == 100
+    assert len(hotels) == 110
     for h in hotels[:50]:
         for url in [h.image_url, *h.gallery_images]:
             m = PHOTO_ID.match(url)
@@ -508,9 +508,9 @@ def test_every_country_has_distinct_covers_and_no_cover_is_reused_between_neighb
     by_country: dict[str, list[str]] = {}
     for h in build_catalog():
         by_country.setdefault(h.country, []).append(h.image_url)
-    assert len(by_country) == 19
+    assert len(by_country) == 20
     for country, covers in by_country.items():
-        assert len(covers) == len(set(covers)) == (10 if country == "Spain" else 5), country
+        assert len(covers) == len(set(covers)) == (10 if country in ("Spain", "Vietnam") else 5), country
 
 
 def test_room_photos_contain_no_pool_deck_stand_in_for_a_bedroom():

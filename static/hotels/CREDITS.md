@@ -18,18 +18,23 @@ Where a hotel has no freely licensed photograph, the card shows a view of its ci
 Feel free to use my photos, but please mentio | CC BY-SA 3.0 |
 | hungary.jpg | [Hungarian Parliament Building 2023-9.jpg](https://commons.wikimedia.org/wiki/File:Hungarian_Parliament_Building_2023-9.jpg) | Pierre Blaché | CC0 |
 | italy.jpg | [Colosseum of Rome, Italy.jpg](https://commons.wikimedia.org/wiki/File:Colosseum_of_Rome,_Italy.jpg) | Wilfredo Rodríguez (Wilfredor) | CC0 |
+| montenegro.jpg | [Sveti Stefan (05).jpg](https://commons.wikimedia.org/wiki/File:Sveti_Stefan_(05).jpg) | Marcin Konsek | CC BY-SA 4.0 |
+| 1-phu-quoc-sunset-jpg.jpg | [1 Phu Quoc sunset.jpg](https://commons.wikimedia.org/wiki/File:1_Phu_Quoc_sunset.jpg) | Elmschrat | CC0 |
 | 20180109-vienna-state-opera-at-blue-hour.jpg | [20180109 Vienna State Opera at blue hour 850 9387.jpg](https://commons.wikimedia.org/wiki/File:20180109_Vienna_State_Opera_at_blue_hour_850_9387.jpg) | Granada | CC BY-SA 4.0 |
 | 20250604-hotel-adlon-berlin-at-pariser-p.jpg | [(20250604) Hotel Adlon Berlin at Pariser Platz.jpg](https://commons.wikimedia.org/wiki/File:(20250604)_Hotel_Adlon_Berlin_at_Pariser_Platz.jpg) | Roy Zuo | CC BY-SA 4.0 |
 | 20260607-berlin-museum-island-133209-jpg.jpg | [(20260607) Berlin Museum Island 133209.jpg](https://commons.wikimedia.org/wiki/File:(20260607)_Berlin_Museum_Island_133209.jpg) | Roy Zuo | CC BY-SA 4.0 |
 | adlon-hotel-berlin-germany-01-jpg.jpg | [Adlon Hotel Berlin Germany - 01.jpg](https://commons.wikimedia.org/wiki/File:Adlon_Hotel_Berlin_Germany_-_01.jpg) | Norbert Nagel | CC BY-SA 3.0 |
 | aerial-view-of-the-old-venetian-harbour-.jpg | [Aerial view of the Old Venetian Harbour in Chania, Greece.jpg](https://commons.wikimedia.org/wiki/File:Aerial_view_of_the_Old_Venetian_Harbour_in_Chania,_Greece.jpg) | dronepicr | CC BY 2.0 |
 | akti-imperial-hotel-and-rodos-palace-hot.jpg | [Akti Imperial Hotel and Rodos Palace Hotel Ixia Beach Strait of Rhodes 26 August 2017.jpg](https://commons.wikimedia.org/wiki/File:Akti_Imperial_Hotel_and_Rodos_Palace_Hotel_Ixia_Beach_Strait_of_Rhodes_26_August_2017.jpg) | Pjotr Mahhonin | CC BY-SA 4.0 |
+| along-the-waterfront-at-dobrota-explore-.jpg | [Along the Waterfront at Dobrota (Explore 9-6-13) (9687373142).jpg](https://commons.wikimedia.org/wiki/File:Along_the_Waterfront_at_Dobrota_(Explore_9-6-13)_(9687373142).jpg) | Trish Hartmann from Tampa, Florida, USA | CC BY 2.0 |
 | alvear-palace-hotel-11-02-2025-1-jpg.jpg | [Alvear Palace Hotel. 11-02-2025 (1).jpg](https://commons.wikimedia.org/wiki/File:Alvear_Palace_Hotel._11-02-2025_(1).jpg) | Just a Man | CC BY 4.0 |
 | alvear-palace-hotel-11-02-2025-2-jpg.jpg | [Alvear Palace Hotel. 11-02-2025 (2).jpg](https://commons.wikimedia.org/wiki/File:Alvear_Palace_Hotel._11-02-2025_(2).jpg) | Just a Man | CC BY 4.0 |
 | argentina-cataratas-del-iguazu-4-jpg.jpg | [Argentina Cataratas del Iguazu 4.JPG](https://commons.wikimedia.org/wiki/File:Argentina_Cataratas_del_Iguazu_4.JPG) | User: (WT-shared) Whatsinaname at  wts wikivoyage | Public domain |
 | ayia-napa-harbour-cyprus-panoramio-jpg.jpg | [Ayia Napa harbour, Cyprus - panoramio.jpg](https://commons.wikimedia.org/wiki/File:Ayia_Napa_harbour,_Cyprus_-_panoramio.jpg) | Wojciech Biegun | CC BY-SA 3.0 |
+| bai-sao-phu-quoc-tuonglamphotos-jpg.jpg | [Bai-sao-phu-quoc-tuonglamphotos.jpg](https://commons.wikimedia.org/wiki/File:Bai-sao-phu-quoc-tuonglamphotos.jpg) | [//commons.wikimedia.org/wiki/User:Trantuonglam Trantuonglam] | CC BY-SA 4.0 |
 | beaches-of-hersonissos-p1050684-jpg.jpg | [Beaches of Hersonissos P1050684.JPG](https://commons.wikimedia.org/wiki/File:Beaches_of_Hersonissos_P1050684.JPG) | Deror_avi | CC BY-SA 3.0 |
 | brandenburg-gate-brandenburger-tor-berli.jpg | [Brandenburg Gate - Brandenburger Tor - Berlin - Germany - 02.jpg](https://commons.wikimedia.org/wiki/File:Brandenburg_Gate_-_Brandenburger_Tor_-_Berlin_-_Germany_-_02.jpg) | Norbert Nagel | CC BY-SA 3.0 |
+| bucht-von-kotor-panorama-1-jpg.jpg | [Bucht von Kotor - Panorama 1.jpg](https://commons.wikimedia.org/wiki/File:Bucht_von_Kotor_-_Panorama_1.jpg) | Wolfgang Sauber | CC BY-SA 4.0 |
 | budapest-fisherman-s-bastion-20080321-rm.jpg | [Budapest Fisherman's Bastion-20080321-RM-100000.jpg](https://commons.wikimedia.org/wiki/File:Budapest_Fisherman%27s_Bastion-20080321-RM-100000.jpg) | Ermell | CC BY-SA 4.0 |
 | buenos-aires-la-boca-caminito-200807i-jp.jpg | [Buenos Aires - La Boca - Caminito - 200807i.jpg](https://commons.wikimedia.org/wiki/File:Buenos_Aires_-_La_Boca_-_Caminito_-_200807i.jpg) | Luis Argerich from Buenos Aires, Argentina | CC BY 2.0 |
 | cala-d-aiguablava-begur-20180717-113934-.jpg | [Cala-d'Aiguablava-Begur 20180717 113934.jpg](https://commons.wikimedia.org/wiki/File:Cala-d%27Aiguablava-Begur_20180717_113934.jpg) | Myriam Thyes | CC BY-SA 4.0 |
@@ -51,6 +56,7 @@ Feel free to use my photos, but please mentio | CC BY-SA 3.0 |
 
 Feel free to use my photos, but please mentio | CC BY-SA 3.0 |
 | fontaine-trevi-rome-jpg.jpg | [Fontaine Trevi - Rome.jpg](https://commons.wikimedia.org/wiki/File:Fontaine_Trevi_-_Rome.jpg) | Wilfredo Rodríguez (Wilfredor) | CC0 |
+| fort-mogren-budva-montenegro-03-jpg.jpg | [Fort Mogren (Budva, Montenegro) 03.jpg](https://commons.wikimedia.org/wiki/File:Fort_Mogren_(Budva,_Montenegro)_03.jpg) | Milica buha | CC BY-SA 4.0 |
 | four-seasons-hotel-at-ayios-tychonas-jpg.jpg | [Four Seasons Hotel at Ayios Tychonas.jpg](https://commons.wikimedia.org/wiki/File:Four_Seasons_Hotel_at_Ayios_Tychonas.jpg) | Xaris333 | CC BY-SA 3.0 |
 | frauenkirche-and-neues-rathaus-munich-ma.jpg | [Frauenkirche and Neues Rathaus Munich March 2013.JPG](https://commons.wikimedia.org/wiki/File:Frauenkirche_and_Neues_Rathaus_Munich_March_2013.JPG) | Martin Falbisoner | CC BY-SA 3.0 |
 | frauenkirche-munich-march-2013-jpg.jpg | [Frauenkirche Munich March 2013.JPG](https://commons.wikimedia.org/wiki/File:Frauenkirche_Munich_March_2013.JPG) | Martin Falbisoner | CC BY-SA 3.0 |
@@ -80,6 +86,10 @@ Feel free to use my photos, but please mentio | CC BY-SA 3.0 |
 | iguazu-falls-panorama-2009-jpg.jpg | [Iguazu Falls Panorama 2009.jpg](https://commons.wikimedia.org/wiki/File:Iguazu_Falls_Panorama_2009.jpg) | Mariordo (Mario Roberto Durán Ortiz) | CC BY-SA 4.0 |
 | ixia-beach-rhodes-greece-1-jpg.jpg | [Ixia beach Rhodes Greece 1.jpg](https://commons.wikimedia.org/wiki/File:Ixia_beach_Rhodes_Greece_1.jpg) | Norbert Nagel, Mörfelden-Walldorf, Germany | CC BY-SA 3.0 |
 | j37-872-garganta-del-diablo-jpg.jpg | [J37 872 Garganta del Diablo.jpg](https://commons.wikimedia.org/wiki/File:J37_872_Garganta_del_Diablo.jpg) | Falk2 | CC BY-SA 4.0 |
+| jaz-beach-01-jpg.jpg | [Jaz Beach 01.jpg](https://commons.wikimedia.org/wiki/File:Jaz_Beach_01.jpg) | Milica Buha | CC BY-SA 4.0 |
+| jw-marriott-phu-quoc-bai-kem-jpg.jpg | [Jw-marriott-phu-quoc-bai-kem.jpg](https://commons.wikimedia.org/wiki/File:Jw-marriott-phu-quoc-bai-kem.jpg) | Vivu Vietnam | CC BY-SA 4.0 |
+| jw-marriott-shell-pool-phu-quoc-jpg.jpg | [JW Marriott Shell Pool Phu Quoc.jpg](https://commons.wikimedia.org/wiki/File:JW_Marriott_Shell_Pool_Phu_Quoc.jpg) | Vivu Vietnam | CC BY-SA 4.0 |
+| kem-beach-aerial-view-phu-quoc-island-vi.jpg | [Kem Beach aerial view Phu Quoc Island Vietnam.jpg](https://commons.wikimedia.org/wiki/File:Kem_Beach_aerial_view_Phu_Quoc_Island_Vietnam.jpg) | Vivu Vietnam | CC BY-SA 4.0 |
 | kings-court-hotel-and-meating-point-rest.jpg | [Kings Court Hotel and "mEating Point" restaurant - panoramio.jpg](https://commons.wikimedia.org/wiki/File:Kings_Court_Hotel_and_%22mEating_Point%22_restaurant_-_panoramio.jpg) | jlcwalker | CC BY-SA 3.0 |
 | krntner-ring-16-hotel-imperial-jpg.jpg | [Kärntner Ring 16, Hotel Imperial .JPG](https://commons.wikimedia.org/wiki/File:K%C3%A4rntner_Ring_16,_Hotel_Imperial_.JPG) | böhringer friedrich | CC BY-SA 3.0 at |
 | le-meurice-001-jpg.jpg | [Le Meurice 001.jpg](https://commons.wikimedia.org/wiki/File:Le_Meurice_001.jpg) | Arnaud 25 | CC BY-SA 4.0 |
@@ -89,8 +99,11 @@ Feel free to use my photos, but please mentio | CC BY-SA 3.0 |
 | letensk-augustine-hotel-jpg.jpg | [Letenská, Augustine Hotel.jpg](https://commons.wikimedia.org/wiki/File:Letensk%C3%A1,_Augustine_Hotel.jpg) | ŠJů (cs:ŠJů) | CC BY-SA 3.0 |
 | limassol-01-2017-img18-marina-jpg.jpg | [Limassol 01-2017 img18 Marina.jpg](https://commons.wikimedia.org/wiki/File:Limassol_01-2017_img18_Marina.jpg) | A.Savin | FAL |
 | louvre-pyramid-and-cour-napolon-in-paris.jpg | [Louvre Pyramid and Cour Napoléon in Paris, July 2026 03.jpg](https://commons.wikimedia.org/wiki/File:Louvre_Pyramid_and_Cour_Napol%C3%A9on_in_Paris,_July_2026_03.jpg) | Dev Jadiya | CC BY-SA 4.0 |
+| marina-of-budva-1-jpg.jpg | [Marina of Budva (1).jpg](https://commons.wikimedia.org/wiki/File:Marina_of_Budva_(1).jpg) | Radosław Botev | CC BY 3.0 pl |
 | mercure-hotel-budapest-02-jpg.jpg | [Mercure Hotel Budapest 02.JPG](https://commons.wikimedia.org/wiki/File:Mercure_Hotel_Budapest_02.JPG) | BKP | CC BY-SA 3.0 |
 | mercure-hotel-budapest-jpg.jpg | [Mercure Hotel budapest.jpg](https://commons.wikimedia.org/wiki/File:Mercure_Hotel_budapest.jpg) | Davidi Vardi | CC BY-SA 4.0 |
+| montenegro-becici-beach-jpg.jpg | [Montenegro Becici beach.jpg](https://commons.wikimedia.org/wiki/File:Montenegro_Becici_beach.jpg) | Liilia Moroz | CC0 |
+| montenegro-hotel-splendid-becici-2-jpg.jpg | [Montenegro Hotel Splendid Becici 2.jpg](https://commons.wikimedia.org/wiki/File:Montenegro_Hotel_Splendid_Becici_2.jpg) | Bjoertvedt | CC BY-SA 3.0 |
 | na-po-hotel-axa-a-dm-u-hjk-jpg.jpg | [Na poříčí, hotel AXA a dům U Hájků.jpg](https://commons.wikimedia.org/wiki/File:Na_po%C5%99%C3%AD%C4%8D%C3%AD,_hotel_AXA_a_d%C5%AFm_U_H%C3%A1jk%C5%AF.jpg) | ŠJů (cs:ŠJů) | CC BY-SA 3.0 |
 | negresco-in-nizza-by-night-2014-jpg.jpg | [Negresco in Nizza by night 2014.jpg](https://commons.wikimedia.org/wiki/File:Negresco_in_Nizza_by_night_2014.jpg) | This Photo was taken by Wolfgang Moroder.  
 
@@ -121,9 +134,14 @@ Feel free to use my photos, but please mentio | CC BY-SA 3.0 |
 | spa-blue-palace-panoramio-jpg.jpg | [SPA Blue Palace - panoramio.jpg](https://commons.wikimedia.org/wiki/File:SPA_Blue_Palace_-_panoramio.jpg) | Mietek Ł | CC BY-SA 3.0 |
 | spanish-steps-2014-jpg.jpg | [Spanish Steps 2014.jpg](https://commons.wikimedia.org/wiki/File:Spanish_Steps_2014.jpg) | Perituss | CC0 |
 | spanish-steps-rome-ank-kumar-03-jpg.jpg | [Spanish Steps, Rome (Ank Kumar) 03.jpg](https://commons.wikimedia.org/wiki/File:Spanish_Steps,_Rome_(Ank_Kumar)_03.jpg) | Ank Kumar | CC BY-SA 4.0 |
+| splendid-hotel-becici-jpg.jpg | [Splendid Hotel, Becici.jpg](https://commons.wikimedia.org/wiki/File:Splendid_Hotel,_Becici.jpg) | Bratislav | Public domain |
+| star-beach-bi-sao-jpg.jpg | [Star Beach (Bãi Sao).jpg](https://commons.wikimedia.org/wiki/File:Star_Beach_(B%C3%A3i_Sao).jpg) | Vnecofriendly | CC BY-SA 4.0 |
 | sunbeds-with-umbrellas-ixia-beach-rodos-.jpg | [Sunbeds with Umbrellas Ixia Beach Rodos Palace Hotel Ialysos Rhodes 14 August 2025.jpg](https://commons.wikimedia.org/wiki/File:Sunbeds_with_Umbrellas_Ixia_Beach_Rodos_Palace_Hotel_Ialysos_Rhodes_14_August_2025.jpg) | Pjotr Mahhonin | CC BY-SA 4.0 |
+| sunset-on-the-long-beach-in-phu-quoc-isl.jpg | [Sunset on the Long Beach in Phu Quoc Island, Vietnam, 5 March 2019.jpg](https://commons.wikimedia.org/wiki/File:Sunset_on_the_Long_Beach_in_Phu_Quoc_Island,_Vietnam,_5_March_2019.jpg) | Alexey Komarov | CC BY-SA 4.0 |
+| sveti-stefan-05-jpg.jpg | [Sveti Stefan (05).jpg](https://commons.wikimedia.org/wiki/File:Sveti_Stefan_(05).jpg) | Marcin Konsek | CC BY-SA 4.0 |
 | szchenyi-chain-bridge-june-2013-jpg.jpg | [Széchenyi Chain Bridge, June 2013.jpg](https://commons.wikimedia.org/wiki/File:Sz%C3%A9chenyi_Chain_Bridge,_June_2013.jpg) | Frank Schulenburg | CC BY-SA 3.0 |
 | teatro-coln-buenos-aires-01-jpg.jpg | [Teatro Colón, Buenos Aires 01.jpg](https://commons.wikimedia.org/wiki/File:Teatro_Col%C3%B3n,_Buenos_Aires_01.jpg) | Bernard Gagnon | CC BY-SA 4.0 |
 | tossa-de-mar-gran-hotel-reymar-jpg.jpg | [Tossa de Mar, Gran Hotel Reymar.jpg](https://commons.wikimedia.org/wiki/File:Tossa_de_Mar,_Gran_Hotel_Reymar.jpg) | Karsten Ratzke | CC0 |
+| view-of-kotor-bay-and-old-town-jpg.jpg | [View of Kotor bay and old town.jpg](https://commons.wikimedia.org/wiki/File:View_of_Kotor_bay_and_old_town.jpg) | Jaakko Luttinen | CC BY-SA 4.0 |
 | viktualienmarkt-mnchen-mit-maibaum-2022-.jpg | [Viktualienmarkt München mit Maibaum 2022-11-12.jpg](https://commons.wikimedia.org/wiki/File:Viktualienmarkt_M%C3%BCnchen_mit_Maibaum_2022-11-12.jpg) | Strubbl | CC BY-SA 4.0 |
 | westminster-nice-b6-drone-3-jpg.jpg | [Westminster-nice-b6-drone-3.jpg](https://commons.wikimedia.org/wiki/File:Westminster-nice-b6-drone-3.jpg) | Opradier | CC BY-SA 4.0 |

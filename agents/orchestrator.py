@@ -80,6 +80,7 @@ def criteria_from_context(state: SessionState) -> tuple[SearchCriteria, bool]:
         adults=ctx.adults or 0,
         children_ages=tuple(ctx.children_ages),
         budget_kzt=ctx.budget_kzt or 0,                   # 0 = no budget given: options across price segments
+        budget_min_kzt=ctx.budget_min_kzt or 0,
         meal_plan=ctx.meal_plan,
         stars_min=ctx.stars_min,
         preferences=tuple(ctx.preferences),
@@ -148,9 +149,10 @@ class AltolitePipeline:
         slots = advisor.sanitize(extraction.slots, sig, today)
         merged = apply_extraction(state.context, slots, today=today)
         issues = [*extraction.issues, *merged.issues]
-        ctx = advisor.apply_signals(merged.context, sig, ext_destination=slots.destination_country, ext_check_in=slots.check_in, today=today)
+        ctx = advisor.apply_signals(merged.context, sig, ext_destination=slots.destination_country, ext_check_in=slots.check_in, today=today,
+                                ext_budget=slots.budget_kzt)
         ctx = self._month_to_date(ctx, sig, today)
-        ctx, assumptions = self._assume_defaults(state, ctx, today, lang)
+        ctx, assumptions = self._assume_defaults(state, ctx, today, lang, asked_question=bool(sig.question))
 
         blocking = ctx.blocking_missing_fields()
         searching = not blocking
@@ -185,7 +187,7 @@ class AltolitePipeline:
     def _probe(self, today: date):
         """Cheapest indicative package for a country and the party/dates known so far (None when not enough is known)."""
 
-        def probe(country: str, ctx: TravelContext) -> Optional[int]:
+        def probe(country: str, ctx: TravelContext, city: Optional[str] = None) -> Optional[int]:
             if not ctx.adults or (ctx.children and len(ctx.children_ages) < ctx.children):
                 return None
             check_in = ctx.check_in
@@ -194,7 +196,7 @@ class AltolitePipeline:
             if check_in is None:
                 return None
             c = SearchCriteria(country=country, origin=ctx.departure_city or "Astana", check_in=check_in, nights=ctx.nights or 7,
-                               adults=ctx.adults, children_ages=tuple(ctx.children_ages), budget_kzt=0)
+                               adults=ctx.adults, children_ages=tuple(ctx.children_ages), budget_kzt=0, city=city)
             return self.optimizer.cheapest_package(c)
 
         return probe
@@ -213,10 +215,11 @@ class AltolitePipeline:
             return ctx
         return ctx.model_copy(update={"check_in": self._mid_month(sig.months[0], today), "date_is_approx": True})
 
-    def _assume_defaults(self, state: SessionState, ctx: TravelContext, today: date, lang: Lang) -> tuple[TravelContext, list[str]]:
+    def _assume_defaults(self, state: SessionState, ctx: TravelContext, today: date, lang: Lang,
+                         asked_question: bool = False) -> tuple[TravelContext, list[str]]:
         """Loop guard: a turn that adds nothing new after a question-only turn is answered with sensible assumptions, not the same question."""
         blocking = ctx.blocking_missing_fields()
-        stuck = (state.clarify_rounds >= 1 and blocking
+        stuck = (not asked_question and state.clarify_rounds >= 1 and blocking
                  and set(blocking) == (set(state.last_missing) - {"budget_kzt"}))
         if not stuck:
             return ctx, []
@@ -291,10 +294,10 @@ class AltolitePipeline:
         meal = advisor.meal_reality_note(ctx, lang)
         if meal:
             notes.append(meal)
-        if ctx.destination_country == "Vietnam" and ctx.destination_city == "Phu Quoc":
-            notes.append("Phu Quoc is not in the automatic catalogue yet: the options above are in Da Nang, and a manager can pick Phu Quoc hotels by hand."
-                         if en else "Фукуок әзірге автоматты каталогта жоқ: жоғарыда Дананг қонақ үйлері көрсетілген, ал Фукуок қонақ үйлерін менеджер қолмен таңдайды."
-                         if kk else "Фукуок пока не входит в автоматический каталог: показаны отели Дананга, а отели Фукуока менеджер подберёт вручную.")
+        if ctx.destination_country == "Vietnam" and ctx.destination_city == "Nha Trang":
+            notes.append("Nha Trang is not in the automatic catalogue yet: the options above are in Da Nang and Phu Quoc, and a manager can pick Nha Trang hotels by hand."
+                         if en else "Нячанг әзірге автоматты каталогта жоқ: жоғарыда Дананг пен Фукуок қонақ үйлері көрсетілген, ал Нячанг қонақ үйлерін менеджер қолмен таңдайды."
+                         if kk else "Нячанг пока не входит в автоматический каталог: показаны отели Дананга и Фукуока, а отели Нячанга менеджер подберёт вручную.")
         return notes
 
     @staticmethod

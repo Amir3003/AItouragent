@@ -707,7 +707,7 @@ const COUNTRY_KK = {
   Turkey: 'Түркия', Egypt: 'Мысыр', UAE: 'БАӘ', Thailand: 'Тайланд', Maldives: 'Мальдив аралдары', Vietnam: 'Вьетнам',
   Georgia: 'Грузия', 'Sri Lanka': 'Шри-Ланка', Indonesia: 'Индонезия', Spain: 'Испания',
   Argentina: 'Аргентина', Italy: 'Италия', France: 'Франция', Greece: 'Грекия', Czechia: 'Чехия', Hungary: 'Венгрия',
-  Cyprus: 'Кипр', Germany: 'Германия', Austria: 'Австрия', Europe: 'Еуропа',
+  Cyprus: 'Кипр', Germany: 'Германия', Austria: 'Австрия', Montenegro: 'Черногория', Europe: 'Еуропа',
 };
 const RESORT_KK = {
   'Antalya / Belek': 'Анталия / Белек', 'Sharm El Sheikh': 'Шарм-эль-Шейх', Dubai: 'Дубай', Phuket: 'Пхукет',
@@ -716,6 +716,7 @@ const RESORT_KK = {
   'Buenos Aires': 'Буэнос-Айрес', Iguazu: 'Игуасу', 'Costa Brava': 'Коста-Брава', Rome: 'Рим', Rimini: 'Римини',
   Paris: 'Париж', Nice: 'Ницца', Crete: 'Крит', Rhodes: 'Родос', Prague: 'Прага', Budapest: 'Будапешт',
   'Ayia Napa': 'Айя-Напа', Limassol: 'Лимассол', Munich: 'Мюнхен', Berlin: 'Берлин', Vienna: 'Вена',
+  Budva: 'Будва', Becici: 'Бечичи', Kotor: 'Котор', 'Phu Quoc': 'Фукуок',
 };
 const CITY_KK = {
   Astana: 'Астана', Almaty: 'Алматы', Shymkent: 'Шымкент', Aktau: 'Ақтау', Aktobe: 'Ақтөбе', Karaganda: 'Қарағанды',
@@ -723,6 +724,7 @@ const CITY_KK = {
   'Da Nang': 'Дананг', Batumi: 'Батуми', Colombo: 'Коломбо', 'Bali (Denpasar)': 'Бали (Денпасар)', Barcelona: 'Барселона',
   'Buenos Aires': 'Буэнос-Айрес', Rome: 'Рим', Paris: 'Париж', Heraklion: 'Ираклион', Prague: 'Прага', Budapest: 'Будапешт',
   Larnaca: 'Ларнака', Munich: 'Мюнхен', Berlin: 'Берлин', Vienna: 'Вена', Nice: 'Ницца', Rimini: 'Римини', Rhodes: 'Родос',
+  Tivat: 'Тиват', 'Phu Quoc': 'Фукуок',
 };
 const AMENITY_KK_HOTEL = {
   'Private Beach': 'Жеке жағажай', 'Sandy Beach': 'Құмды жағажай', 'Beachfront (First Line)': 'Бірінші жағалау сызығы',

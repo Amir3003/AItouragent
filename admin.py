@@ -345,9 +345,12 @@ def build_admin_router(settings, signer_holder: dict[str, Any]) -> APIRouter:
         rows = await run_in_threadpool(d.list_leads)
         stats = await run_in_threadpool(d.lead_stats)
         counts = await run_in_threadpool(d.document_counts)
+        chats = await run_in_threadpool(d.lead_chat_counts)
         operators = await run_in_threadpool(operators_of, request)
-        return {"stats": stats, "operators": [crm_docs.operator_view(o) for o in operators],
-                "leads": [present_lead(r, rate(), operators, counts.get(int(r["id"]), 0)) for r in rows]}
+        leads_out = [present_lead(r, rate(), operators, counts.get(int(r["id"]), 0)) for r in rows]
+        for item in leads_out:
+            item["chat_count"] = chats.get(int(item["id"]), 0)
+        return {"stats": stats, "operators": [crm_docs.operator_view(o) for o in operators], "leads": leads_out}
 
     @guarded.patch("/leads/{lead_id}")
     async def patch_lead(lead_id: int, body: LeadPatch, request: Request) -> dict[str, Any]:
@@ -370,6 +373,39 @@ def build_admin_router(settings, signer_holder: dict[str, Any]) -> APIRouter:
         if not await run_in_threadpool(db(request).delete_lead, lead_id):
             raise HTTPException(status_code=404, detail="Lead not found.")
         return {"status": "ok", "stats": await run_in_threadpool(db(request).lead_stats)}
+
+    # ── AI chat history ──────────────────────────────────────────────────────
+    def chat_view(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{"id": r["id"], "role": r["role"], "content": r["content"], "created_at": r["created_at"],
+                 "state": (r.get("meta") or {}).get("state"), "hotels": (r.get("meta") or {}).get("hotels") or []} for r in rows]
+
+    @guarded.get("/leads/{lead_id}/chat")
+    async def lead_chat(lead_id: int, request: Request) -> dict[str, Any]:
+        await run_in_threadpool(one_lead, request, lead_id)
+        rows = await run_in_threadpool(db(request).lead_chat, lead_id)
+        return {"lead_id": lead_id, "count": len(rows), "messages": chat_view(rows)}
+
+    @guarded.get("/sessions")
+    async def chat_sessions(request: Request, filter: str = "all", q: str = "") -> dict[str, Any]:
+        with_lead = {"with_lead": True, "without_lead": False}.get(filter)
+        rows = await run_in_threadpool(lambda: db(request).chat_sessions(with_lead=with_lead, query=q[:100]))
+        return {"sessions": rows, "count": len(rows)}
+
+    @guarded.get("/sessions/{session_id}/chat")
+    async def session_chat(session_id: str, request: Request) -> dict[str, Any]:
+        rows = await run_in_threadpool(db(request).session_chat, session_id)
+        if not rows:
+            raise HTTPException(status_code=404, detail="Dialogue not found.")
+        lead_id = next((r["lead_id"] for r in rows if r.get("lead_id") is not None), None)
+        return {"session_id": session_id, "lead_id": lead_id, "count": len(rows), "messages": chat_view(rows)}
+
+    @guarded.delete("/sessions/{session_id}")
+    async def delete_session_chat(session_id: str, request: Request) -> dict[str, Any]:
+        deleted = await run_in_threadpool(db(request).delete_chat_session, session_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Dialogue not found.")
+        logger.info("admin_chat_deleted messages=%s", deleted)
+        return {"status": "ok", "deleted": deleted}
 
     # ── agent cabinet: passport scans, ZIP, contract ─────────────────────────
     @guarded.get("/leads/{lead_id}/documents")

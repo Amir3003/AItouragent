@@ -25,7 +25,7 @@
   const IATA = { Astana: 'NQZ', Almaty: 'ALA', Shymkent: 'CIT', Aktau: 'SCO', Aktobe: 'AKX', Karaganda: 'KGF' };
   const statusLabel = (id) => (STATUSES.find((s) => s.id === id) || STATUSES[0]).label;
 
-  const state = { leads: [], stats: null, status: 'all', grade: 'all', q: '', hotels: [], hotelQ: '', rates: null, loadedCatalog: false, operators: [], agency: null, openAgent: new Set(), docs: {} };
+  const state = { leads: [], stats: null, status: 'all', grade: 'all', q: '', hotels: [], hotelQ: '', rates: null, loadedCatalog: false, operators: [], agency: null, openAgent: new Set(), docs: {}, openChat: new Set(), chats: {}, sessions: [], chatFilter: 'all', chatQ: '', loadedChats: false, openSess: new Set() };
 
   // ── API ──────────────────────────────────────────────────────────────────
   class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -95,7 +95,9 @@
     const name = tab.dataset.tab;
     $('#panel-leads').hidden = name !== 'leads';
     $('#panel-catalog').hidden = name !== 'catalog';
+    $('#panel-chats').hidden = name !== 'chats';
     if (name === 'catalog' && !state.loadedCatalog) loadCatalog();
+    if (name === 'chats') loadSessions();
   }));
 
   // ── custom dropdown ──────────────────────────────────────────────────────
@@ -194,6 +196,7 @@
         ${l.passport_warning ? `<div class="alert">${icon('i-alert')}<span>Загранпаспорт действует меньше 6 месяцев после возвращения${l.passport_notes ? ` — ${esc(l.passport_notes)}` : ''}. Нужно уточнить документы.</span></div>` : ''}
         ${l.comment ? `<div class="comment"><b>Комментарий клиента:</b> ${esc(l.comment)}</div>` : ''}
         ${agentHtml(l)}
+        ${chatSectionHtml(l)}
         <div class="note-block">
           <label class="field"><span class="field-label">Заметка менеджера</span>
             <textarea maxlength="2000" data-note placeholder="Например: созвонились, ждём ответ по датам">${esc(l.manager_note || '')}</textarea></label>
@@ -473,6 +476,113 @@
       } catch (ex) { fail(ex); }
     }
     if (done) { toast(done === 1 ? 'Файл загружен' : `Загружено файлов: ${done}`); await loadDocs(id, card); }
+  });
+
+  // ── AI chat history: inside a lead card and in the «Диалоги с ИИ» tab ─────
+  const roleLabel = (r) => (r === 'user' ? 'Клиент' : 'Lanvek AI');
+  function chatLogHtml(messages) {
+    if (!messages || !messages.length) return '<p class="muted small">Сообщений нет.</p>';
+    return `<div class="chat-log">${messages.map((m) => `
+      <div class="bubble ${m.role === 'user' ? 'user' : 'bot'}">
+        <div class="bubble-meta"><b>${esc(roleLabel(m.role))}</b><span>${esc(ruDateTime(m.created_at))}</span></div>
+        <div class="bubble-text">${esc(m.content)}</div>
+        ${(m.hotels || []).length ? `<div class="bubble-hotels">Показаны отели: ${m.hotels.map(esc).join(', ')}</div>` : ''}
+      </div>`).join('')}</div>`;
+  }
+  function chatSectionHtml(l) {
+    const n = l.chat_count || 0;
+    const open = state.openChat.has(l.id);
+    return `
+      <section class="agent chat-history${open ? ' open' : ''}" data-chat-section>
+        <button class="agent-toggle" type="button" aria-expanded="${open}" data-chat-toggle>
+          <span class="agent-title">${icon('i-file')}<b>История чата</b><small>${n ? `сообщений: ${n}` : 'переписка не сохранена'}</small></span>${icon('i-chevron')}
+        </button>
+        <div class="agent-body" data-chat-body ${open ? '' : 'hidden'}>${open && state.chats[l.id] ? chatLogHtml(state.chats[l.id]) : ''}</div>
+      </section>`;
+  }
+
+  $('#leads-list').addEventListener('click', async (e) => {
+    const toggle = e.target.closest('[data-chat-toggle]'); if (!toggle) return;
+    const card = toggle.closest('.lead'); const id = Number(card.dataset.id);
+    const open = !state.openChat.has(id);
+    open ? state.openChat.add(id) : state.openChat.delete(id);
+    const section = $('[data-chat-section]', card); section.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    const body = $('[data-chat-body]', card); body.hidden = !open;
+    if (open) {
+      body.innerHTML = '<p class="muted small">Загрузка…</p>';
+      try {
+        const res = await api(`/api/admin/leads/${id}/chat`);
+        state.chats[id] = res.messages; body.innerHTML = chatLogHtml(res.messages);
+      } catch (ex) { fail(ex); body.innerHTML = '<p class="muted small">Не удалось загрузить переписку.</p>'; }
+    }
+  });
+
+  const CHAT_FILTERS = [{ id: 'all', label: 'Все' }, { id: 'with_lead', label: 'С заявкой' }, { id: 'without_lead', label: 'Без заявки' }];
+  async function loadSessions() {
+    try {
+      const params = new URLSearchParams({ filter: state.chatFilter, q: state.chatQ });
+      const data = await api(`/api/admin/sessions?${params}`);
+      state.sessions = data.sessions; state.loadedChats = true; renderSessions();
+    } catch (ex) { fail(ex); }
+  }
+  function renderSessions() {
+    $('#chat-filter').innerHTML = CHAT_FILTERS.map((f) => `<button class="pill${state.chatFilter === f.id ? ' active' : ''}" type="button" data-chat-filter="${f.id}" aria-pressed="${state.chatFilter === f.id}">${f.label}</button>`).join('');
+    const items = state.sessions;
+    $('#chats-list').innerHTML = items.length ? items.map(sessionHtml).join('')
+      : '<div class="card empty">Диалогов по выбранным условиям нет.</div>';
+  }
+  function sessionHtml(s) {
+    const open = state.openSess.has(s.session_id);
+    const badge = s.lead_id ? `<span class="chip chip-hot">Заявка № ${esc(s.lead_id)}</span>` : '<span class="chip chip-none">Без заявки</span>';
+    return `
+      <article class="card lead sess" data-sid="${esc(s.session_id)}">
+        <div class="lead-top">
+          <div class="lead-who">
+            <div class="lead-name">${badge} <small class="muted">${esc(s.session_id.slice(0, 8))}…</small></div>
+            <div class="lead-meta">${esc(ruDateTime(s.started_at))} — ${esc(ruDateTime(s.last_at))} · сообщений: ${esc(s.messages)}</div>
+            <div class="sess-preview">${esc(s.preview || '—')}</div>
+          </div>
+        </div>
+        <div class="lead-actions">
+          <button class="btn btn-ghost grow" type="button" data-sess-open aria-expanded="${open}">${icon('i-chevron')}<span>${open ? 'Скрыть переписку' : 'Показать переписку'}</span></button>
+          <button class="btn btn-danger" type="button" data-sess-delete>${icon('i-trash')}<span>Удалить</span></button>
+        </div>
+        <div class="sess-log" data-sess-log ${open ? '' : 'hidden'}>${open && state.chats[s.session_id] ? chatLogHtml(state.chats[s.session_id]) : ''}</div>
+      </article>`;
+  }
+  $('#chat-filter').addEventListener('click', (e) => { const b = e.target.closest('[data-chat-filter]'); if (b) { state.chatFilter = b.dataset.chatFilter; loadSessions(); } });
+  let chatSearchTimer = null;
+  $('#chat-search').addEventListener('input', (e) => { state.chatQ = e.target.value.trim(); clearTimeout(chatSearchTimer); chatSearchTimer = setTimeout(loadSessions, 250); });
+  $('#chats-list').addEventListener('click', async (e) => {
+    const card = e.target.closest('.sess'); if (!card) return;
+    const sid = card.dataset.sid;
+    const openBtn = e.target.closest('[data-sess-open]');
+    if (openBtn) {
+      const open = !state.openSess.has(sid);
+      open ? state.openSess.add(sid) : state.openSess.delete(sid);
+      const log = $('[data-sess-log]', card); log.hidden = !open;
+      openBtn.setAttribute('aria-expanded', String(open)); $('span', openBtn).textContent = open ? 'Скрыть переписку' : 'Показать переписку';
+      if (open) {
+        log.innerHTML = '<p class="muted small">Загрузка…</p>';
+        try { const res = await api(`/api/admin/sessions/${encodeURIComponent(sid)}/chat`); state.chats[sid] = res.messages; log.innerHTML = chatLogHtml(res.messages); }
+        catch (ex) { fail(ex); log.innerHTML = '<p class="muted small">Не удалось загрузить переписку.</p>'; }
+      }
+      return;
+    }
+    const del = e.target.closest('[data-sess-delete]');
+    if (del) {
+      if (!del.classList.contains('confirm')) {
+        del.classList.add('confirm'); del.querySelector('span').textContent = 'Точно удалить?';
+        setTimeout(() => { del.classList.remove('confirm'); const sp = del.querySelector('span'); if (sp) sp.textContent = 'Удалить'; }, 4000);
+        return;
+      }
+      try {
+        await api(`/api/admin/sessions/${encodeURIComponent(sid)}`, { method: 'DELETE' });
+        state.sessions = state.sessions.filter((x) => x.session_id !== sid); state.openSess.delete(sid); delete state.chats[sid];
+        renderSessions(); toast('Диалог удалён');
+      } catch (ex) { fail(ex); }
+    }
   });
 
   // ── rates & hotels ───────────────────────────────────────────────────────

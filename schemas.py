@@ -23,20 +23,20 @@ SUPPORTED_COUNTRIES: tuple[str, ...] = (
     "Turkey", "Egypt", "UAE", "Thailand", "Maldives",
     "Vietnam", "Georgia", "Sri Lanka", "Indonesia", "Spain",
     "Argentina", "Italy", "France", "Greece", "Czechia",
-    "Hungary", "Cyprus", "Germany", "Austria",
+    "Hungary", "Cyprus", "Germany", "Austria", "Montenegro",
 )
 # Group request "Europe": the optimizer compares these catalogue countries and shows a balanced selection.
 EUROPE_COUNTRIES: tuple[str, ...] = (
-    "Spain", "Italy", "France", "Greece", "Czechia", "Hungary", "Cyprus", "Germany", "Austria",
+    "Spain", "Italy", "France", "Greece", "Czechia", "Hungary", "Cyprus", "Germany", "Austria", "Montenegro",
 )
 REGION_COUNTRIES: dict[str, tuple[str, ...]] = {"Europe": EUROPE_COUNTRIES}
 # What a client may ask for as a destination: a single country or a whole region.
 SEARCH_DESTINATIONS: tuple[str, ...] = (*SUPPORTED_COUNTRIES, *REGION_COUNTRIES)
-# Catalogue destinations (a country, or a resort group inside a country such as Spain: Barcelona and Costa Brava).
-CATALOG_DESTINATIONS = 20
-# Citizens of Kazakhstan: Argentina is visa-free (up to 30 days); the Schengen states and Cyprus need a visa.
+# Catalogue destinations (a country, or a resort group inside a country: Spain has Barcelona and Costa Brava, Vietnam has Da Nang and Phu Quoc).
+CATALOG_DESTINATIONS = 22
+# Citizens of Kazakhstan: Argentina and Montenegro are visa-free (up to 30 days); the Schengen states and Cyprus need a visa.
 VISA_FREE_COUNTRIES: tuple[str, ...] = ("Turkey", "Egypt", "UAE", "Thailand", "Maldives", "Vietnam", "Georgia",
-                                        "Sri Lanka", "Indonesia", "Argentina")
+                                        "Sri Lanka", "Indonesia", "Argentina", "Montenegro")
 SCHENGEN_COUNTRIES: tuple[str, ...] = ("Spain", "Italy", "France", "Greece", "Czechia", "Hungary", "Germany", "Austria")
 
 
@@ -253,6 +253,7 @@ class ExtractedTravelSlots(BaseModel):
     children: Optional[int] = Field(default=None, ge=0, le=50)
     children_ages: Optional[list[int]] = Field(default=None, max_length=50)
     budget_kzt: Optional[int] = Field(default=None, gt=0, le=10**11)
+    budget_min_kzt: Optional[int] = Field(default=None, gt=0, le=10**11)     # lower bound of a budget corridor ("3–4 млн")
     meal_plan: Optional[MealPlan] = None
     stars_min: Optional[Literal[3, 4, 5]] = None
     preferences: list[PreferenceTag] = Field(default_factory=list, max_length=10)
@@ -328,7 +329,10 @@ class TravelContext(BaseModel):
     adults: Optional[int] = Field(default=None, ge=1, le=MAX_ADULTS)
     children: int = Field(default=0, ge=0, le=MAX_CHILDREN)
     children_ages: list[int] = Field(default_factory=list, max_length=MAX_CHILDREN)
-    budget_kzt: Optional[int] = Field(default=None, gt=0, le=10**10)
+    budget_kzt: Optional[int] = Field(default=None, gt=0, le=10**10)            # the upper bound (the whole party)
+    budget_min_kzt: Optional[int] = Field(default=None, gt=0, le=10**10)        # the lower bound of a corridor, if one was given
+    budget_per_person: bool = False                                              # "3 млн на человека": converted once the party is known
+    budget_each_kzt: Optional[int] = Field(default=None, gt=0, le=10**10)       # the per-person amount that was converted
     meal_plan: Optional[MealPlan] = None
     stars_min: Optional[Literal[3, 4, 5]] = None
     preferences: list[PreferenceTag] = Field(default_factory=list, max_length=10)

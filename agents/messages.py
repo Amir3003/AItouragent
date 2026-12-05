@@ -5,18 +5,18 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from schemas import CATALOG_DESTINATIONS, SUPPORTED_COUNTRIES
+from schemas import SUPPORTED_COUNTRIES
 
 COUNTRY_NAMES: dict[str, dict[str, str]] = {
     "ru": {"Turkey": "Турция", "Egypt": "Египет", "UAE": "ОАЭ", "Thailand": "Таиланд", "Maldives": "Мальдивы",
            "Vietnam": "Вьетнам", "Georgia": "Грузия", "Sri Lanka": "Шри-Ланка", "Indonesia": "Индонезия", "Spain": "Испания",
            "Argentina": "Аргентина", "Italy": "Италия", "France": "Франция", "Greece": "Греция", "Czechia": "Чехия",
-           "Hungary": "Венгрия", "Cyprus": "Кипр", "Germany": "Германия", "Austria": "Австрия", "Europe": "Европа"},
+           "Hungary": "Венгрия", "Cyprus": "Кипр", "Germany": "Германия", "Austria": "Австрия", "Montenegro": "Черногория", "Europe": "Европа"},
     "en": {**{c: c for c in SUPPORTED_COUNTRIES}, "Europe": "Europe"},
     "kk": {"Turkey": "Түркия", "Egypt": "Мысыр", "UAE": "БАӘ", "Thailand": "Тайланд", "Maldives": "Мальдив",
            "Vietnam": "Вьетнам", "Georgia": "Грузия", "Sri Lanka": "Шри-Ланка", "Indonesia": "Индонезия", "Spain": "Испания",
            "Argentina": "Аргентина", "Italy": "Италия", "France": "Франция", "Greece": "Грекия", "Czechia": "Чехия",
-           "Hungary": "Венгрия", "Cyprus": "Кипр", "Germany": "Германия", "Austria": "Австрия", "Europe": "Еуропа"},
+           "Hungary": "Венгрия", "Cyprus": "Кипр", "Germany": "Германия", "Austria": "Австрия", "Montenegro": "Черногория", "Europe": "Еуропа"},
 }
 CITY_NAMES: dict[str, dict[str, str]] = {
     "ru": {"Astana": "Астана", "Almaty": "Алматы", "Shymkent": "Шымкент", "Aktau": "Актау", "Aktobe": "Актобе",
@@ -63,7 +63,7 @@ T: dict[str, dict[str, str]] = {
         "ask_missing": "Чтобы подобрать варианты, уточните, пожалуйста: {items}. Например: «Дубай, с 20 января на 7 ночей, 2 взрослых, бюджет 1,5 млн ₸».",
         "ask_children_ages": "Укажите, пожалуйста, возраст каждого ребёнка ({n}) — от этого зависят стоимость перелёта и размещения.",
         "ask_destination": "Какое направление рассмотрим? Доступно: {list}.",
-        "unsupported_destination": f"К сожалению, направления «{{name}}» в онлайн-каталоге пока нет: сейчас в нём {CATALOG_DESTINATIONS} популярных направлений в {len(SUPPORTED_COUNTRIES)} странах — {{list}}. Что могу предложить: 1) передать запрос менеджеру агентства для индивидуального расчёта; 2) показать лучшие похожие варианты из доступных стран под ваш бюджет и сезон. Скажите, как вам удобнее.",
+        "unsupported_destination": f"К сожалению, направления «{{name}}» в онлайн-каталоге пока нет: сейчас в нём {len(SUPPORTED_COUNTRIES)} популярных направлений (стран) — {{list}}. Что могу предложить: 1) передать запрос менеджеру агентства для индивидуального расчёта; 2) показать лучшие похожие варианты из доступных стран под ваш бюджет и сезон. Скажите, как вам удобнее.",
         "unsupported_departure": "Вылет из «{name}» пока недоступен. Доступные города вылета: Астана, Алматы, Шымкент, Актау, Актобе, Караганда.",
         "date_past": "Дата {date} уже прошла — укажите, пожалуйста, будущую дату вылета.",
         "date_too_far": "Дата {date} слишком далеко (поиск доступен на {days} дней вперёд). Укажите ближайшую дату.",
@@ -78,6 +78,7 @@ T: dict[str, dict[str, str]] = {
         "invalid_generic": "Не удалось распознать значение поля «{field}».",
         "budget_mismatch": "На {nights} ночей в направлении «{country}» для {guests} гостей самый доступный пакет (перелёт + отель) начинается от {min} ₸ (~${usd}) — {hotel}. Ваш бюджет: {budget} ₸. Увеличьте бюджет, сократите срок или выберите другое направление.",
         "complete_head": "Подборка готова — нашли {options} в рамках бюджета до {budget} ₸:",
+        "complete_head_range": "Подборка готова — нашли {options} в вашей вилке бюджета {budget} ₸ (сначала те, что попадают в диапазон):",
         "complete_head_open": "Подборка готова. Бюджет вы не называли, поэтому показываю варианты в разных ценовых сегментах:",
         "segment_optimal": "Оптимальный",
         "segment_comfort": "Комфорт",
@@ -107,7 +108,7 @@ T: dict[str, dict[str, str]] = {
         "ask_missing": "To find options, please tell me: {items}. For example: \"Dubai from Jan 20 for 7 nights, 2 adults, budget 1.5M KZT\".",
         "ask_children_ages": "Please tell me the age of each child ({n}) — flight and room pricing depends on it.",
         "ask_destination": "Which destination should we consider? Available: {list}.",
-        "unsupported_destination": f"Unfortunately \"{{name}}\" is not in our online catalogue yet: it currently covers {CATALOG_DESTINATIONS} popular destinations in {len(SUPPORTED_COUNTRIES)} countries — {{list}}. Here is what I can do: 1) pass your request to an agency manager for an individual quote; 2) show the best similar options from the available countries for your budget and season. Tell me which you prefer.",
+        "unsupported_destination": f"Unfortunately \"{{name}}\" is not in our online catalogue yet: it currently covers {len(SUPPORTED_COUNTRIES)} popular destinations (countries) — {{list}}. Here is what I can do: 1) pass your request to an agency manager for an individual quote; 2) show the best similar options from the available countries for your budget and season. Tell me which you prefer.",
         "unsupported_departure": "Departures from \"{name}\" aren't available yet. Departure cities: Astana, Almaty, Shymkent, Aktau, Aktobe, Karaganda.",
         "date_past": "{date} is in the past — please give a future departure date.",
         "date_too_far": "{date} is too far ahead (search covers {days} days). Please choose a nearer date.",
@@ -122,6 +123,7 @@ T: dict[str, dict[str, str]] = {
         "invalid_generic": "Could not recognise the value for \"{field}\".",
         "budget_mismatch": "For {nights} nights in {country} for {guests} guests the most affordable package (flight + hotel) starts at {min} KZT (~${usd}) — {hotel}. Your budget is {budget} KZT. Please raise the budget, shorten the stay or pick another destination.",
         "complete_head": "Your selection is ready — found {options} within your budget of up to {budget} KZT:",
+        "complete_head_range": "Your selection is ready — found {options} within your budget corridor of {budget} KZT (those inside the range come first):",
         "complete_head_open": "Your selection is ready. You did not mention a budget, so here are options across price segments:",
         "segment_optimal": "Best value",
         "segment_comfort": "Comfort",
@@ -151,7 +153,7 @@ T: dict[str, dict[str, str]] = {
         "ask_missing": "Нұсқаларды таңдау үшін нақтылаңыз: {items}. Мысалы: «Дубай, 20 қаңтардан 7 түнге, 2 ересек, бюджет 1,5 млн ₸».",
         "ask_children_ages": "Әр баланың жасын көрсетіңіз ({n}) — ұшақ пен орналасу бағасы соған байланысты.",
         "ask_destination": "Қай бағытты қарастырамыз? Қолжетімді: {list}.",
-        "unsupported_destination": f"Өкінішке қарай, «{{name}}» бағыты онлайн-каталогта әзірге жоқ: қазір онда {len(SUPPORTED_COUNTRIES)} елдегі {CATALOG_DESTINATIONS} танымал бағыт бар — {{list}}. Мен мынаны ұсына аламын: 1) сұранысты агенттік менеджеріне жеке есептеу үшін беру; 2) бюджетіңіз бен маусымыңызға сай қолжетімді елдерден ең жақсы ұқсас нұсқаларды көрсету. Қайсысы ыңғайлы екенін айтыңыз.",
+        "unsupported_destination": f"Өкінішке қарай, «{{name}}» бағыты онлайн-каталогта әзірге жоқ: қазір онда {len(SUPPORTED_COUNTRIES)} танымал бағыт (ел) бар — {{list}}. Мен мынаны ұсына аламын: 1) сұранысты агенттік менеджеріне жеке есептеу үшін беру; 2) бюджетіңіз бен маусымыңызға сай қолжетімді елдерден ең жақсы ұқсас нұсқаларды көрсету. Қайсысы ыңғайлы екенін айтыңыз.",
         "unsupported_departure": "«{name}» қаласынан ұшу әзірге қолжетімсіз. Ұшу қалалары: Астана, Алматы, Шымкент, Ақтау, Ақтөбе, Қарағанды.",
         "date_past": "{date} күні өтіп кетті — болашақ ұшу күнін көрсетіңіз.",
         "date_too_far": "{date} күні тым алыс (іздеу {days} күнге дейін). Жақынырақ күнді таңдаңыз.",
@@ -166,6 +168,7 @@ T: dict[str, dict[str, str]] = {
         "invalid_generic": "«{field}» өрісінің мәнін тану мүмкін болмады.",
         "budget_mismatch": "«{country}» бағытына {nights} түнге {guests} қонаққа ең қолжетімді пакет (ұшақ + қонақ үй) {min} ₸ (~${usd}) бастап — {hotel}. Сіздің бюджет: {budget} ₸. Бюджетті арттырыңыз, түн санын азайтыңыз немесе басқа бағыт таңдаңыз.",
         "complete_head": "Таңдау дайын — {budget} ₸-ге дейінгі бюджетке сыятын {options} таптық:",
+        "complete_head_range": "Таңдау дайын — {budget} ₸ бюджет аралығына сыятын {options} таптық (аралыққа түсетіндері бірінші):",
         "complete_head_open": "Таңдау дайын. Бюджетті көрсетпегендіктен, әртүрлі баға сегменттеріндегі нұсқаларды ұсынамын:",
         "segment_optimal": "Тиімді",
         "segment_comfort": "Комфорт",

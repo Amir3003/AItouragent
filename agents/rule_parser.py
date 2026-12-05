@@ -68,6 +68,7 @@ _PARTY_WORDS = {
     "двоих": 2, "вдвоем": 2, "вдвоём": 2, "couple": 2, "пара": 2, "паре": 2, "двоем": 2,
     "втроем": 3, "втроём": 3, "троих": 3, "вчетвером": 4, "четверо": 4, "четверых": 4,
 }
+_PARTY_AFTER_NAS = {"двое": 2, "трое": 3, "четверо": 4, "пятеро": 5, "шестеро": 6}
 _SOLO_PHRASES = (
     "соло", "solo", "alone", "just me", "я один", "я одна", "один взрослый", "для одного", "на одного",
     "только я", "тек өзім", "single traveler", "single traveller", "for one person",
@@ -264,6 +265,44 @@ def _extract_budget(text: str, kzt_per_usd: int) -> Optional[int]:
         value = int(_num(m.group(1), m.group(2)))
         if 100_000 <= value <= 10**10:
             return value
+    return None
+
+
+# ── budget range: "3-4млн", "3,5–4 млн", "от 3 до 4 млн", "$2000-3000" ───────────────────────────────────────
+_RN = r"(\d{1,3}(?:[ ,]\d{3}){1,3}|\d{1,12})(?:[.,](\d{1,2}))?"
+_RANGE_DASH = re.compile(r"(?<![\d.,])(\$ ?)?" + _RN + r" ?[-–—] ?(?:\$ ?)?" + _RN + r"(?![\d])")
+_RANGE_FROM_TO = re.compile(
+    r"(?:\bот|\bfrom|\bbetween)\s{0,2}(\$ ?)?" + _RN + r"\s{0,2}(?:млн|миллион\w{0,4}|mln|million|тыс\w{0,6}|k|к)?\s{0,2}(?:до|to|and|по|и)\s{0,2}(?:\$ ?)?" + _RN)
+_RANGE_UNIT = re.compile(
+    r"^ ?(?:(млн|миллион\w{0,4}|mln\b|million\b|m(?![a-z]))|(тыс\w{0,6}|мың\w{0,3}|thousand\b|k(?![a-zа-яё])|к(?![a-zа-яё])))?"
+    r"(?: ?(?:\.|,)?(?: ?(?:в )?)?(\$|usd\b|долл\w{0,8}|бакс\w{0,4}|dollars?\b|₸|тг\b|тенге|теңге\w{0,4}|kzt\b|tenge\b))?")
+
+
+def extract_budget_range(text: str, kzt_per_usd: int) -> Optional[tuple[int, int]]:
+    """(low, high) in KZT when the text gives a budget corridor, else None.
+
+    The unit after the second number applies to both ("3-4 млн" = 3–4 million). Bare numbers need to look like money
+    (both at least 100 000), so dates ("10-17 июня") and nights ("7-10 ночей") are never read as a budget."""
+    for pattern in (_RANGE_FROM_TO, _RANGE_DASH):
+        for m in pattern.finditer(text):
+            dollar_first = bool(m.group(1))
+            a = _num(m.group(2), m.group(3))
+            b = _num(m.group(4), m.group(5))
+            tail = _RANGE_UNIT.match(text[m.end(): m.end() + 24])
+            mln, thousand, currency = (tail.group(1), tail.group(2), tail.group(3)) if tail else (None, None, None)
+            mult = 1_000_000 if mln else 1000 if thousand else 1
+            usd = bool(dollar_first) or bool(currency and (currency == "$" or currency.startswith(("usd", "долл", "бакс", "dollar"))))
+            if usd:
+                lo, hi = a * mult * kzt_per_usd, b * mult * kzt_per_usd
+            elif mult > 1 or currency:
+                lo, hi = a * mult, b * mult
+            elif a >= 100_000 and b >= 100_000:
+                lo, hi = a, b
+            else:
+                continue
+            lo, hi = sorted((int(lo), int(hi)))
+            if lo > 0 and hi > lo and hi <= 10**10 and (lo >= 30_000 or usd and lo >= 100):
+                return lo, hi
     return None
 
 
@@ -508,9 +547,12 @@ def parse_message(
             if any(p in text for p in _SOLO_PHRASES):
                 adults = 1
             else:
-                for tok in tokens:
+                for i, tok in enumerate(tokens):
                     if tok in _PARTY_WORDS:
                         adults = _PARTY_WORDS[tok]
+                        break
+                    if tok in _PARTY_AFTER_NAS and i > 0 and tokens[i - 1] == "нас":       # "нас двое" (but not "двое детей")
+                        adults = _PARTY_AFTER_NAS[tok]
                         break
                 if adults is None and "for two" in text or "two adults" in text:
                     adults = 2
@@ -518,9 +560,13 @@ def parse_message(
             raw["adults"] = adults
 
     # budget
-    budget = _extract_budget(text, kzt_per_usd)
-    if budget is not None:
-        raw["budget_kzt"] = budget
+    corridor = extract_budget_range(text, kzt_per_usd)
+    if corridor:
+        raw["budget_min_kzt"], raw["budget_kzt"] = corridor
+    else:
+        budget = _extract_budget(text, kzt_per_usd)
+        if budget is not None:
+            raw["budget_kzt"] = budget
 
     # meal plan, stars, preferences
     for plan, phrases in _MEALS:

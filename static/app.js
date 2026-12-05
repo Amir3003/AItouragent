@@ -541,7 +541,7 @@ const COUNTRY_SLUGS = {
   Turkey: 'turkey', Egypt: 'egypt', UAE: 'uae', Thailand: 'thailand', Maldives: 'maldives', Vietnam: 'vietnam',
   Georgia: 'georgia', 'Sri Lanka': 'sri-lanka', Indonesia: 'indonesia', Spain: 'spain',
   Argentina: 'argentina', Italy: 'italy', France: 'france', Greece: 'greece', Czechia: 'czechia', Hungary: 'hungary',
-  Cyprus: 'cyprus', Germany: 'germany', Austria: 'austria', Europe: 'europe',
+  Cyprus: 'cyprus', Germany: 'germany', Austria: 'austria', Montenegro: 'montenegro', Europe: 'europe',
 };
 let backdropCountry = null;
 

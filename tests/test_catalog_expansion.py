@@ -1,4 +1,4 @@
-"""Catalogue expansion: Argentina + 9 European countries (100 hotels, 20 destination groups, 19 countries)."""
+"""Catalogue expansion: Argentina, 9 European countries, Montenegro and Phu Quoc (110 hotels, 22 destination groups, 20 countries)."""
 
 from __future__ import annotations
 
@@ -47,21 +47,22 @@ def _search(optimizer, country, nights=7, budget=0, city=None, prefs=(), origin=
 
 
 # ── data integrity ───────────────────────────────────────────────────────────
-def test_catalogue_has_100_hotels_in_20_destination_groups_and_19_countries(catalog):
-    assert len(catalog) == 100 and len(CATALOG_DATA) == CATALOG_DESTINATIONS == 20
+def test_catalogue_has_110_hotels_in_22_destination_groups_and_20_countries(catalog):
+    assert len(catalog) == 110 and len(CATALOG_DATA) == CATALOG_DESTINATIONS == 22
     assert all(len(g["hotels"]) == 5 for g in CATALOG_DATA)
-    assert len({h.country for h in catalog}) == len(SUPPORTED_COUNTRIES) == 19
+    assert len({h.country for h in catalog}) == len(SUPPORTED_COUNTRIES) == 20
     assert {h.country for h in catalog} == set(SUPPORTED_COUNTRIES)
 
 
 def test_old_hotels_keep_their_ids_and_new_ones_follow(catalog):
-    assert [h.id for h in catalog] == [f"htl-{i:03d}" for i in range(1, 101)]
+    assert [h.id for h in catalog] == [f"htl-{i:03d}" for i in range(1, 111)]
     assert catalog[0].name == "Rixos Premium Belek" and catalog[49].name == "Majestic Hotel & Spa Barcelona"
     assert catalog[50].id == "htl-051" and catalog[50].name == "Alvear Palace Hotel"
+    assert catalog[100].id == "htl-101" and catalog[100].name == "Avala Resort & Villas" and catalog[109].id == "htl-110"
 
 
 def test_no_duplicate_ids_names_or_rooms_and_every_room_resolves(catalog):
-    assert len({h.id for h in catalog}) == len({h.name for h in catalog}) == 100
+    assert len({h.id for h in catalog}) == len({h.name for h in catalog}) == 110
     for h in catalog:
         room_ids = [r.id for r in h.rooms]
         assert len(room_ids) == len(set(room_ids)) >= 3, h.name
@@ -221,7 +222,8 @@ def test_unsupported_countries_are_recognised(text, code):
 def test_unsupported_answer_is_polite_and_offers_two_ways_forward(lang):
     from agents import messages as msg
     text = msg.render(lang, "unsupported_destination", name="Brazil", list=msg.country_list(lang))
-    assert "20" in text and "19" in text and ("Argentin" in text or "Аргентин" in text) and "Brazil" in text
+    from schemas import SUPPORTED_COUNTRIES as _supported
+    assert str(len(_supported)) == "20" and "20" in text and ("Argentin" in text or "Аргентин" in text) and "Brazil" in text
     assert text.count("1)") == 1 and text.count("2)") == 1
 
 
@@ -234,10 +236,11 @@ def test_seed_tops_up_missing_hotels_without_touching_stored_ones(tmp_path, cata
         conn.execute("UPDATE hotels SET name = 'EDITED BY MANAGER' WHERE hotel_id = 'htl-007'")
         edited = db.load_hotels()[10].model_copy(update={"base_price_kzt": 123_456})
         conn.execute("UPDATE hotels SET data = ? WHERE hotel_id = ?", (edited.model_dump_json(), edited.id))
-    assert db.seed_hotels(catalog) == 50                                # only the 50 new hotels are inserted
+    assert db.seed_hotels(catalog[:100]) == 50                          # the first expansion: only the 50 new hotels are inserted
     assert db.count_hotels() == 100
+    assert db.seed_hotels(catalog) == 10                                # the second one: Montenegro + Phu Quoc
     assert db.seed_hotels(catalog) == 0                                 # idempotent
-    assert db.count_hotels() == 100
+    assert db.count_hotels() == 110
     stored = {h.id: h for h in db.load_hotels()}
     assert stored["htl-011"].base_price_kzt == 123_456                   # manager's price survived
     with db.session() as conn:

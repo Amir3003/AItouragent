@@ -36,6 +36,7 @@ if TYPE_CHECKING:  # pragma: no cover
 logger = logging.getLogger("altolite_ai.optimizer")
 
 Status = Literal["OK", "BUDGET_MISMATCH", "NO_RESULTS"]
+WINTER_MONTHS = (12, 1, 2)
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class SearchCriteria:
     children_ages: tuple[int, ...]
     budget_kzt: int
     city: Optional[str] = None
+    budget_min_kzt: int = 0                      # lower bound of a corridor: hotels inside min..max are ranked first
     meal_plan: Optional[MealPlan] = None
     stars_min: Optional[int] = None
     preferences: tuple[str, ...] = ()
@@ -104,8 +106,39 @@ class RouteAndBudgetOptimizerAgent:
     # ── light-weight indicative quotes for the consultant (no cards, no live calls) ──
     def cheapest_package(self, c: SearchCriteria) -> Optional[int]:
         """Lowest indicative package price (flight + hotel + meals) for the country, or None without candidates."""
-        totals = [self._indicative_total(h, c) for h in self.catalog if h.country in country_set(c.country) and h.max_guests >= c.guests]
+        totals = [self._indicative_total(h, c) for h in self._candidates(c)]
         return min(totals) if totals else None
+
+    def _candidates(self, c: SearchCriteria) -> list[Hotel]:
+        """Hotels a search looks at: the country (or region), narrowed to a named city, a coast or the season's best resort."""
+        candidates = [h for h in self.catalog if h.country in country_set(c.country) and h.max_guests >= c.guests]
+        if c.city and c.country not in REGION_COUNTRIES:
+            # a named city (Rome, Prague, Paris, Phu Quoc...): show that city's hotels when it has enough of them; with fewer
+            # than three the city only ranks first and the rest of the country fills the list
+            in_city = [h for h in candidates if c.city.lower() in h.resort.lower()]
+            if len(in_city) >= 3:
+                return self._coastal(c, in_city)
+        if c.country == "Vietnam" and c.check_in.month in WINTER_MONTHS:
+            # a bare "Vietnam" in December-February: the Da Nang coast is cool and rainy, Phu Quoc is in its dry season
+            island = [h for h in candidates if "phu quoc" in h.resort.lower()]
+            if len(island) >= 3:
+                candidates = island
+        return self._coastal(c, candidates)
+
+    @staticmethod
+    def _coastal(c: SearchCriteria, candidates: list[Hotel]) -> list[Hotel]:
+        if c.country in REGION_COUNTRIES and {"beachfront", "sandy_beach", "private_beach"} & set(c.preferences):
+            # «в Европу на море»: a region search with a beach wish shows seaside hotels, not city-break ones
+            coastal = [h for h in candidates if h.distance_beach_m < 1000]
+            if len(coastal) >= 3:
+                candidates = coastal
+        return candidates
+
+    @staticmethod
+    def _on_main_route(hotel: Hotel) -> bool:
+        """A live fare is for the country's main airport; a hotel behind another gateway (Iguazú, Phu Quoc) keeps its own tariff."""
+        main = pe.FLIGHT_ROUTES.get(hotel.country)
+        return not hotel.airport_code or main is None or hotel.airport_code == main[1]
 
     def quote_total(self, hotel_id: str, c: SearchCriteria) -> Optional[int]:
         hotel = self.hotel_by_id(hotel_id)
@@ -141,7 +174,7 @@ class RouteAndBudgetOptimizerAgent:
             if self.hotel_live is None or not self.hotel_live.enabled:
                 return {}
             try:
-                candidates = [h for h in self.catalog if h.country in country_set(c.country) and h.max_guests >= c.guests]
+                candidates = self._candidates(c)
                 return await self.hotel_live.rates_for(candidates, check_in=c.check_in, nights=c.nights, adults=c.adults,
                                                        budget_s=budget_s)
             except Exception:
@@ -157,20 +190,9 @@ class RouteAndBudgetOptimizerAgent:
         rates = rates or {}
         fare = fares.fare_per_adult_kzt if fares else None
         ages = list(c.children_ages)
-        candidates = [h for h in self.catalog if h.country in country_set(c.country) and h.max_guests >= c.guests]
+        candidates = self._candidates(c)
         if not candidates:
             return OptimizerResult("NO_RESULTS")
-        if c.city and c.country not in REGION_COUNTRIES:
-            # a named city (Rome, Prague, Paris...): show that city's hotels when it has enough of them; with fewer than
-            # three the city only ranks first and the rest of the country fills the list
-            in_city = [h for h in candidates if c.city.lower() in h.resort.lower()]
-            if len(in_city) >= 3:
-                candidates = in_city
-        if c.country in REGION_COUNTRIES and {"beachfront", "sandy_beach", "private_beach"} & set(c.preferences):
-            # «в Европу на море»: a region search with a beach wish shows seaside hotels, not city-break ones
-            coastal = [h for h in candidates if h.distance_beach_m < 1000]
-            if len(coastal) >= 3:
-                candidates = coastal
 
         priced = []
         for catalog_hotel in candidates:
@@ -181,7 +203,7 @@ class RouteAndBudgetOptimizerAgent:
             quote = pe.price_package(
                 hotel, origin=c.origin, check_in=c.check_in, nights=c.nights, adults=c.adults,
                 children_ages=ages, meal_plan=plan, room_id=None, kzt_per_usd=self.kzt_per_usd,
-                fare_per_adult_kzt=fare,
+                fare_per_adult_kzt=fare if self._on_main_route(hotel) else None,
             )
             priced.append((hotel, quote))
 
@@ -205,8 +227,17 @@ class RouteAndBudgetOptimizerAgent:
                 relaxed.append("stars_min")
 
         prefs = tuple(c.preferences)
-        ranked = sorted(pool, key=lambda hq: (-_pref_score(hq[0], prefs, c.city), -hq[0].rating, hq[1].total_price_kzt))
-        picked = self._diversify_regions(ranked) if c.country in REGION_COUNTRIES else self._diversify(ranked)
+        low = c.budget_min_kzt
+        ranked = sorted(pool, key=lambda hq: (1 if low and hq[1].total_price_kzt < low else 0,
+                                              -_pref_score(hq[0], prefs, c.city), -hq[0].rating, hq[1].total_price_kzt))
+        diversify = self._diversify_regions if c.country in REGION_COUNTRIES else self._diversify
+        inside = [hq for hq in ranked if not low or hq[1].total_price_kzt >= low]
+        if low and inside and len(inside) < 5:
+            # a corridor with too few matches: everything inside it first, then the best of the cheaper rest
+            rest = [hq for hq in ranked if hq not in inside]
+            picked = [*inside, *rest[:5 - len(inside)]]
+        else:
+            picked = diversify(inside if inside else ranked)
         options = self._to_options(picked, c, today, fares, rates)
         return OptimizerResult("OK", options=options, relaxed=relaxed)
 
@@ -315,7 +346,7 @@ class RouteAndBudgetOptimizerAgent:
         options: list[HotelOption] = []
         for (hotel, quote), badge in zip(picked, badges):
             check_out = quote.check_out
-            if fares is not None:
+            if fares is not None and self._on_main_route(hotel):
                 flight = FlightInfo.model_validate(pe.party_flight(
                     fares.best, origin=c.origin, country=hotel.country, adults=c.adults, children_ages=ages,
                     kzt_per_usd=self.kzt_per_usd, airport=hotel.airport_code or None).model_dump())
@@ -327,7 +358,7 @@ class RouteAndBudgetOptimizerAgent:
                 rq = pe.price_package(
                     hotel, origin=c.origin, check_in=c.check_in, nights=c.nights, adults=c.adults,
                     children_ages=ages, meal_plan=quote.meal_plan, room_id=room.id, kzt_per_usd=self.kzt_per_usd,
-                    fare_per_adult_kzt=fare,
+                    fare_per_adult_kzt=fare if self._on_main_route(hotel) else None,
                 )
                 rooms.append(RoomQuote(
                     id=room.id, name=room.name, bed_type=room.bed_type, sqm=room.sqm, capacity=room.capacity,

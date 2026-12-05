@@ -46,6 +46,9 @@ def apply_extraction(ctx: TravelContext, ext: ExtractedTravelSlots, *, today: Op
 
     for name in ext.reset_slots:
         data[name] = _RESET_DEFAULTS.get(name)
+        if name == "budget_kzt":
+            data["budget_min_kzt"] = data["budget_each_kzt"] = None
+            data["budget_per_person"] = False
         if name == "children":
             data["children_ages"] = []
         if name == "destination_country":
@@ -109,6 +112,10 @@ def apply_extraction(ctx: TravelContext, ext: ExtractedTravelSlots, *, today: Op
 
     if ext.budget_kzt is not None:
         data["budget_kzt"] = ext.budget_kzt
+        # a new figure replaces the whole earlier budget: the corridor, and any per-person conversion
+        data["budget_min_kzt"] = ext.budget_min_kzt if (ext.budget_min_kzt or 0) < ext.budget_kzt else None
+        data["budget_per_person"] = False
+        data["budget_each_kzt"] = None
     if ext.meal_plan is not None:
         data["meal_plan"] = ext.meal_plan
     if ext.stars_min is not None:

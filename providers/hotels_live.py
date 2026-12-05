@@ -43,6 +43,7 @@ LOCATION_BY_RESORT: dict[str, str] = {
     "Buenos Aires": "Buenos Aires", "Iguazu": "Puerto Iguazu", "Costa Brava": "Costa Brava", "Rome": "Rome", "Rimini": "Rimini",
     "Paris": "Paris", "Nice": "Nice", "Crete": "Crete", "Rhodes": "Rhodes", "Prague": "Prague", "Budapest": "Budapest",
     "Ayia Napa": "Ayia Napa", "Limassol": "Limassol", "Munich": "Munich", "Berlin": "Berlin", "Vienna": "Vienna",
+    "Budva": "Budva", "Becici": "Becici", "Kotor": "Kotor", "Phu Quoc": "Phu Quoc",
 }
 
 

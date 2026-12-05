@@ -34,9 +34,9 @@ SIGHTS: dict[str, dict[str, list[tuple[str, str]]]] = {
             ("Нячанг", "арал экскурсиялары, балшық ванналары және По Нагар мұнаралары бар курорт"),
         ],
         "tail": {
-            "ru": "Автоматический расчёт сейчас доступен для Дананга; по Фукуоку и Нячангу менеджер подберёт отели и посчитает вручную.",
-            "en": "Automatic pricing is available for Da Nang; for Phu Quoc and Nha Trang a manager will pick and price hotels by hand.",
-            "kk": "Қазір автоматты есептеу Дананг бойынша бар; Фукуок пен Нячангты менеджер қолмен таңдап, есептейді.",
+            "ru": "Автоматический расчёт сейчас доступен для Дананга и Фукуока; по Нячангу менеджер подберёт отели и посчитает вручную.",
+            "en": "Automatic pricing is available for Da Nang and Phu Quoc; for Nha Trang a manager will pick and price hotels by hand.",
+            "kk": "Қазір автоматты есептеу Дананг пен Фукуок бойынша бар; Нячангты менеджер қолмен таңдап, есептейді.",
         },
     },
     "Turkey": {

@@ -490,6 +490,26 @@ NEW_GROUPS = [
             ("Motel One Wien-Staatsoper", 3, 520000, 4.4, 4120, []),
         ],
     },
+    {
+        "country": "Montenegro", "resort": "Budva", "meal": "BB",
+        "hotels": [
+            ("Avala Resort & Villas", 4, 780000, 4.6, 1850, []),
+            ("Splendid Conference & Spa Resort", 5, 1250000, 4.6, 3760, [_A.FIRST_LINE, _A.KIDS_CLUB]),
+            ("Iberostar Bellevue", 4, 990000, 4.4, 2640, [_A.KIDS_CLUB, _A.ALL_INCLUSIVE]),
+            ("Hotel Astoria Budva", 4, 520000, 4.3, 1420, []),
+            ("Huma Kotor Bay Hotel & Villas", 5, 1450000, 4.8, 640, [_A.FIRST_LINE]),
+        ],
+    },
+    {
+        "country": "Vietnam", "resort": "Phu Quoc", "meal": "BB",
+        "hotels": [
+            ("Vinpearl Resort & Spa Phu Quoc", 5, 880000, 4.6, 2910, [_A.FIRST_LINE, _A.KIDS_CLUB, _A.WATERPARK, _A.ALL_INCLUSIVE]),
+            ("InterContinental Phu Quoc Long Beach Resort", 5, 1650000, 4.8, 2310, [_A.FIRST_LINE, _A.SANDY_BEACH, _A.KIDS_CLUB]),
+            ("JW Marriott Phu Quoc Emerald Bay Resort & Spa", 5, 1950000, 4.8, 2560, [_A.FIRST_LINE, _A.SANDY_BEACH, _A.KIDS_CLUB]),
+            ("Novotel Phu Quoc Resort", 4, 540000, 4.4, 2980, [_A.FIRST_LINE, _A.KIDS_CLUB]),
+            ("Sol by Meliá Phu Quoc", 4, 560000, 4.5, 1880, [_A.FIRST_LINE, _A.KIDS_CLUB]),
+        ],
+    },
 ]
 CATALOG_DATA.extend(NEW_GROUPS)
 
@@ -608,6 +628,28 @@ HOTEL_OPTS: dict[str, dict] = {
                                 tags=["центр города", "экскурсии", "виза Шенген", "семейный"]),
     "Motel One Wien-Staatsoper": dict(resort="Vienna", airport="VIE", rooms=_CITY, geo=(NO_BEACH_M, 0.5),
                                 tags=["центр города", "экскурсии", "виза Шенген", "бюджетнее"]),
+    # Montenegro — visa-free for citizens of Kazakhstan (up to 30 days; the manager re-checks the rules before departure)
+    "Avala Resort & Villas": dict(resort="Budva", airport="TIV", rooms=_RESORT, geo=(120, 0.5),
+                                tags=["пляжный отдых", "романтика", "экскурсии", "безвиз до 30 дней"]),
+    "Splendid Conference & Spa Resort": dict(resort="Becici", airport="TIV", rooms=_RESORT, geo=(30, 3.0), meal="HB",
+                                tags=["пляжный отдых", "семейный", "спа", "безвиз до 30 дней"]),
+    "Iberostar Bellevue": dict(resort="Becici", airport="TIV", rooms=_RESORT, geo=(150, 3.5), meal="AI",
+                                tags=["пляжный отдых", "всё включено", "семейный", "безвиз до 30 дней"]),
+    "Hotel Astoria Budva": dict(resort="Budva", airport="TIV", rooms=_RESORT, geo=(250, 0.8),
+                                tags=["пляжный отдых", "экскурсии", "бюджетнее", "безвиз до 30 дней"]),
+    "Huma Kotor Bay Hotel & Villas": dict(resort="Kotor", airport="TIV", rooms=_RESORT, geo=(30, 3.0),
+                                tags=["пляжный отдых", "тихий курорт", "романтика", "экскурсии", "роскошный отдых", "безвиз до 30 дней"]),
+    # Vietnam · Phu Quoc (visa-free for citizens of Kazakhstan; dry season November–April)
+    "Vinpearl Resort & Spa Phu Quoc": dict(resort="Phu Quoc", airport="PQC", rooms=_RESORT, geo=(0, 28.0), meal="AI",
+                                tags=["пляжный отдых", "всё включено", "семейный", "безвиз до 30 дней"]),
+    "InterContinental Phu Quoc Long Beach Resort": dict(resort="Phu Quoc", airport="PQC", rooms=_RESORT, geo=(0, 9.0),
+                                tags=["пляжный отдых", "романтика", "спа", "роскошный отдых", "безвиз до 30 дней"]),
+    "JW Marriott Phu Quoc Emerald Bay Resort & Spa": dict(resort="Phu Quoc", airport="PQC", rooms=_RESORT, geo=(0, 25.0),
+                                tags=["пляжный отдых", "романтика", "спа", "роскошный отдых", "безвиз до 30 дней"]),
+    "Novotel Phu Quoc Resort": dict(resort="Phu Quoc", airport="PQC", rooms=_RESORT, geo=(0, 6.0),
+                                tags=["пляжный отдых", "семейный", "безвиз до 30 дней"]),
+    "Sol by Meliá Phu Quoc": dict(resort="Phu Quoc", airport="PQC", rooms=_RESORT, geo=(0, 9.0),
+                                tags=["пляжный отдых", "семейный", "безвиз до 30 дней", "бюджетнее"]),
 }
 
 # City-hotel room archetype (no balcony/sea promises): (name, description, bed_type, sqm, capacity, price_multiplier)

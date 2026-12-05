@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/admin.css?v=20261205-11">
+  <link rel="stylesheet" href="/static/admin.css?v=20261205-12">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -62,6 +62,7 @@
       <div class="tabs" role="tablist" aria-label="Разделы">
         <button class="tab active" type="button" role="tab" id="tab-leads" aria-selected="true" aria-controls="panel-leads" data-tab="leads">Заявки клиентов</button>
         <button class="tab" type="button" role="tab" id="tab-catalog" aria-selected="false" aria-controls="panel-catalog" data-tab="catalog">Курсы валют и каталог отелей</button>
+        <button class="tab" type="button" role="tab" id="tab-chats" aria-selected="false" aria-controls="panel-chats" data-tab="chats">Диалоги с ИИ</button>
       </div>
 
       <section id="panel-leads" class="panel" role="tabpanel" aria-labelledby="tab-leads">
@@ -170,12 +171,26 @@
           <div id="hotels-list" class="hotels" aria-live="polite"></div>
         </div>
       </section>
+
+      <section id="panel-chats" class="panel" role="tabpanel" aria-labelledby="tab-chats" hidden>
+        <div class="card filters">
+          <div class="filter-row">
+            <span class="filter-label">Диалоги</span>
+            <div class="pills" id="chat-filter" role="group" aria-label="Фильтр диалогов"></div>
+          </div>
+          <label class="search">
+            <svg class="icon input-icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg>
+            <input id="chat-search" type="search" placeholder="Текст сообщения, номер заявки или ID диалога" autocomplete="off" maxlength="80" aria-label="Поиск по диалогам">
+          </label>
+        </div>
+        <div id="chats-list" class="leads" aria-live="polite"></div>
+      </section>
     </main>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <script src="/static/ios-zoom.js?v=20261205-11"></script>
-  <script src="/static/phone.js?v=20261205-11"></script>
-  <script src="/static/admin.js?v=20261205-11"></script>
+  <script src="/static/ios-zoom.js?v=20261205-12"></script>
+  <script src="/static/phone.js?v=20261205-12"></script>
+  <script src="/static/admin.js?v=20261205-12"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-"""Photo galleries of the 50 hotels added in the 2026 expansion (generated; credits in static/hotels/CREDITS.md).
+"""Photo galleries of the 60 hotels added in the 2026 expansions (generated; credits in static/hotels/CREDITS.md).
 
 Hotels with a freely licensed photograph of their own start with it; every other card starts with a view of its city or
 resort. Files live in static/hotels/ and are served by the app itself (no third-party image hosts).
@@ -295,6 +295,65 @@ HOTEL_GALLERIES: dict[str, list[str]] = {
         '/static/hotels/20180109-vienna-state-opera-at-blue-hour.jpg',
         '/static/hotels/schloss-schnbrunn-wien-2014-zuschnitt-1-.jpg',
     ],
+    'Avala Resort & Villas': [
+        '/static/hotels/marina-of-budva-1-jpg.jpg',
+        '/static/hotels/fort-mogren-budva-montenegro-03-jpg.jpg',
+        '/static/hotels/jaz-beach-01-jpg.jpg',
+        '/static/hotels/sveti-stefan-05-jpg.jpg',
+    ],
+    'Hotel Astoria Budva': [
+        '/static/hotels/fort-mogren-budva-montenegro-03-jpg.jpg',
+        '/static/hotels/jaz-beach-01-jpg.jpg',
+        '/static/hotels/sveti-stefan-05-jpg.jpg',
+        '/static/hotels/marina-of-budva-1-jpg.jpg',
+    ],
+    'Splendid Conference & Spa Resort': [
+        '/static/hotels/montenegro-hotel-splendid-becici-2-jpg.jpg',
+        '/static/hotels/splendid-hotel-becici-jpg.jpg',
+        '/static/hotels/montenegro-becici-beach-jpg.jpg',
+        '/static/hotels/sveti-stefan-05-jpg.jpg',
+    ],
+    'Iberostar Bellevue': [
+        '/static/hotels/sveti-stefan-05-jpg.jpg',
+        '/static/hotels/fort-mogren-budva-montenegro-03-jpg.jpg',
+        '/static/hotels/jaz-beach-01-jpg.jpg',
+        '/static/hotels/montenegro-becici-beach-jpg.jpg',
+    ],
+    'Huma Kotor Bay Hotel & Villas': [
+        '/static/hotels/along-the-waterfront-at-dobrota-explore-.jpg',
+        '/static/hotels/view-of-kotor-bay-and-old-town-jpg.jpg',
+        '/static/hotels/bucht-von-kotor-panorama-1-jpg.jpg',
+    ],
+    'Vinpearl Resort & Spa Phu Quoc': [
+        '/static/hotels/star-beach-bi-sao-jpg.jpg',
+        '/static/hotels/kem-beach-aerial-view-phu-quoc-island-vi.jpg',
+        '/static/hotels/bai-sao-phu-quoc-tuonglamphotos-jpg.jpg',
+        '/static/hotels/sunset-on-the-long-beach-in-phu-quoc-isl.jpg',
+    ],
+    'InterContinental Phu Quoc Long Beach Resort': [
+        '/static/hotels/kem-beach-aerial-view-phu-quoc-island-vi.jpg',
+        '/static/hotels/bai-sao-phu-quoc-tuonglamphotos-jpg.jpg',
+        '/static/hotels/sunset-on-the-long-beach-in-phu-quoc-isl.jpg',
+        '/static/hotels/1-phu-quoc-sunset-jpg.jpg',
+    ],
+    'JW Marriott Phu Quoc Emerald Bay Resort & Spa': [
+        '/static/hotels/jw-marriott-phu-quoc-bai-kem-jpg.jpg',
+        '/static/hotels/jw-marriott-shell-pool-phu-quoc-jpg.jpg',
+        '/static/hotels/bai-sao-phu-quoc-tuonglamphotos-jpg.jpg',
+        '/static/hotels/sunset-on-the-long-beach-in-phu-quoc-isl.jpg',
+    ],
+    'Novotel Phu Quoc Resort': [
+        '/static/hotels/sunset-on-the-long-beach-in-phu-quoc-isl.jpg',
+        '/static/hotels/1-phu-quoc-sunset-jpg.jpg',
+        '/static/hotels/star-beach-bi-sao-jpg.jpg',
+        '/static/hotels/kem-beach-aerial-view-phu-quoc-island-vi.jpg',
+    ],
+    'Sol by Meliá Phu Quoc': [
+        '/static/hotels/1-phu-quoc-sunset-jpg.jpg',
+        '/static/hotels/star-beach-bi-sao-jpg.jpg',
+        '/static/hotels/kem-beach-aerial-view-phu-quoc-island-vi.jpg',
+        '/static/hotels/bai-sao-phu-quoc-tuonglamphotos-jpg.jpg',
+    ],
 }
 
 # Hotels whose first photo shows the building itself (the others show their city or resort)
@@ -325,4 +384,6 @@ OWN_PHOTO_HOTELS = frozenset({
     'Hotel Sacher Wien',
     'Hotel Imperial, a Luxury Collection Hotel',
     'Hotel Stefanie',
+    'Splendid Conference & Spa Resort',
+    'JW Marriott Phu Quoc Emerald Bay Resort & Spa',
 })
