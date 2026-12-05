@@ -19,6 +19,7 @@ import agents.messages as msg
 from agents import advisor
 from agents import knowledge as kb
 from agents import service_info
+from agents import textnorm
 from agents.context import apply_extraction
 from agents.critic import PydanticCriticAndValidatorAgent
 from agents.extractor import IntentAndSlotExtractorAgent
@@ -62,7 +63,7 @@ def _names_a_place(tokens: list[str]) -> bool:
 
 def _is_greeting(message: str) -> bool:
     """A hello, optionally with small talk ("Привет, как дела?", "Hi, how are you?", "Сәлем, қалың қалай?") — no trip data in it."""
-    tokens = geo.tokenize(message)
+    tokens = geo.tokenize(textnorm.fix_typos(message))     # «првиет», «добый вечер»
     if not tokens or any(t.isdigit() for t in tokens):
         return False
     if len(tokens) <= 3 and tokens[0] in _GREETINGS:
@@ -160,9 +161,10 @@ class AltolitePipeline:
         known = state.context.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
 
         expecting = list(state.last_missing)
-        sig = advisor.parse_signals(message, today)
+        parsed_text = textnorm.fix_typos(message)       # «пааспорта», «октяябре», «addults»: repaired for the parsers only; the history keeps the original
+        sig = advisor.parse_signals(parsed_text, today)
         extraction = await self.extractor.run(
-            message, history=history, known=known, expecting=expecting, today=today, deadline=deadline
+            parsed_text, history=history, known=known, expecting=expecting, today=today, deadline=deadline
         )
         meta.extraction_source = extraction.source  # type: ignore[assignment]
         meta.fallback_reason = extraction.fallback_reason
@@ -174,7 +176,8 @@ class AltolitePipeline:
         ctx = advisor.apply_signals(merged.context, sig, ext_destination=slots.destination_country, ext_check_in=slots.check_in, today=today,
                                 ext_budget=slots.budget_kzt)
         ctx = self._month_to_date(ctx, sig, today)
-        ctx, assumptions = self._assume_defaults(state, ctx, today, lang, asked_question=bool(sig.question) or sig.info_question)
+        talked = bool(sig.question) or sig.info_question or sig.asks_meal or sig.asks_sights or bool(sig.unsupported_names) or service_info.classify(sig.text, n_countries=len(sig.countries), question=bool(sig.question)) is not None
+        ctx, assumptions = self._assume_defaults(state, ctx, today, lang, asked_question=talked)
 
         blocking = ctx.blocking_missing_fields()
         searching = not blocking
@@ -241,7 +244,8 @@ class AltolitePipeline:
                          asked_question: bool = False) -> tuple[TravelContext, list[str]]:
         """Loop guard: a turn that adds nothing new after a question-only turn is answered with sensible assumptions, not the same question."""
         blocking = ctx.blocking_missing_fields()
-        stuck = (not asked_question and state.clarify_rounds >= 1 and blocking
+        progress = ctx != state.context                      # the turn changed ANY slot (country, origin, month, budget…): the guest is moving, not looping
+        stuck = (not asked_question and not progress and state.clarify_rounds >= 1 and blocking
                  and set(blocking) == (set(state.last_missing) - {"budget_kzt"}))
         if not stuck:
             return ctx, []

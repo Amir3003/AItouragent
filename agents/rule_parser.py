@@ -71,6 +71,8 @@ _WEEK_UNITS = ("недел", "week", "апта")
 _ADULT_UNITS = ("взросл", "adult", "ересек", "человек", "чел", "person", "people", "guest", "пассажир", "travel", "адам")
 _CHILD_UNITS = ("дет", "ребён", "ребен", "child", "kid", "бала")
 _AGE_UNITS = ("лет", "года", "год", "yo", "year", "yrs", "жас")
+_COLLECTIVE = {"двое", "трое", "четверо", "пятеро", "шестеро", "двоих", "троих", "четверых"}
+_NOT_AGE = ("летим", "летит", "летом", "летишь", "лететь", "летаем", "летает", "летели", "летел", "летать", "летите")      # «9 летим» is not «9 лет»
 _MONTH_UNITS = ("мес", "month")
 _NOT_A_DAY_AFTER = _NIGHT_UNITS + _ADULT_UNITS + _CHILD_UNITS + ("star", "звезд", "year", "лет", "год", "гост")
 
@@ -80,8 +82,69 @@ _WORDNUM = {
     "один": 1, "одна": 1, "одну": 1, "два": 2, "две": 2, "двух": 2, "двое": 2, "двумя": 2, "три": 3, "трех": 3,
     "трёх": 3, "трое": 3, "тремя": 3, "четыре": 4, "четырех": 4, "четырёх": 4, "пять": 5, "пяти": 5, "шесть": 6,
     "шести": 6, "семь": 7, "семи": 7, "восемь": 8, "восьми": 8, "девять": 9, "девяти": 9, "десять": 10,
-    "десяти": 10, "одиннадцать": 11, "двенадцать": 12, "четырнадцать": 14,
+    "десяти": 10, "одиннадцать": 11, "двенадцать": 12, "четырнадцать": 14, "четверо": 4, "пятеро": 5, "шестеро": 6,
+    "екеу": 2, "үшеу": 3, "төртеу": 4, "бесеу": 5, "бір": 1, "екі": 2, "үш": 3, "төрт": 4, "бес": 5, "алты": 6, "жеті": 7, "сегіз": 8, "тоғыз": 9, "он": 10,
 }
+# «1500$ на одного», «по 2000 долларов на человека», «бір адамға 1500$», «1500$ per person»: a PRICE per head, never the size of the party
+_PER_PERSON_RE = re.compile(
+    r"(?:(?<![\d.,])\d{1,9}(?:[\s.,]\d{1,3}){0,3}\s?(?:\$|usd|долл\w*|dollars?|тыс\w*|млн|mln|million|k|к|₸|тенге|тг|теңге)\s?)(?:на\s+(?:одного|человека|каждого|чел\w*|персону|душу)|с\s+человека|per\s+(?:person|head|adult)|each|на\s+нос)"
+    r"|(?:бір|әр)\s+адамға\s+\d{1,9}(?:[\s.,]\d{1,3}){0,3}\s?(?:\$|usd|доллар\w*|мың|млн|₸|тг|тенге|теңге)?|(?:по|на)\s+\d{1,9}(?:[\s.,]\d{1,3}){0,3}\s?(?:\$|usd|долл\w*)\s?(?:на\s+)?(?:одного|человека|каждого)?", re.U | re.I)
+_KK_PARTY = {"жалғыз": 1, "екеу": 2, "үшеу": 3, "төртеу": 4, "бесеу": 5}
+_NUMW = "|".join(sorted((re.escape(w) for w in _WORDNUM), key=len, reverse=True))
+_NUM_RX = r"(\d{1,2}|%s)" % _NUMW
+_TOTAL_RE = re.compile(r"(?:итого|всего|total|барлығы|жалпы|altogether)\W{0,3}" + _NUM_RX + r"(?![\w])|" + _NUM_RX + r"\s+(?:in total|total|altogether|всего)", re.U)
+_NOW_RE = re.compile(r"(?:теперь|уже|стало|now|енді)\W+(?:нас\W+)?(?:it is |there are |it's )?(?:just |only )?" + _NUM_RX + r"(?![\w])", re.U)
+_OF_US_RE = re.compile(_NUM_RX + r"\s+of\s+us\b|\b(?:group|party)\s+of\s+" + _NUM_RX, re.U)
+_NOT_BUT_RE = re.compile(r"(?:не|not)\s+" + _NUM_RX + r"\s*,?\s*(?:а|but)\s+" + _NUM_RX, re.U)
+_KK_NOT_RE = re.compile(r"\b(\w{1,20})\s+емес\W+(\w{1,20})\s+бол", re.U)
+_PAIR_RE = re.compile(
+    r"\b(?:я\s+и|мы\s+с|я\s+с)\s+(?:мужем|женой|женою|супруг\w*|мамой|папой|подруг\w*|друг\w*|сестр\w*|брат\w*|парнем|девушкой|любим\w*|муж|жена|партн[её]р\w*)"
+    r"|\bme\s+and\s+my\s+\w+|\bmy\s+(?:wife|husband|partner|girlfriend|boyfriend|friend)\s+and\s+(?:i|me)\b|\bжұбайым\w*|\bмен\s+және\s+(?:әйелім|күйеуім)", re.U)
+_SOLO_KID_RE = re.compile(r"\bя\s+с\s+(?:ребен|ребён|сын|дочк|дочер|малыш|внук)|\bмен\s+(?:және|жэне)\s+\d+\s+жастағы|\bme\s+and\s+a\s+\d+|\bone\s+adult\s+and\s+a\s+child", re.U)
+_NO_KIDS_RE = re.compile(
+    r"\bдет\w*\s+не\s+(?:едут|будет|поедут|летят|летит|с\s+нами)|\bбез\s+дет\w*|\bбез\s+реб[её]н\w*|\bбалалар(?:сыз|\s+бармайды|\s+жоқ|\s+бармады|\s+болмайды)|"
+    r"\b(?:kids?|children)\s+(?:are\s+|is\s+)?(?:not\s+coming|aren'?t\s+coming|won'?t\s+(?:come|go|be)|not\s+going)|\bno\s+(?:kids?|children)\b|\bwithout\s+(?:the\s+)?(?:kids?|children)\b|"
+    r"\bдетей\s+(?:не\s+будет|нет)|\bбез\s+малыш\w*", re.U)
+
+
+def _num_word(tok: str) -> Optional[int]:
+    tok = tok.lower()
+    if tok.isdigit():
+        return int(tok)
+    return _WORDNUM.get(tok)
+
+
+def _party_override(text: str) -> Optional[int]:
+    """The number of ADULTS stated by a construction that the token rules cannot see: totals («итого трое»), corrections («не двое, а трое»),
+    «three of us», «я и жена», «мен жалғызбын», «я с ребёнком» (1 adult). None when nothing of the kind is in the message."""
+    has_kid = bool(re.search(r"реб[её]н|\bдет|child|\bkid|бала\b|баламен", text))
+    for rx, pick_last in ((_NOT_BUT_RE, True),):
+        m = rx.search(text)
+        if m:
+            return _num_word(m.group(2))
+    m = _KK_NOT_RE.search(text)
+    if m and m.group(2) in _KK_PARTY:
+        return _KK_PARTY[m.group(2)]
+    m = _TOTAL_RE.search(text)
+    if m and not has_kid:
+        n = _num_word(m.group(1) or m.group(2))
+        if n:
+            return n
+    m = _NOW_RE.search(text)
+    if m and not has_kid:
+        n = _num_word(m.group(1))
+        if n:
+            return n
+    m = _OF_US_RE.search(text)
+    if m:
+        n = _num_word(m.group(1) or m.group(2))
+        if n:
+            return n
+    if _PAIR_RE.search(text):
+        return 2
+    if _SOLO_KID_RE.search(text) or re.search(r"\bжалғыз", text):
+        return 1
+    return None
 _PARTY_WORDS = {
     "двоих": 2, "вдвоем": 2, "вдвоём": 2, "couple": 2, "пара": 2, "паре": 2, "двоем": 2,
     "втроем": 3, "втроём": 3, "троих": 3, "вчетвером": 4, "четверо": 4, "четверых": 4,
@@ -480,7 +543,7 @@ def parse_message(
     if any(p in text for p in _RESET_ALL):
         resets.extend(["destination_country", "destination_city", "check_in", "nights", "adults",
                        "children", "children_ages", "budget_kzt", "meal_plan", "stars_min", "preferences"])
-    no_kids = any(p in text for p in _NO_KIDS)
+    no_kids = any(p in text for p in _NO_KIDS) or bool(_NO_KIDS_RE.search(text))
     if no_kids:
         raw["children"] = 0
         resets.append("children_ages")
@@ -495,13 +558,15 @@ def parse_message(
     for i, tok in enumerate(tokens[:-1]):
         nxt = tokens[i + 1]
         value = _number_before_unit(tokens, i)
+        if value is not None and value != 1 and nxt in ("ребёнок", "ребенок"):
+            continue                                            # «трое + ребёнок 5 лет» is three adults and ONE child, not three children
         if value is not None and _starts(nxt, _CHILD_UNITS) and "children" not in raw:
             raw["children"] = value
             consumed.update({i, i + 1})
         elif value is not None and tok.isdigit() and _starts(nxt, _MONTH_UNITS) and value <= 24:
             ages.append(0)
             consumed.update({i, i + 1})
-        elif value is not None and tok.isdigit() and _starts(nxt, _AGE_UNITS) and value <= 17:
+        elif value is not None and tok.isdigit() and _starts(nxt, _AGE_UNITS) and nxt not in _NOT_AGE and value <= 17:
             ages.append(value)
             consumed.update({i, i + 1})
     for group in _AGE_CUE.findall(text):
@@ -512,7 +577,7 @@ def parse_message(
         raw["children_ages"] = ages
         raw.setdefault("children", len(ages))
     if "children" not in raw:
-        if re.search(r"\bс (?:ребенком|ребёнком)\b|\bwith a child\b|\bwith my child\b", text):
+        if re.search(r"\bс (?:ребенком|ребёнком)\b|\bwith a child\b|\bwith my child\b|\bбаламен\b|\bбір\s+бала\b|\bбала\s+бар\b|\b(?:және|жэне)\s+бала\b", text):
             raw["children"] = 1
 
     # nights
@@ -527,6 +592,8 @@ def parse_message(
         if i > 0 and tokens[i - 1] in {"через", "in", "за"} and _starts(nxt, _NIGHT_UNITS + _WEEK_UNITS):
             continue  # relative date, not a stay length
         if _starts(nxt, _NIGHT_UNITS):
+            if nxt in ("ночей", "ночи") and (tok in _COLLECTIVE or tok in {"один", "одна", "одну"}):
+                continue                                      # «нас четверо, ночей 9»: «четверо» are people, «ночей» belongs to the next number
             nights = value
             consumed.update({i, i + 1})
             break
@@ -534,6 +601,18 @@ def parse_message(
             nights = value * 7
             consumed.update({i, i + 1})
             break
+    if nights is None:                                   # «ночей 8», «недели на две»
+        for i, tok in enumerate(tokens[:-1]):
+            nxt = tokens[i + 1]
+            if i in consumed:
+                continue
+            plural = tok in ("ночей", "суток", "nights", "сутки") or not (i + 2 < len(tokens) and month_of(tokens[i + 2]))      # «ночей 8 мае» ≠ «в ночь 8 мая»
+            if _starts(tok, ("ноч", "сут", "nights")) and nxt.isdigit() and 1 <= int(nxt) <= 60 and plural:
+                nights = int(nxt)
+                break
+            if _starts(tok, _WEEK_UNITS) and nxt in {"на", "for"} and i + 2 < len(tokens) and _num_word(tokens[i + 2]):
+                nights = _num_word(tokens[i + 2]) * 7
+                break
     if nights is None:
         for i, tok in enumerate(tokens):
             if _starts(tok, _WEEK_UNITS) and i not in consumed and not (i > 0 and tokens[i - 1] in {"через", "next", "in"}):
@@ -552,28 +631,35 @@ def parse_message(
         raw["nights"] = nights
 
     # adults
+    text_p = _PER_PERSON_RE.sub(" ", text)                       # a per-head price is not a party («1500$ на одного» keeps the 2 adults)
+    tokens_p = tokens if text_p == text else geo.tokenize(text_p)
     if "adults" not in raw:
-        adults: Optional[int] = None
-        for i, tok in enumerate(tokens[:-1]):
-            if i in consumed:
+        adults: Optional[int] = _party_override(text_p)
+        if adults is not None:
+            raw["adults"] = adults
+    if "adults" not in raw:
+        adults = None
+        consumed_p = consumed if tokens_p is tokens else set()
+        for i, tok in enumerate(tokens_p[:-1]):
+            if i in consumed_p:
                 continue
-            value = _number_before_unit(tokens, i)
-            if value is not None and _starts(tokens[i + 1], _ADULT_UNITS):
+            value = _number_before_unit(tokens_p, i)
+            if value is not None and _starts(tokens_p[i + 1], _ADULT_UNITS):
                 adults = value
                 consumed.update({i, i + 1})
                 break
         if adults is None:
-            if any(p in text for p in _SOLO_PHRASES):
+            if any(p in text_p for p in _SOLO_PHRASES):
                 adults = 1
             else:
-                for i, tok in enumerate(tokens):
+                for i, tok in enumerate(tokens_p):
                     if tok in _PARTY_WORDS:
                         adults = _PARTY_WORDS[tok]
                         break
                     if tok in _PARTY_AFTER_NAS and i > 0 and tokens[i - 1] == "нас":       # "нас двое" (but not "двое детей")
                         adults = _PARTY_AFTER_NAS[tok]
                         break
-                if adults is None and "for two" in text or "two adults" in text:
+                if adults is None and (re.search(r"\bfor\s+two\b(?!\s+(?:weeks?|nights?|days?|months?|hours?))", text) or "two adults" in text):
                     adults = 2
         if adults is not None:
             raw["adults"] = adults

@@ -145,6 +145,10 @@ _NEG_AFTER_STEMS = ("холодн", "ветрен", "ветер", "cold", "windy
 _NEG_AFTER_PAIRS = {("не", "хочу"), ("не", "надо"), ("не", "нужен"), ("не", "нужна"), ("не", "нужно"), ("не", "подходит"),
                     ("не", "интересует"), ("не", "рассматриваем"), ("не", "рассматриваю"), ("не", "хотим"),
                     ("не", "поеду"), ("не", "поедем"), ("не", "летим"), ("not", "interested"), ("no", "thanks"), ("керек", "емес"), ("барғым", "келмейді")}
+_SWITCH_RE = re.compile(
+    r"давай\w*|лучше|вместо|передумал\w*|отмена|всё-таки|все-таки|поедем|едем|берём|берем|выбираем|не\s+хочу|дорог\w+|"
+    r"let'?s|instead|we\s+take|scrap|too\s+expensive|changed\s+our\s+mind|\bswitch\b|барайық|барсақ|барамыз|болсын|қымбат\w*|емес|ойымыз\s+өзгерді", re.I | re.U)
+_COMPARE_RE = re.compile(r"\bили\b|\bor\b|\bvs\b|сравн\w*|compare|что\s+лучше|which\s+is\s+better|немесе|қайсысы|разниц\w*|difference", re.I | re.U)
 _CLAUSE = re.compile(r"[,.;!?\n]| но | а | but ")
 _DAY_MONTH = re.compile(r"(?<!\d)(\d{1,2})(?:[.\s]*(?:го|th|st|nd|rd))?\s*[-–—]\s*(\d{1,2})(?!\d)[ .]*([^\W\d_]{3,12})", re.U)
 _DAY_MONTH_X2 = re.compile(r"(?<!\d)(\d{1,2})\s+([^\W\d_]{3,12})\s*(?:по|[-–—]|to|until|till)\s*(\d{1,2})\s+([^\W\d_]{3,12})", re.U)
@@ -162,7 +166,7 @@ _VILLA = re.compile(r"\bвилл\w{0,4}|\bvilla\w{0,2}|\bбунгало|\bbungal
 _TWO_ROOMS = re.compile(
     r"(?<!\d)(?:2|две|два|two)\s{0,2}(?:комнат\w{0,4}|номер\w{0,4}|rooms?|спальн\w{0,4}|bedrooms?)|\bсмежн\w{0,8}|\bconnecting\b|\badjoining\b|(?<!\d)(?:2|екі)\s{0,2}бөлме\w{0,4}|\bжалғас\w{0,8}",
     re.U)
-_MEAL_WORDS = ("питани", "meal", "all inclusive", "все включено", "всё включено", "завтрак", "полупансион", "board", "ультра",
+_MEAL_WORDS = ("питани", "кормят", "кормит", "кормёжк", "кормежк", "meal", "all inclusive", "все включено", "всё включено", "завтрак", "полупансион", "board", "ультра",
                "тамақтан", "тамақ", "таңғы ас", "пансион", "бәрі кіреді", "барлығы кіреді", "бәрі қосылған")
 _QUESTION_WORDS = ("какое", "какой", "какие", "есть ли", "бывает", "везде", "только", "разниц", "что лучше", "what", "which",
                    "are there", "is there", "does", "do they", "правда", "или только",
@@ -177,7 +181,7 @@ _WISH_WARM = ("тепл", "warm", "тёпл", "жылы теңіз", "жылы �
 _WISH_CALM = ("не ветрен", "без ветр", "безветр", "спокойн", "calm", "not windy", "no wind", "штил", "желсіз", "жел жоқ", "желі жоқ", "жел соқпасын", "жел болмасын", "тыныш")
 _WISH_SWIM = ("купан", "купаться", "искупа", "поплав", "swim", "бассейн", "жүзу", "жүзгім", "жүзем", "жүзуге", "шомыл")
 _BUDGET_EACH = ("на человека", "на одного", "на каждого", "с человека", "с каждого", "на душу", "на чел", "на персону", "каждому",
-                "per person", "per head", "per adult", "each person", "a head", "per traveler", "per traveller",
+                "per person", "per head", "per adult", "each person", "a head", "dollars each", "dollar each", "usd each", "$ each", "$each", "tenge each", "euros each", "million each", "thousand each", "k each", "each one", "each of us", "per traveler", "per traveller",
                 "бір адамға", "әр адамға", "адам басына", "бір адамнан", "әрқайсысына")
 _BUDGET_ALL = ("на всех", "на всю компанию", "на всю семью", "за всех", "на всю группу", "общий бюджет", "общая сумма", "суммарно",
                "в сумме", "на всех вместе", "in total", "total budget", "all together", "for everyone", "for all of us", "for the whole",
@@ -254,7 +258,9 @@ def parse_signals(message: str, today: date) -> Signals:
         if m is None:
             continue
         if tok in {"may", "mar", "dec", "sep", "sept", "jun", "oct", "nov", "apr", "aug"} and not (
-                (i > 0 and tokens[i - 1] in {"in", "during", "for", "next", "this", "of"}) or (i + 1 < len(tokens) and tokens[i + 1].isdigit())
+                (i > 0 and tokens[i - 1] in {"in", "during", "for", "next", "this", "of"})
+                or (tok == "may" and i + 1 < len(tokens) and tokens[i + 1] in {"works", "is", "would", "trip", "holiday", "vacation", "tour", "please", "sounds", "suits", "then"})
+                or (i + 1 < len(tokens) and tokens[i + 1].isdigit())
                 or (i > 0 and tokens[i - 1].isdigit())):
             continue
         if m not in sig.months:
@@ -287,6 +293,15 @@ def parse_signals(message: str, today: date) -> Signals:
                     "не" in before and "хочу" in before):
                 if country not in sig.excluded:
                     sig.excluded.append(country)
+
+    # «не, Дубай дорого, давай во Вьетнам», «Indonesia is too expensive, let's do Greece», «Индонезия емес, Грекияға барамыз»: the guest REPLACES a place —
+    # every supported country named before the last one is dropped (the new one is always named last), unless this is a comparison.
+    named = [c for _i, c, _ci, _u in _mentions(tokens) if c]
+    distinct = list(dict.fromkeys(named))
+    if len(distinct) >= 2 and distinct[-1] not in sig.excluded and _SWITCH_RE.search(text) and not _COMPARE_RE.search(text):   # the last-named place is the new one, never a negated one
+        for c in distinct[:-1]:
+            if c not in sig.excluded and c != named[-1]:
+                sig.excluded.append(c)
 
     # hubs, transfer questions and the destination without hubs / exclusions
     hub_idx: set[int] = set()
@@ -431,7 +446,8 @@ def parse_signals(message: str, today: date) -> Signals:
 
     # meal questions
     sig.explicit_meal = any(w in text for w in ("пересчита", "посчита", "с питанием", "хочу all", "нужен all", "нужно all", "recalculate", "re-price", "reprice", "price it with"))
-    if any(w in text for w in _MEAL_WORDS) and ("?" in message or any(w in text for w in _QUESTION_WORDS)):
+    if any(w in text for w in _MEAL_WORDS) and ("?" in message or any(w in text for w in _QUESTION_WORDS) or questions.is_strong_question(text)
+                                                          or re.search(r"\bкак\b|\bқалай\b|\bhow\b|\bwhat\b|\bчто\b|\bвходит\b|\bвходят\b|^\s*(?:is|are|does|do|can)\s+(?:it|that|this|the|there|they)\b", text)):
         sig.asks_meal = True
         for region, words in kb.MEAL_REGION_WORDS.items():
             if any(w in text for w in words):
@@ -1204,6 +1220,15 @@ def advise(
             adv.handles_unsupported = adv.handles_unsupported or (bool(sig.resolved[2]) and not country) or (
                 qtype == questions.COMPARISON and bool(sig.unsupported_names))
             q_answered = True
+    if (not q_answered and sig.interest and sig.resolved[2] and not sig.resolved[0] and not ctx.destination_country and not searching
+            and not (set(adv.tags) & {"transfer", "meal", "sights", "accommodation"})):
+        # «хочу на Хайнань»: a place we only advise on is never «принято» as a booking — say it is not in the catalogue, with the nearest analogues
+        text_u, analogs_u = questions.unsupported_answer(sig.resolved[2], qtype or "", ctx, list(sig.months) or ([ctx.travel_month] if ctx.travel_month else []), lang, today, probe)
+        adv.tags.append("question_availability")
+        adv.before.insert(0, text_u)
+        analogs = analogs_u
+        adv.handles_unsupported = True
+        q_answered = True
     if (not q_answered and sig.info_question and not sig.solo and not sig.one_child and not adv.tags and not searching):
         # a question about the service / the rules that no topic recognised: say what can be answered, never the default country list
         adv.tags.append("question_" + questions.SITE)
@@ -1245,7 +1270,8 @@ def advise(
                                budget_hint=False, recs_shown=multi and qtype not in questions.GENERAL_TYPES, soft=True)
         adv.incomplete = "\n\n".join(p for p in [*adv.before, understood, follow] if p)
     elif not searching:
-        pieces = [summary(ctx, lang), *adv.before]
+        info_first = bool(set(adv.tags) & {"meal", "sights"}) and not set(adv.tags) & {"recommendation", "transfer", "accommodation"}
+        pieces = [*adv.before, summary(ctx, lang)] if info_first else [summary(ctx, lang), *adv.before]       # a meal / sights question is answered FIRST
         if alternatives_shown:
             pieces.append(follow_up(ctx, lang, asking_destination=True, budget_hint=False))
         elif sig.asks_transfer:
