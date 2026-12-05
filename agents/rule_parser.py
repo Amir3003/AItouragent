@@ -598,6 +598,8 @@ def parse_message(
             consumed.update({i, i + 1})
             break
         if _starts(nxt, _WEEK_UNITS):
+            if tok in {"один", "одна", "одну"} and nxt in ("недели", "недель"):
+                continue                                      # «я один, недели на две»: «один» is the party, «недели на две» is the stay
             nights = value * 7
             consumed.update({i, i + 1})
             break

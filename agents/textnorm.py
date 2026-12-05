@@ -56,6 +56,10 @@ election politics hello again total together without
 coming going cheaper cheapest cheap expensive between million millions thousand thousands
 грузия грузию грузии грузией грузияға
 қосылған қосылады сәлеметсіз сәлемет сәлем сәлемдесу
+бағасы бағасын бағалар тұрады тамағы тамақ food feed
+сравните сравни сравнить сравнение выбрать подскажите помогите разница между лучше
+салыстырып салыстыр салыстыру айырмашылығы қайсысы жақсы тиімді таңдаған немесе
+compare comparison better choose difference recommend versus which
 долларов доллара доллар долларах баксов баксы доллары тенге миллион миллиона миллионов тысяч тысячи тысяча
 dollars dollar million thousand tenge
 доллар доллармен миллион тысяч теңге

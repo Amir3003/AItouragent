@@ -104,7 +104,7 @@ _AVAIL_MARKS = (
 # Case forms / typos of the price, flight and season words («скока стоит», «стоимости перелёта», «погоды», «сезону»…).
 _PRICE_RE = re.compile(
     r"ско[лк]\w*\s+(?:сто\w+|будет\s+сто\w+|денег|надо\s+денег|нужно\s+денег|выйдет|уйд[её]т|обойд[её]тся)|\bпоч[её]м\b|\bпо\s+ч[её]м\b|\bцен[аыуеойм]\w*|\bценник\w*|"
-    r"ско[лк]\w*\s+(?:\w+\s+){1,2}?сто\w+|\bпо\s+деньг\w*|\bпо\s+д[еэ]н\w*|\bкакие\s+цены|\bқымбат\w*|\bшамамен\s+қанша|\broughly\s+how\s+much|\bhow\s+expensive|\bстоимост\w*|\bстои(?:т|ть|м)\b|\bстоят\b|\bпрайс\w*|\bдорого\b|\bдешев\w*|\bдорог[оа]\s+ли\b|\bбюджет\s+на\b|"
+    r"\bцен\w*\s+(?:какие|каковы|какая)|ско[лк]\w*\s+(?:\w+\s+){1,2}?сто\w+|\bпо\s+деньг\w*|\bпо\s+д[еэ]н\w*|\bкакие\s+цены|\bқымбат\w*|\bшамамен\s+қанша|\broughly\s+how\s+much|\bhow\s+expensive|\bстоимост\w*|\bстои(?:т|ть|м)\b|\bстоят\b|\bпрайс\w*|\bдорого\b|\bдешев\w*|\bдорог[оа]\s+ли\b|\bбюджет\s+на\b|"
     r"қанша\s+тұр\w*|қанша\s+ақша|\bбағас\w*|\bhow\s+much\b|\bprice\w*|\bcost\w*|\bexpensive\b|\bcheap\w*", re.I | re.U)
 _FLIGHT_RE = re.compile(
     r"ско[лк]\w*\s+(?:лет\w+|л[её]т\w*|часов|времени\s+лет\w+|времени\s+в\s+пути|в\s+пути)|\bдолго\s+лет\w+|\bдолетим\b|\bдолетит\b|\bвремя\s+в\s+пути|\bпрям\w+\s+(?:рейс|перел[её]т)\w*|"
@@ -155,9 +155,12 @@ _COLLOQ_Q = re.compile(
     r")(?=$|[\s,.!?;:—-])", re.I | re.U)
 
 
+_ENDS_WH = re.compile(r"\b(?:какие|какой|какая|какое|каков\w*|қандай)\s*[)?!.]*$", re.I | re.U)
+
+
 def is_question(text: str) -> bool:
     core = _strip_opener(text)
-    return (bool(_COLLOQ_Q.search(text)) or "?" in text or _has(text, _IS_QUESTION) or text.rstrip().endswith((" ма", " ба", " бе", " ме", " па", " пе"))
+    return (bool(_COLLOQ_Q.search(text)) or bool(_ENDS_WH.search(text.strip())) or "?" in text or _has(text, _IS_QUESTION) or text.rstrip().endswith((" ма", " ба", " бе", " ме", " па", " пе"))
             or core.startswith(_WH_START) or bool(re.search(r"\bли\b", text)) or (len(text.split()) <= 5 and bool(re.search(r"\bесть\b", text))) or _has(f" {core} ", _ASK_WORDS))
 
 
@@ -169,7 +172,39 @@ def is_strong_question(text: str) -> bool:
 _OR_WORDS = (" или ", " or ", " немесе ", " әлде ", " vs ", " против ", " versus ", " мен ")
 
 
-def classify(text: str, *, n_countries: int = 0, n_unsupported: int = 0, n_tokens: int = 99) -> Optional[str]:
+# «что лучше», «which resort is better», «қайсысы жақсы»: a request to choose between the places named
+_COMPARE_RE = re.compile(
+    r"что\s+лучше|что\s+выбрать|куда\s+лучше|какой\s+лучше|какая\s+лучше|какое\s+лучше|где\s+лучше|лучше\s+(?:для|выбрать|ехать|лететь)|что\s+посоветуе\w*|"
+    r"что\s+(?:интереснее|дешевле|дороже|красивее)|какую\s+(?:страну|выбрать)|выбрать\s+(?:из|между)|между\s+\w+\s+и\s+\w+|"
+    r"which\b.{0,30}\b(?:better|best|cheaper|nicer|choose|pick|prefer|recommend)|which\s+(?:one|resort|country|destination|place|of)|what'?s\s+(?:better|best)|better\s+(?:choice|option|for)|"
+    r"\bchoose\s+between|\bpick\s+between|\bbetween\b.{1,30}\band\b|"
+    r"қайсысы|қайсы\s+жақсы|қайсысын|қайсысы\s+дұрыс|қайсы\s+тиімді|қайсысына", re.I | re.U)
+
+
+def is_comparison(text: str, n_countries: int, n_unsupported: int = 0, *, asked: bool = False) -> bool:
+    """Two or more places joined by «или / or / vs / немесе / әлде / мен» (or a «what is better» mark): the guest compares, nothing is chosen yet.
+
+    «мен» is also «and» / «I» in Kazakh, so it counts only inside a question or beside a comparison mark."""
+    places = n_countries + n_unsupported
+    if places < 2 or n_countries < 1:
+        return False
+    padded = f" {text} "
+    if _has(padded, _COMPARE_MARKS) or _COMPARE_RE.search(text):
+        return True
+    if _has(padded, _OR_WORDS[:6]):
+        return True
+    return asked and " мен " in padded
+
+
+_FOCUS_NOUNS = (
+    (VISA, re.compile(r"\bвиз\w*|\bvisa\w*|\bшенген|\bвиза", re.I | re.U)),
+    (FLIGHT, re.compile(r"перел[её]т\w*|\bл[её]та\b|\bл[её]ту\b|\bрейс\w*|\bflight\w*|ұшу\b|ұшақ\w*|\bлететь\b|\bflying\b|\bfly\b", re.I | re.U)),
+    (SEASON, re.compile(r"\bсезон\w*|\bпогод\w*|\bseason\w*|\bweather\b|маусым\w*|ауа\s+райы|\bwhen\b|\bкогда\b|\bқашан\b", re.I | re.U)),
+    (PRICE, re.compile(r"\bцен\w*|\bстоим\w*|\bстоит\b|\bprice\w*|\bcost\w*|\bбаға\w*|\bденег\b|\bдорого\b|\bexpensive\b|\bbudget\b", re.I | re.U)),
+)
+
+
+def classify(text: str, *, n_countries: int = 0, n_unsupported: int = 0, n_tokens: int = 99, focus: bool = False) -> Optional[str]:
     """Question type of a message (lower-cased, whitespace-normalised) or None when it is not a question.
 
     `n_countries` is the number of distinct supported destinations the message names (a comparison needs two)."""
@@ -178,10 +213,14 @@ def classify(text: str, *, n_countries: int = 0, n_unsupported: int = 0, n_token
     asked = (is_question(text) or bool(_VISA_RE.search(text)) or _has(text, _FLIGHT_MARKS + _PRICE_MARKS + _CHEAPEST_MARKS)
              or bool(_FLIGHT_RE.search(text)) or bool(_PRICE_RE.search(text) and re.search(r"ско[лк]|поч[её]м|стои|how\s+much|қанша", text))
              or (n_countries == 0 and n_unsupported == 0 and service_info.is_topic_phrase(text)))
-    places = n_countries + n_unsupported
-    if places >= 2 and n_countries >= 1 and (_has(f" {text} ", _COMPARE_MARKS) or (_has(f" {text} ", _OR_WORDS[:6]) and n_tokens <= 9)):
+    if is_comparison(text, n_countries, n_unsupported, asked=asked):
         return COMPARISON
     general = service_info.classify(text, n_countries=n_countries, question=asked)
+    if general is None and focus and n_countries == 0 and n_unsupported == 0 and n_tokens <= 9 and not re.search(r"\d", text):
+        # right after a recommendation a short «а перелёт сколько» / «цены какие» / «когда там лучше» is a question about the suggested options
+        for qtype, rx in _FOCUS_NOUNS:
+            if rx.search(text):
+                return qtype
     if general == CATALOG:
         return CATALOG
     if not asked and general is None:
@@ -715,19 +754,30 @@ def price_answer(country: str, city: Optional[str], ctx: TravelContext, months: 
 
 
 def comparison_answer(countries: list[str], ctx: TravelContext, months: list[int], lang: str, today: date, catalog: Sequence[Hotel],
-                      probe: Optional[Probe], unsupported: Sequence[str] = ()) -> str:
+                      probe: Optional[Probe], unsupported: Sequence[str] = (), cities: Optional[dict[str, str]] = None) -> str:
+    """Side by side: the format of the holiday, visa, the best season (and the guest's month), the indicative price. Never picks for the guest."""
     lg = _lg(lang)
     ref = _reference_ctx(ctx, months, today)
     lines: list[str] = []
     prices: dict[str, int] = {}
+    cities = cities or {}
     for c in countries[:3]:
-        price = _price_for(c, ref, probe)
+        city = cities.get(c)
+        d = _dest_for(c, city)
+        price = _price_for(c, ref, probe, d.city_name if d and city else None)
         if price:
             prices[c] = price
-        d = _dest_for(c, None)
         bits: list[str] = []
         if d:
-            bits.append(kb.dest_pitch(d, lg))
+            bits.append(_p(lang, "формат: ", "format: ", "түрі: ") + kb.dest_pitch(d, lg))
+        bits.append(_p(lang, "виза: ", "visa: ", "виза: ") + visa_short(c, lang))
+        if d:
+            best = [i + 1 for i, v in enumerate(d.beach) if v >= 3] or [i + 1 for i, v in enumerate(d.beach) if v == max(d.beach)]
+            bits.append(_p(lang, f"лучший сезон — {_ranges(best, lang)}", f"best season is {_ranges(best, lang)}", f"ең қолайлы маусым — {_ranges(best, lang)}"))
+            if months:
+                note = kb.note_for(d, months[0], lg)
+                if note:
+                    bits.append(f"{_in_month(lang, months[0])}: {note}")
         if price:
             bits.append(_p(lang, f"от ~{_money(price)} ₸ {_party_phrase(lang, ref.adults or 2, ref.children)}",
                            f"from ~{_money(price)} ₸ {_party_phrase(lang, ref.adults or 2, ref.children)}",
@@ -737,12 +787,8 @@ def comparison_answer(countries: list[str], ctx: TravelContext, months: list[int
             bits.append(_p(lang, f"лёта около {_duration_text(lang, fl.duration)}" + ("" if fl.stops else ", прямой"),
                            f"about {_duration_text(lang, fl.duration)} in the air" + ("" if fl.stops else ", direct"),
                            f"ұшу шамамен {_duration_text(lang, fl.duration)}" + ("" if fl.stops else ", тікелей")))
-        bits.append(visa_short(c, lang))
-        if d and months:
-            note = kb.note_for(d, months[0], lg)
-            if note:
-                bits.append(f"{_in_month(lang, months[0])}: {note}")
-        lines.append(f"• {_name(c, lang)}: " + "; ".join(bits) + ".")
+        label = _name(c, lang) + (f" ({_resort_label(d.city_name, lang)})" if d and city and d.city_name else "")
+        lines.append(f"• {label}: " + "; ".join(bits) + ".")
     for u in unsupported[:2]:
         alts = [_name(a, lang) for a in _ANALOGS.get(u, _DEFAULT_ANALOGS) if a in SUPPORTED_COUNTRIES]
         lines.append(_p(lang, f"• {unsupported_label(u, lang)}: нет в онлайн-каталоге — ближайшие аналоги: {', '.join(alts)}; менеджер может посчитать отдельно.",
@@ -762,11 +808,47 @@ def comparison_answer(countries: list[str], ctx: TravelContext, months: list[int
     return "\n".join([head, *lines] + ([verdict] if verdict else []))
 
 
+FOCUS_TYPES = (VISA, FLIGHT, PRICE, SEASON)
+
+
+def focus_answer(qtype: str, countries: Sequence[str], ctx: TravelContext, months: list[int], lang: str, today: date, catalog: Sequence[Hotel],
+                 probe: Optional[Probe]) -> Optional[str]:
+    """A follow-up question right after a recommendation («а виза нужна?», «сколько лёта?»): answered ONLY for the countries just suggested,
+    never as a reference over the whole catalogue."""
+    if qtype not in FOCUS_TYPES or not countries:
+        return None
+    lines: list[str] = []
+    for c in countries[:3]:
+        if qtype == VISA:
+            lines.append(f"• {_name(c, lang)}: {visa_short(c, lang)}.")
+        elif qtype == FLIGHT:
+            text = flight_answer(c, ctx, lang, today, catalog, None)
+            if text:
+                lines.append(f"• {text}")
+        elif qtype == SEASON:
+            text = season_answer(c, None, months, lang)
+            if text:
+                lines.append(f"• {text}")
+        else:
+            lines.append(f"• {price_answer(c, None, ctx, months, lang, today, probe)}")
+    if not lines:
+        return None
+    heads = {
+        VISA: ("По вариантам, которые я предложил, визовые правила для граждан РК такие:", "For the options I suggested, the visa rules for Kazakhstan citizens are:",
+               "Мен ұсынған бағыттар бойынша ҚР азаматтарына виза ережесі:"),
+        FLIGHT: ("По предложенным вариантам время в пути такое:", "For the options I suggested, the flights look like this:", "Ұсынылған бағыттар бойынша жолда болатын уақыт:"),
+        SEASON: ("По предложенным вариантам сезон такой:", "For the options I suggested, the season looks like this:", "Ұсынылған бағыттар бойынша маусым:"),
+        PRICE: ("По предложенным вариантам ориентиры по цене такие:", "For the options I suggested, indicative prices are:", "Ұсынылған бағыттар бойынша бағдарлық баға:"),
+    }
+    return "\n".join([_p(lang, *heads[qtype]), *lines])
+
+
 # ── entry point ──────────────────────────────────────────────────────────────
 def answer(
     qtype: str, *, country: Optional[str], city: Optional[str], unsupported: Optional[str], countries: list[str],
     ctx: TravelContext, months: list[int], lang: str, today: date, catalog: Sequence[Hotel], probe: Optional[Probe],
-    text: str = "", unsupported_names: Sequence[str] = (), allow_general: bool = True,
+    text: str = "", unsupported_names: Sequence[str] = (), allow_general: bool = True, cities: Optional[dict[str, str]] = None,
+    focus: Sequence[str] = (),
 ) -> Optional[tuple[str, list[str]]]:
     """Paragraph 1 of the reply and the analogue countries it suggested (non-empty only for an unsupported destination).
 
@@ -775,7 +857,11 @@ def answer(
         general = service_info.answer(qtype, text, lang, catalog, question=True)
         return (general, []) if general else None
     if qtype == COMPARISON and len(countries) + len(unsupported_names) >= 2 and countries:
-        return comparison_answer(countries, ctx, months, lang, today, catalog, probe, unsupported_names), []
+        return comparison_answer(countries, ctx, months, lang, today, catalog, probe, unsupported_names, cities), []
+    if country is None and not unsupported and focus and qtype in FOCUS_TYPES and not (qtype == PRICE and _has(text, _CHEAPEST_MARKS)):
+        focused = focus_answer(qtype, focus, ctx, months, lang, today, catalog, probe)
+        if focused:
+            return focused, []
     if country is None and unsupported:
         return unsupported_answer(unsupported, qtype, ctx, months, lang, today, probe)
     if qtype == PRICE and _has(text, _CHEAPEST_MARKS) and (country is None or country in REGION_COUNTRIES):

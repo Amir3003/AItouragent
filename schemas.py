@@ -667,6 +667,9 @@ class SessionState(BaseModel):
     passport_asked: bool = False      # the passport rule is stated at most once per session
     passport_pending: bool = False    # legacy: sessions stored before the question was dropped; always False now
     clarify_rounds: int = 0           # consecutive turns that only asked a question (loop guard: after 2 we assume defaults)
+    # Conversational focus: the catalogue countries the assistant has just suggested (or compared). A follow-up question («а кормят как?», «а виза нужна?»)
+    # is answered ONLY for these; cleared as soon as the guest picks a destination. Temporary: lives in the session, never in the lead.
+    last_suggested_countries: list[str] = Field(default_factory=list, max_length=6)
 
 
 class RoomPrice(BaseModel):

@@ -162,7 +162,7 @@ class AltolitePipeline:
 
         expecting = list(state.last_missing)
         parsed_text = textnorm.fix_typos(message)       # «пааспорта», «октяябре», «addults»: repaired for the parsers only; the history keeps the original
-        sig = advisor.parse_signals(parsed_text, today)
+        sig = advisor.parse_signals(parsed_text, today, focus=bool(state.last_suggested_countries) and state.context.destination_country is None)
         extraction = await self.extractor.run(
             parsed_text, history=history, known=known, expecting=expecting, today=today, deadline=deadline
         )
@@ -181,7 +181,10 @@ class AltolitePipeline:
 
         blocking = ctx.blocking_missing_fields()
         searching = not blocking
-        advice = advisor.advise(ctx, sig, lang, today, catalog=self.optimizer.catalog, probe=self._probe(today), searching=searching)
+        focus = list(state.last_suggested_countries)
+        pivot = advisor.pivot_note(state.context, ctx, sig, focus, lang)
+        advice = advisor.advise(ctx, sig, lang, today, catalog=self.optimizer.catalog, probe=self._probe(today), searching=searching,
+                                focus=focus, pivot=pivot)
 
         result = None
         assumed = False
@@ -206,7 +209,11 @@ class AltolitePipeline:
             advice=advice,
         )
         asked = self._closing(state, ctx, response, lang)
-        return response, self._remember(state, ctx, message, response, passport_asked=asked)
+        if advice is not None and advice.suggested:
+            focus = list(dict.fromkeys(advice.suggested))[:6]      # a new recommendation / comparison moves the focus
+        elif ctx.destination_country:
+            focus = []                                              # the guest chose: nothing is «just suggested» any more
+        return response, self._remember(state, ctx, message, response, passport_asked=asked, suggested=focus)
 
     # ── consultant helpers ───────────────────────────────────────────────────
     def _probe(self, today: date):
@@ -355,7 +362,7 @@ class AltolitePipeline:
     @staticmethod
     def _remember(
         state: SessionState, ctx, message: str, response: AltoliteItineraryResponse,
-        *, passport_asked: bool | None = None, count_round: bool = True,
+        *, passport_asked: bool | None = None, count_round: bool = True, suggested: list[str] | None = None,
     ) -> SessionState:
         messages = [
             *state.messages,
@@ -371,4 +378,5 @@ class AltolitePipeline:
             last_hotels=list(response.results) if response.state == "COMPLETE" else [],
             passport_asked=state.passport_asked if passport_asked is None else passport_asked,
             clarify_rounds=0 if response.state == "COMPLETE" else state.clarify_rounds + (1 if count_round else 0),
+            last_suggested_countries=list(state.last_suggested_countries if suggested is None else suggested),
         )

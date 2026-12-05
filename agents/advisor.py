@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 import geo
 import pricing_engine as pe
@@ -122,6 +122,8 @@ class Signals:
     question: Optional[str] = None                               # availability / visa / price_estimate / flight_info / season_advice / comparison
     unsupported_names: list[str] = field(default_factory=list)  # every unsupported place named, in order (Doha, Vienna…)
     countries: list[str] = field(default_factory=list)           # every supported destination named, in order (a comparison needs two)
+    region: Optional[str] = None                                 # "asia": the guest wants ideas from a region, not a country
+    cities: dict[str, str] = field(default_factory=dict)         # country -> resort named with it («Бали» -> Indonesia: Bali)
     budget_range: Optional[tuple[int, int]] = None               # "3-4 млн" -> (3_000_000, 4_000_000)
     budget_scope: Optional[str] = None                           # "each" (per person) | "all" (the whole party)
     reset_destination: bool = False                              # "посоветуй страны": forget the destination chosen earlier
@@ -148,6 +150,7 @@ _NEG_AFTER_PAIRS = {("не", "хочу"), ("не", "надо"), ("не", "нуж
 _SWITCH_RE = re.compile(
     r"давай\w*|лучше|вместо|передумал\w*|отмена|всё-таки|все-таки|поедем|едем|берём|берем|выбираем|не\s+хочу|дорог\w+|"
     r"let'?s|instead|we\s+take|scrap|too\s+expensive|changed\s+our\s+mind|\bswitch\b|барайық|барсақ|барамыз|болсын|қымбат\w*|емес|ойымыз\s+өзгерді", re.I | re.U)
+_ASIA_RE = re.compile(r"\bазия\w*|\bазии\b|\bазию\b|\bазией\b|\bазиатск\w*|\basia\w*|\basian\b", re.I | re.U)
 _COMPARE_RE = re.compile(r"\bили\b|\bor\b|\bvs\b|сравн\w*|compare|что\s+лучше|which\s+is\s+better|немесе|қайсысы|разниц\w*|difference", re.I | re.U)
 _CLAUSE = re.compile(r"[,.;!?\n]| но | а | but ")
 _DAY_MONTH = re.compile(r"(?<!\d)(\d{1,2})(?:[.\s]*(?:го|th|st|nd|rd))?\s*[-–—]\s*(\d{1,2})(?!\d)[ .]*([^\W\d_]{3,12})", re.U)
@@ -166,7 +169,7 @@ _VILLA = re.compile(r"\bвилл\w{0,4}|\bvilla\w{0,2}|\bбунгало|\bbungal
 _TWO_ROOMS = re.compile(
     r"(?<!\d)(?:2|две|два|two)\s{0,2}(?:комнат\w{0,4}|номер\w{0,4}|rooms?|спальн\w{0,4}|bedrooms?)|\bсмежн\w{0,8}|\bconnecting\b|\badjoining\b|(?<!\d)(?:2|екі)\s{0,2}бөлме\w{0,4}|\bжалғас\w{0,8}",
     re.U)
-_MEAL_WORDS = ("питани", "кормят", "кормит", "кормёжк", "кормежк", "meal", "all inclusive", "все включено", "всё включено", "завтрак", "полупансион", "board", "ультра",
+_MEAL_WORDS = ("питани", "кормят", "кормит", "кормёжк", "кормежк", "meal", "food", "feed you", "feed us", "тамағы", "тамағ", "all inclusive", "все включено", "всё включено", "завтрак", "полупансион", "board", "ультра",
                "тамақтан", "тамақ", "таңғы ас", "пансион", "бәрі кіреді", "барлығы кіреді", "бәрі қосылған")
 _QUESTION_WORDS = ("какое", "какой", "какие", "есть ли", "бывает", "везде", "только", "разниц", "что лучше", "what", "which",
                    "are there", "is there", "does", "do they", "правда", "или только",
@@ -247,7 +250,7 @@ def _cities(tokens: list[str]) -> list[str]:
     return found
 
 
-def parse_signals(message: str, today: date) -> Signals:
+def parse_signals(message: str, today: date, *, focus: bool = False) -> Signals:
     text = " ".join(message[:MAX_LEN].lower().split())
     tokens = geo.tokenize(text)
     sig = Signals()
@@ -298,7 +301,8 @@ def parse_signals(message: str, today: date) -> Signals:
     # every supported country named before the last one is dropped (the new one is always named last), unless this is a comparison.
     named = [c for _i, c, _ci, _u in _mentions(tokens) if c]
     distinct = list(dict.fromkeys(named))
-    if len(distinct) >= 2 and distinct[-1] not in sig.excluded and _SWITCH_RE.search(text) and not _COMPARE_RE.search(text):   # the last-named place is the new one, never a negated one
+    if (len(distinct) >= 2 and distinct[-1] not in sig.excluded and _SWITCH_RE.search(text) and not _COMPARE_RE.search(text)
+            and not questions.is_comparison(text, len(distinct), asked=questions.is_question(text))):   # the last-named place is the new one, never a negated one
         for c in distinct[:-1]:
             if c not in sig.excluded and c != named[-1]:
                 sig.excluded.append(c)
@@ -338,6 +342,8 @@ def parse_signals(message: str, today: date) -> Signals:
     for i, country, _city, _unsup in _mentions(tokens):
         if country and i not in hub_idx and (i + 1) not in hub_idx and country not in sig.excluded and country not in sig.countries:
             sig.countries.append(country)
+            if _city:
+                sig.cities[country] = _city
     for i, country, _city, unsup in _mentions(tokens):
         if unsup and not country and i not in hub_idx and unsup not in sig.unsupported_names:
             sig.unsupported_names.append(unsup)
@@ -348,9 +354,11 @@ def parse_signals(message: str, today: date) -> Signals:
         sig.budget_scope = "each"
     sig.reset_destination = bool(_RESET_DEST.search(text)) and not any(c for _i, c, _ci, _u in _mentions(tokens) if c)
     sig.text = text
-    sig.question = questions.classify(text, n_countries=len(sig.countries), n_unsupported=len(sig.unsupported_names), n_tokens=len(tokens))
+    if _ASIA_RE.search(text) and not sig.countries:
+        sig.region = "asia"
+    sig.question = questions.classify(text, n_countries=len(sig.countries), n_unsupported=len(sig.unsupported_names), n_tokens=len(tokens), focus=focus)
     framed = _QUESTION_FRAME.sub(" ", text)
-    sig.advice_request = ((bool(_ADVICE_REQ.search(framed)) or (bool(_DESIRE.search(framed)) and not _INFO_VERBS.search(framed)))
+    sig.advice_request = ((bool(_ADVICE_REQ.search(framed)) or (bool(_DESIRE.search(framed)) and not _INFO_VERBS.search(framed)) or bool(sig.region and not sig.asks_meal and sig.question in (None, questions.AVAILABILITY)))
                           and sig.question not in questions.GENERAL_TYPES)
     sig.planning = bool(_PLAN_DATA.search(text)) and not _ARITH.search(text)
     sig.info_question = (questions.is_strong_question(text) and not sig.advice_request and not sig.planning and not sig.any and not sig.countries and not sig.solo and not sig.one_child
@@ -446,7 +454,7 @@ def parse_signals(message: str, today: date) -> Signals:
 
     # meal questions
     sig.explicit_meal = any(w in text for w in ("пересчита", "посчита", "с питанием", "хочу all", "нужен all", "нужно all", "recalculate", "re-price", "reprice", "price it with"))
-    if any(w in text for w in _MEAL_WORDS) and ("?" in message or any(w in text for w in _QUESTION_WORDS) or questions.is_strong_question(text)
+    if any(w in text for w in _MEAL_WORDS) and (focus or "?" in message or any(w in text for w in _QUESTION_WORDS) or questions.is_strong_question(text)
                                                           or re.search(r"\bкак\b|\bқалай\b|\bhow\b|\bwhat\b|\bчто\b|\bвходит\b|\bвходят\b|^\s*(?:is|are|does|do|can)\s+(?:it|that|this|the|there|they)\b", text)):
         sig.asks_meal = True
         for region, words in kb.MEAL_REGION_WORDS.items():
@@ -481,7 +489,12 @@ def sanitize(slots: ExtractedTravelSlots, sig: Signals, today: date) -> Extracte
     country, city, unsup = sig.resolved
     ext_country = slots.destination_country
     clear_destination = False
-    if sig.question in questions.GENERAL_TYPES and not sig.countries:
+    if sig.question == questions.COMPARISON and sig.countries:
+        # «Мальдивы или Бали, что лучше?»: the guest is comparing, nothing is chosen. NO destination is saved (not even the first one named,
+        # not an earlier pick) until a later message names one country explicitly.
+        upd["destination_country"], upd["destination_city"] = None, None
+        clear_destination = True
+    elif sig.question in questions.GENERAL_TYPES and not sig.countries:
         # «кто президент США», «как работает сайт»: a place named in passing is not a destination change, the slots stay as they are
         upd["destination_country"], upd["destination_city"] = None, None
     elif sig.interest:                                          # a place we only advise on: remember it, drop any stale pick
@@ -603,6 +616,7 @@ class Advice:
     after: list[str] = field(default_factory=list)           # notes after a search result
     incomplete: str = ""                                     # complete reply when no search ran (no template)
     handles_unsupported: bool = False                        # the advice already explains an unsupported destination
+    suggested: list[str] = field(default_factory=list)       # catalogue countries shown this turn (recommended or compared): the focus of the next question
 
 
 def budget_text(ctx: TravelContext, lang: str) -> str:
@@ -771,10 +785,11 @@ def _score(dest: kb.Dest, months: list[int], ctx: TravelContext) -> float:
     return s
 
 
-def recommend_destinations(ctx: TravelContext, today: date, *, limit: int = 3) -> list[kb.Dest]:
+def recommend_destinations(ctx: TravelContext, today: date, *, limit: int = 3, region: Optional[str] = None) -> list[kb.Dest]:
     months = _months_of(ctx, today)
     excluded = set(ctx.excluded_countries)
-    pool = [kb.DESTINATIONS[k] for k in kb.RECOMMENDABLE if kb.DESTINATIONS[k].country not in excluded]
+    keys = [k for k in kb.RECOMMENDABLE if k in kb.ASIA_KEYS] if region == "asia" else list(kb.RECOMMENDABLE)
+    pool = [kb.DESTINATIONS[k] for k in keys if kb.DESTINATIONS[k].country not in excluded]
     ranked = sorted(pool, key=lambda d: -_score(d, months, ctx))
     floor = 1 if "city" in ctx.wishes else 2                 # sea + city: a cool-sea city break still qualifies
     good = [d for d in ranked if kb.month_score(d, months) >= floor]
@@ -829,11 +844,11 @@ def _why_not_lines(ctx: TravelContext, today: date, lang: str) -> str:
     return head + "; ".join(lines) + "."
 
 
-def _recommendation_block(ctx: TravelContext, today: date, lang: str, probe: Optional[Probe]) -> tuple[str, list[kb.Dest]]:
+def _recommendation_block(ctx: TravelContext, today: date, lang: str, probe: Optional[Probe], region: Optional[str] = None) -> tuple[str, list[kb.Dest]]:
     en = _lg(lang) == "en"
     kk = _lg(lang) == "kk"
     lg = _lg(lang)
-    recs = recommend_destinations(ctx, today)
+    recs = recommend_destinations(ctx, today, region=region)
     months = _months_of(ctx, today)
     period = _period_label(ctx, lang)
     wish_ru, wish_en, wish_kk = [], [], []
@@ -1008,7 +1023,21 @@ def transfer_question(ctx: TravelContext, sig: Signals, lang: str) -> str:
     return q
 
 
-def meal_block(ctx: TravelContext, sig: Signals, lang: str) -> str:
+_BEACH_EUROPE = {"Greece", "Cyprus", "Spain", "Montenegro", "Italy"}
+
+
+def _generic_meal(country: str, lg: str) -> str:
+    """Meals for a catalogue country the knowledge base has no resort card for (Europe, Argentina): honest and short."""
+    if country in _BEACH_EUROPE:
+        return {"ru": "чаще завтраки (BB) или полупансион (HB); All Inclusive есть только у части курортных отелей",
+                "en": "mostly breakfast (BB) or half board (HB); all-inclusive only at some resort hotels",
+                "kk": "көбіне таңғы ас (BB) немесе жартылай пансион (HB); All Inclusive тек кейбір курорттық қонақүйлерде"}[lg]
+    return {"ru": "обычно завтраки (BB); All Inclusive почти не встречается — обедают и ужинают в городе",
+            "en": "usually breakfast (BB); all-inclusive is almost unheard of — you eat out in the city",
+            "kk": "әдетте таңғы ас (BB); All Inclusive дерлік кездеспейді — түскі және кешкі асты қалада ішесіз"}[lg]
+
+
+def meal_block(ctx: TravelContext, sig: Signals, lang: str, focus: Sequence[str] = ()) -> str:
     en = _lg(lang) == "en"
     lg = _lg(lang)
     keys: list[str] = []
@@ -1018,6 +1047,12 @@ def meal_block(ctx: TravelContext, sig: Signals, lang: str) -> str:
         keys = list(kb.COUNTRY_TO_KEYS.get(ctx.destination_country, ())[:1])
     if not keys and ctx.interest_destination:
         keys = [ctx.interest_destination]
+    focused = False
+    extra_lines: list[str] = []
+    if not keys and focus:                                  # «а кормят как?» right after a recommendation: only the countries just suggested
+        keys = [k for c in focus for k in kb.COUNTRY_TO_KEYS.get(c, ())[:1]]
+        extra_lines = [f"• {msg.COUNTRY_NAMES[lg].get(c, c)}: {_generic_meal(c, lg)}." for c in focus if c not in kb.COUNTRY_TO_KEYS]
+        focused = bool(keys or extra_lines)
     asked_region = "asia" in sig.meal_regions
     if not keys:
         keys = ["antalya", "sharm", "dubai", "phuket", "phu_quoc", "maldives"]
@@ -1026,7 +1061,13 @@ def meal_block(ctx: TravelContext, sig: Signals, lang: str) -> str:
         if k in kb.DESTINATIONS and k not in seen:
             seen.append(k)
     lines = [f"• {kb.dest_name(kb.DESTINATIONS[k], lg)}: {kb.dest_meal(kb.DESTINATIONS[k], lg)}." for k in seen]
-    if asked_region:
+    if focused:                                             # keep the order of the suggestion
+        by_country = {kb.DESTINATIONS[k].country: ln for k, ln in zip(seen, lines)}
+        extra = dict(zip([c for c in focus if c not in kb.COUNTRY_TO_KEYS], extra_lines))
+        lines = [by_country.get(c) or extra[c] for c in focus if c in by_country or c in extra]
+    if focused:
+        head = _pick(lang, "Про питание в тех вариантах, что я предложил:", "About meals in the options I suggested:", "Мен ұсынған бағыттардағы тамақтану туралы:")
+    elif asked_region:
         head = _pick(lang, "В Азии питание сильно отличается: чаще завтраки (BB) или полупансион (HB), а настоящий All Inclusive есть лишь в отдельных местах:",
                      "Meals in Asia vary a lot — mostly breakfast (BB) or half board (HB), with real all-inclusive only in a few places:",
                      "Азияда тамақтану айтарлықтай өзгешеленеді: көбіне таңғы ас (BB) немесе жартылай пансион (HB), ал нағыз All Inclusive тек жекелеген жерлерде бар:")
@@ -1162,16 +1203,36 @@ def meal_reality_note(ctx: TravelContext, lang: str) -> str:
                  f"Тамақтану туралы: {kb.dest_name(d, lg)} — {kb.dest_meal(d, lg)}.")
 
 
+def pivot_note(prev: TravelContext, ctx: TravelContext, sig: Signals, focus: Sequence[str], lang: str) -> str:
+    """The guest picked a country that is NOT among the ones just suggested («посоветовал Азию — „ну давай в Грецию“»): react to the change of
+    direction instead of silently accepting it. Empty when there is nothing to react to."""
+    country = ctx.destination_country
+    if not country or not focus or country in focus or country == prev.destination_country or sig.question:
+        return ""
+    if country not in sig.countries and sig.resolved[0] != country:
+        return ""                                            # the country was assumed by the loop guard, not named by the guest
+    lg = _lg(lang)
+    name = msg.COUNTRY_NAMES[lg].get(country, country)
+    shown = ", ".join(msg.COUNTRY_NAMES[lg].get(c, c) for c in focus[:3])
+    return _pick(lang, f"{name} — это уже совсем другой формат, чем те варианты, что я предлагал ({shown}), отличный выбор!",
+                 f"{name} is a very different kind of holiday from the options I suggested ({shown}) — a great choice!",
+                 f"{name} — мен ұсынған бағыттардан ({shown}) мүлде басқа формат, тамаша таңдау!")
+
+
 # ── orchestration helper ─────────────────────────────────────────────────────
 def advise(
     ctx: TravelContext, sig: Signals, lang: str, today: date, *, catalog: list[Hotel], probe: Optional[Probe],
-    searching: bool,
+    searching: bool, focus: Sequence[str] = (), pivot: str = "",
 ) -> Optional[Advice]:
     """Reply parts for the turn, or None when the generic flow is enough (a plain fully-specified request).
 
     `searching` is True when a hotel search will run (destination, dates, nights and party are known)."""
     adv = Advice()
     asking_destination = ctx.destination_country is None and not searching
+    lead: list[str] = []
+    if pivot:                                                # the guest left the suggested options: say it first, softly
+        adv.tags.append("pivot")
+        (adv.before if searching else lead).append(pivot)
 
     alternatives_shown = False
     if sig.asks_transfer:
@@ -1181,8 +1242,9 @@ def advise(
         if (ctx.interest_destination and not ctx.destination_country and not _missing_after_choice(ctx)
                 and "children_ages" not in ctx.blocking_missing_fields()):
             # everything but the (advice-only) destination is known: offer calculable alternatives instead of asking again
-            text, recs = _recommendation_block(ctx, today, lang, probe)
+            text, recs = _recommendation_block(ctx, today, lang, probe, sig.region)
             adv.before.append(text)
+            adv.suggested = [d.country for d in recs if d.country]
             alternatives_shown = True
     if sig.asks_sights:
         country = sig.resolved[0] or ctx.destination_country
@@ -1190,15 +1252,16 @@ def advise(
         if block:
             adv.tags.append("sights")
             adv.before.append(block)
-    if sig.asks_meal and not (sig.question == questions.SITE and "meal_types" in service_info.site_topics(sig.text, question=True)):
+    if sig.asks_meal and (focus or not (sig.question == questions.SITE and "meal_types" in service_info.site_topics(sig.text, question=True))):
         adv.tags.append("meal")
-        adv.before.append(meal_block(ctx, sig, lang))
+        adv.before.append(meal_block(ctx, sig, lang, focus))
     recs: list[kb.Dest] = []
     if ctx.accommodation or sig.accommodation:
         adv.tags.append("accommodation")
         _recs = recommend_destinations(ctx, today) if not ctx.destination_country else []
         recs = _recs
         adv.before.append(accommodation_block(ctx, sig, lang, catalog, recs))
+        adv.suggested = [d.country for d in recs if d.country]
     # a direct question (availability / visa / price / flight / season / comparison): the answer comes first
     q_answered = False
     analogs: list[str] = []
@@ -1214,7 +1277,7 @@ def advise(
         got = questions.answer(
             qtype, country=country, city=sig.resolved[1] if sig.resolved[0] else ctx.destination_city, unsupported=sig.resolved[2],
             countries=list(sig.countries), ctx=ctx, months=months, lang=lang, today=today, catalog=catalog, probe=probe, text=sig.text,
-            unsupported_names=list(sig.unsupported_names),
+            unsupported_names=list(sig.unsupported_names), cities=dict(sig.cities), focus=tuple(focus) if not ctx.destination_country else (),
             allow_general=not (sig.planning or sig.advice_request or sig.any or sig.budget_range or sig.months))
         if got and got[0]:
             adv.tags.append("question_" + qtype)
@@ -1223,6 +1286,8 @@ def advise(
             adv.handles_unsupported = adv.handles_unsupported or (bool(sig.resolved[2]) and not country) or (
                 qtype == questions.COMPARISON and bool(sig.unsupported_names))
             q_answered = True
+            if qtype == questions.COMPARISON:
+                adv.suggested = list(dict.fromkeys(sig.countries))[:3]
     if (not q_answered and sig.interest and sig.resolved[2] and not sig.resolved[0] and not ctx.destination_country and not searching
             and not (set(adv.tags) & {"transfer", "meal", "sights", "accommodation"})):
         # «хочу на Хайнань»: a place we only advise on is never «принято» as a booking — say it is not in the catalogue, with the nearest analogues
@@ -1244,9 +1309,10 @@ def advise(
         return None                                                # nothing to recommend from: the generic flow asks what is needed
     if asking_destination and not q_answered and not sig.asks_transfer and not sig.asks_meal and not (ctx.accommodation or sig.accommodation):
         adv.tags.append("recommendation")
-        text, recs = _recommendation_block(ctx, today, lang, probe)
+        text, recs = _recommendation_block(ctx, today, lang, probe, sig.region)
         why = _why_not_lines(ctx, today, lang)
         adv.before.append((why + "\n" if why else "") + text)
+        adv.suggested = [d.country for d in recs if d.country]
     elif asking_destination and not sig.asks_transfer and (sig.asks_meal or ctx.accommodation or sig.accommodation) and not recs:
         pass
     if searching:
@@ -1271,10 +1337,10 @@ def advise(
         else:
             follow = follow_up(ctx, lang, asking_destination=bool(analogs) or (not ctx.destination_country and qtype != questions.COMPARISON),
                                budget_hint=False, recs_shown=multi and qtype not in questions.GENERAL_TYPES, soft=True)
-        adv.incomplete = "\n\n".join(p for p in [*adv.before, understood, follow] if p)
+        adv.incomplete = "\n\n".join(p for p in [*lead, *adv.before, understood, follow] if p)
     elif not searching:
         info_first = bool(set(adv.tags) & {"meal", "sights"}) and not set(adv.tags) & {"recommendation", "transfer", "accommodation"}
-        pieces = [*adv.before, summary(ctx, lang)] if info_first else [summary(ctx, lang), *adv.before]       # a meal / sights question is answered FIRST
+        pieces = [*lead, *adv.before, summary(ctx, lang)] if info_first else [*lead, summary(ctx, lang), *adv.before]       # a meal / sights question is answered FIRST
         if alternatives_shown:
             pieces.append(follow_up(ctx, lang, asking_destination=True, budget_hint=False))
         elif sig.asks_transfer:
