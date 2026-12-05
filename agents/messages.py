@@ -58,6 +58,7 @@ BADGE_WHY: dict[str, dict[str, str]] = {
 T: dict[str, dict[str, str]] = {
     "ru": {
         "greeting": "Здравствуйте! Я ассистент Lanvek AI. Расскажите, куда хотите поехать, на сколько ночей, с каким составом гостей и бюджетом — подберу пакетные туры.",
+        "ack": "Пожалуйста! Если появятся вопросы — пишите. А чтобы подобрать тур, расскажите, куда хотите поехать, на сколько ночей, с кем и с каким бюджетом.",
         "greeting_smalltalk": "Здравствуйте! Спасибо, всё хорошо — с радостью помогу. Я ассистент Lanvek AI. Расскажите, куда хотите поехать, на сколько ночей, с каким составом гостей и бюджетом — подберу пакетные туры.",
         "understood": "Принято:",
         "ask_missing": "Чтобы подобрать варианты, уточните, пожалуйста: {items}. Например: «Дубай, с 20 января на 7 ночей, 2 взрослых, бюджет 1,5 млн ₸».",
@@ -103,6 +104,7 @@ T: dict[str, dict[str, str]] = {
     },
     "en": {
         "greeting": "Hello! I'm the Lanvek AI assistant. Tell me where you'd like to go, for how many nights, with how many guests and what budget — I'll put together package options.",
+        "ack": "You're welcome! If you have more questions, just ask. And to put a tour together, tell me where you'd like to go, for how many nights, with whom and on what budget.",
         "greeting_smalltalk": "Hello! I'm doing well, thank you for asking. I'm the Lanvek AI assistant. Tell me where you'd like to go, for how many nights, with how many guests and what budget — I'll put together package options.",
         "understood": "Noted:",
         "ask_missing": "To find options, please tell me: {items}. For example: \"Dubai from Jan 20 for 7 nights, 2 adults, budget 1.5M KZT\".",
@@ -148,6 +150,7 @@ T: dict[str, dict[str, str]] = {
     },
     "kk": {
         "greeting": "Сәлеметсіз бе! Мен Lanvek AI көмекшісімін. Қай бағытқа, қанша түнге, қанша қонақпен және қандай бюджетпен барғыңыз келетінін айтыңыз — пакеттік турларды таңдаймын.",
+        "ack": "Оқасы жоқ! Сұрақ туындаса — жазыңыз. Ал тур таңдау үшін қайда, қанша түнге, кіммен және қандай бюджетпен барғыңыз келетінін айтыңыз.",
         "greeting_smalltalk": "Сәлеметсіз бе! Рахмет, жақсы — көмектесуге қуаныштымын. Мен Lanvek AI көмекшісімін. Қай бағытқа, қанша түнге, қанша қонақпен және қандай бюджетпен барғыңыз келетінін айтыңыз — пакеттік турларды таңдаймын.",
         "understood": "Қабылданды:",
         "ask_missing": "Нұсқаларды таңдау үшін нақтылаңыз: {items}. Мысалы: «Дубай, 20 қаңтардан 7 түнге, 2 ересек, бюджет 1,5 млн ₸».",

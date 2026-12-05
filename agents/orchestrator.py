@@ -46,6 +46,10 @@ _SMALL_TALK = {
     "қалың", "қалай", "қалайсың", "қалайсыз", "қалыңыз", "жағдайың", "жағдайыңыз", "жағдай", "қандай", "істер", "күнің", "күніңіз", "амансың", "амансыз",
     "ба", "ма", "бе", "пе", "сен", "сіз", "таңертең", "кеш", "күн", "қайырлы", "қалай", "жақсы", "бар", "не", "жаңалық",
 }
+# «ок», «спасибо», «понятно»: an acknowledgement, not a trip request and not a question
+_ACK = {"ок", "окей", "ok", "okay", "okey", "спасибо", "спс", "благодарю", "благодарствую", "понятно", "ясно", "хорошо", "ладно", "отлично", "супер", "класс", "ага", "угу",
+        "понял", "поняла", "понятненько", "thanks", "thank", "thx", "ty", "you", "got", "it", "great", "cool", "nice", "fine", "alright", "perfect", "ok.", "огромное", "большое", "вам", "тебе",
+        "рахмет", "рақмет", "жарайды", "түсіндім", "жақсы", "керемет", "болды", "түсінікті", "көп", "үлкен", "сізге", "саған", "ясно-понятно", "всё", "все", "ну", "ок-ок"}
 MAX_STORED_MESSAGES = 40
 _HOW_ARE_YOU = ("как дела", "как ты", "как вы", "как жизнь", "как пожива", "how are", "how's it", "hows it", "what's up", "whats up",
                 "қалың қалай", "қалайсың", "қалайсыз", "қалыңыз қалай", "жағдайың қалай", "жағдайыңыз қалай", "қал-жағдай")
@@ -70,6 +74,11 @@ def _is_greeting(message: str) -> bool:
         return False
     return (tokens[0] in _GREETINGS and all(t in _GREETINGS or t in _SMALL_TALK for t in tokens)) or (
         any(p in " ".join(tokens) for p in _HOW_ARE_YOU) and all(t in _SMALL_TALK or t in _GREETINGS for t in tokens))
+
+
+def _is_ack(message: str) -> bool:
+    tokens = geo.tokenize(message)
+    return bool(tokens) and len(tokens) <= 5 and not any(t.isdigit() for t in tokens) and all(t in _ACK for t in tokens)
 
 
 def _small_talk(message: str) -> bool:
@@ -142,6 +151,10 @@ class AltolitePipeline:
             response = self.critic.greeting(lang, state.context, meta, today, small_talk=_small_talk(message))
             return response, self._remember(state, state.context, message, response, count_round=False)
 
+        if _is_ack(message) and state.context.destination_country is None and not state.last_missing:
+            response = self.critic.greeting(lang, state.context, meta, today, ack=True)
+            return response, self._remember(state, state.context, message, response, count_round=False)
+
         deadline = Deadline(self.deadline_s)
         history: Sequence[ChatTurn | SessionMessage] = state.messages[-6:] or list(client_history)[-6:]
         known = state.context.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
@@ -161,7 +174,7 @@ class AltolitePipeline:
         ctx = advisor.apply_signals(merged.context, sig, ext_destination=slots.destination_country, ext_check_in=slots.check_in, today=today,
                                 ext_budget=slots.budget_kzt)
         ctx = self._month_to_date(ctx, sig, today)
-        ctx, assumptions = self._assume_defaults(state, ctx, today, lang, asked_question=bool(sig.question))
+        ctx, assumptions = self._assume_defaults(state, ctx, today, lang, asked_question=bool(sig.question) or sig.info_question)
 
         blocking = ctx.blocking_missing_fields()
         searching = not blocking

@@ -101,6 +101,19 @@ _AVAIL_MARKS = (
 )
 
 
+# Case forms / typos of the price, flight and season words («скока стоит», «стоимости перелёта», «погоды», «сезону»…).
+_PRICE_RE = re.compile(
+    r"ско[лк]\w*\s+(?:сто\w+|будет\s+сто\w+|денег|надо\s+денег|нужно\s+денег|выйдет|уйд[её]т|обойд[её]тся)|\bпоч[её]м\b|\bпо\s+ч[её]м\b|\bцен[аыуеойм]\w*|\bценник\w*|"
+    r"\bстоимост\w*|\bстои(?:т|ть|м)\b|\bстоят\b|\bпрайс\w*|\bдорого\b|\bдешев\w*|\bдорог[оа]\s+ли\b|\bбюджет\s+на\b|"
+    r"қанша\s+тұр\w*|қанша\s+ақша|\bбағас\w*|\bhow\s+much\b|\bprice\w*|\bcost\w*|\bexpensive\b|\bcheap\w*", re.I | re.U)
+_FLIGHT_RE = re.compile(
+    r"ско[лк]\w*\s+(?:лет\w+|л[её]т\w*|часов|времени\s+лет\w+|времени\s+в\s+пути|в\s+пути)|\bдолго\s+лет\w+|\bдолетим\b|\bдолетит\b|\bвремя\s+в\s+пути|\bпрям\w+\s+(?:рейс|перел[её]т)\w*|"
+    r"\bпересадк\w*|\bрейс\w*\s+(?:из|в|есть|бывает)|\bpereletat?|\bflight\s+time\b|\bhow\s+(?:long|many\s+hours)\b.{0,25}\b(?:fly|flight)\b|\bқанша\s+(?:сағат|уақыт)\b|ұзақ\s+ұша\w*|қанша\s+ұша\w*|ұшу\s+ұзақтығ\w*|ұшақпен\s+қанша", re.I | re.U)
+_SEASON_RE = re.compile(
+    r"\bкогда\s+(?:лучше|там|ехать|лететь|сезон|хорошо|теплее|жарче)|\bсезон\w*|\bпогод\w*|\bлучш\w+\s+(?:время|месяц\w*|сезон\w*)|\bв\s+как\w+\s+(?:месяц|врем)\w*|"
+    r"\bжарк\w*|\bхолодн\w*|\bтепл\w+\s+ли\b|\bкупальн\w*|\bдожд\w*|\bwhen\s+(?:is|to)\b.{0,20}\b(?:best|go)\b|\bweather\b|\bseason\b|\bауа\s+райы|\bмаусым\w*", re.I | re.U)
+
+
 def _has(text: str, marks: Sequence[str]) -> bool:
     return any(m in text for m in marks)
 
@@ -112,7 +125,7 @@ _WH_START = ("как ", "почему", "зачем", "что ", "чем ", "к�
 
 _OPENERS = re.compile(
     r"^(?:(?:привет|здравствуйте|здравствуй|добрый день|добрый вечер|доброе утро|ребят|ребята|скажите|подскажите|подскажи|слушайте|"
-    r"извините|простите|пожалуйста|плиз|а вот еще|а вот ещё|а еще|а ещё|а|и|кстати|вопрос|быстрый вопрос|такой вопрос|"
+    r"эй|ну|слушай|слышь|короче|смотрите|смотри|ой|так|тогда|извините|простите|пожалуйста|плиз|а вот еще|а вот ещё|а еще|а ещё|а|и|кстати|вопрос|быстрый вопрос|такой вопрос|"
     r"сәлем|салем|сәлеметсіз бе|кешіріңіз|айтыңызшы|айтыңыз|ал|тағы|жылдам сұрақ|"
     r"hi|hello|hey|please|sorry|quick question|one more thing|and|also|btw|tell me)\b[\s,.!:;—-]*)+", re.I)
 _ASK_WORDS = (" нужна", " нужен", " нужно", " надо", " требуется", " нужны", " керек", " нужна?", "что с ", "что по ", " is ", " do i ", " need")
@@ -122,10 +135,35 @@ def _strip_opener(text: str) -> str:
     return _OPENERS.sub("", text.strip(), count=1)
 
 
+# A question without «?» (typed on a phone): the colloquial «от чего зависит…», «почему…», «а если…», «можно ли…», «расскажи про…» forms.
+_COLLOQ_Q = re.compile(
+    r"(?:^|[\s,.!;:—-])(?:"
+    r"от\s+чего|от\s+чего-то|почему|зачем|отчего|из-за\s+чего|как\s+(?:работает|работают|считается|считаются|считают|происходит|проходит|понять|узнать|определить|"
+    r"рассчитывается|рассчитать|посчитать|выбрать|устроен\w*|это\s+работает|это\s+происходит|оформить|оформляется|оплатить|оплачивается|забронировать)|"
+    r"что\s+(?:входит|включено|включает|значит|означает|если|будет|делать|за|такое|с|по)|а\s+если|что\s+если|а\s+правда|правда\s+что|правда\s+ли|"
+    r"можно\s+ли|нужно\s+ли|надо\s+ли|обязательно\s+ли|реально\s+ли|возможно\s+ли|разрешено\s+ли|разрешают\s+ли|берут\s+ли|дают\s+ли|"
+    r"расскажи\w*\s+(?:про|о|об|мне|как|что)|объясни\w*|поясни\w*|растолкуй\w*|подскажи\w*\s+(?:про|по|как|что|какой|какая|какие|сколько|нужно|можно)|"
+    r"интересует\s+(?:вопрос|информаци|как|что)|хочу\s+(?:узнать|понять|выяснить|уточнить)|хотел\w*\s+(?:бы\s+)?(?:узнать|уточнить|понять|спросить)|"
+    r"мне\s+(?:интересно|нужно\s+узнать|надо\s+узнать|непонятно)|не\s+(?:понимаю|понял\w*|пойму)|непонятно|в\s+чем|в\s+чём|от\s+чего\s+зависит|"
+    r"сколько\s+(?:можно|разрешено|положено|весит|дают|берут)|какой\s+(?:вес|лимит|размер|максимум|минимум)|какая\s+норма|какие\s+нормы|какие\s+условия|какие\s+правила|"
+    r"неден\s+байланысты|неге|қалай|қайда|не\s+үшін|не\s+істеу|түсіндір\w*|айтып\s+бер\w*|айтшы|айтыңызшы|бола\s+ма|болады\s+ма|керек\s+пе|керек\s+ме|қажет\s+пе|"
+    r"мүмкін\s+бе|рұқсат\s+па|не\s+болады|не\s+кіреді|қанша|қандай|қалай\s+жұмыс|мынау|бұл\s+не|"
+    r"what\s+does\s+.{1,40}\s+depend|what\s+(?:is|are|if|happens)|why|how\s+(?:does|do|is|are|can|much|many|long|to)|tell\s+me\s+(?:about|how|what)|explain|"
+    r"what\s+if|can\s+i|do\s+i\s+need|is\s+it\s+(?:possible|true|ok|okay|allowed)|are\s+(?:they|we)\s+allowed|does\s+it|i\s+(?:want|need)\s+to\s+(?:know|understand)|"
+    r"откуда|кто\s+(?:такой|такая|такие|это|вы|подтверждает|отвечает|решает|будет|звонит)|куда\s+(?:девается|уходят|уходит)|интересно\s+(?:как|что|почему|можно|а|ли)|(?<=\s)(?:ма|ба|бе|ме|па|пе)(?=$|[\s,.!?;:])|"
+    r"i\s+wonder|wondering|curious\s+(?:about|how|what)|depends?\s+on|how\s+much|what\s+about"
+    r")(?=$|[\s,.!?;:—-])", re.I | re.U)
+
+
 def is_question(text: str) -> bool:
     core = _strip_opener(text)
-    return ("?" in text or _has(text, _IS_QUESTION) or text.rstrip().endswith((" ма", " ба", " бе", " ме", " па", " пе"))
+    return (bool(_COLLOQ_Q.search(text)) or "?" in text or _has(text, _IS_QUESTION) or text.rstrip().endswith((" ма", " ба", " бе", " ме", " па", " пе"))
             or core.startswith(_WH_START) or bool(re.search(r"\bли\b", text)) or (len(text.split()) <= 5 and bool(re.search(r"\bесть\b", text))) or _has(f" {core} ", _ASK_WORDS))
+
+
+def is_strong_question(text: str) -> bool:
+    """A real question: «?», an interrogative phrase, a «…ли» / «…ма» particle. Weaker than is_question: «не знаю…» does not count."""
+    return "?" in text or bool(_COLLOQ_Q.search(text)) or bool(re.search(r"\bли\b", text)) or text.rstrip().endswith((" ма", " ба", " бе", " ме", " па", " пе"))
 
 
 _OR_WORDS = (" или ", " or ", " немесе ", " әлде ", " vs ", " против ", " versus ", " мен ")
@@ -137,7 +175,9 @@ def classify(text: str, *, n_countries: int = 0, n_unsupported: int = 0, n_token
     `n_countries` is the number of distinct supported destinations the message names (a comparison needs two)."""
     if not text:
         return None
-    asked = is_question(text) or bool(_VISA_RE.search(text)) or _has(text, _FLIGHT_MARKS + _PRICE_MARKS + _CHEAPEST_MARKS)
+    asked = (is_question(text) or bool(_VISA_RE.search(text)) or _has(text, _FLIGHT_MARKS + _PRICE_MARKS + _CHEAPEST_MARKS)
+             or bool(_FLIGHT_RE.search(text)) or bool(_PRICE_RE.search(text) and re.search(r"ско[лк]|поч[её]м|стои|how\s+much|қанша", text))
+             or (n_countries == 0 and n_unsupported == 0 and service_info.is_topic_phrase(text)))
     places = n_countries + n_unsupported
     if places >= 2 and n_countries >= 1 and (_has(f" {text} ", _COMPARE_MARKS) or (_has(f" {text} ", _OR_WORDS[:6]) and n_tokens <= 9)):
         return COMPARISON
@@ -157,11 +197,11 @@ def classify(text: str, *, n_countries: int = 0, n_unsupported: int = 0, n_token
         return OFFTOPIC
     if not asked:
         return None
-    if _has(text, _FLIGHT_MARKS):
+    if _has(text, _FLIGHT_MARKS) or _FLIGHT_RE.search(text):
         return FLIGHT
-    if _has(text, _PRICE_MARKS + _CHEAPEST_MARKS):
+    if _has(text, _PRICE_MARKS + _CHEAPEST_MARKS) or _PRICE_RE.search(text):
         return PRICE
-    if _has(text, _SEASON_MARKS):
+    if _has(text, _SEASON_MARKS) or _SEASON_RE.search(text):
         return SEASON
     if _has(text, _AVAIL_MARKS) or (n_tokens <= 5 and "?" in text):
         return AVAILABILITY
@@ -726,13 +766,13 @@ def comparison_answer(countries: list[str], ctx: TravelContext, months: list[int
 def answer(
     qtype: str, *, country: Optional[str], city: Optional[str], unsupported: Optional[str], countries: list[str],
     ctx: TravelContext, months: list[int], lang: str, today: date, catalog: Sequence[Hotel], probe: Optional[Probe],
-    text: str = "", unsupported_names: Sequence[str] = (),
+    text: str = "", unsupported_names: Sequence[str] = (), allow_general: bool = True,
 ) -> Optional[tuple[str, list[str]]]:
     """Paragraph 1 of the reply and the analogue countries it suggested (non-empty only for an unsupported destination).
 
     None when there is no destination to talk about (the generic recommendation flow takes over)."""
     if qtype in GENERAL_TYPES:
-        general = service_info.answer(qtype, text, lang, catalog, question=is_question(text))
+        general = service_info.answer(qtype, text, lang, catalog, question=True)
         return (general, []) if general else None
     if qtype == COMPARISON and len(countries) + len(unsupported_names) >= 2 and countries:
         return comparison_answer(countries, ctx, months, lang, today, catalog, probe, unsupported_names), []
@@ -742,6 +782,9 @@ def answer(
         cheap = cheapest_answer(country, ctx, months, lang, today, probe)
         return (cheap, []) if cheap else None
     if country is None:
+        if qtype in (VISA, FLIGHT, PRICE, SEASON) and allow_general:
+            general = service_info.general_question_answer(qtype, lang, catalog, text)
+            return (general, []) if general else None
         return None
     if qtype == VISA:
         return visa_answer(country, lang, text), []

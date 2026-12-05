@@ -1,7 +1,10 @@
-"""Train / eval loop for the Lanvek AI dialogue rules: runs ALL dialogues of tests/data/synthetic_1000_dialogs.jsonl through the
-real pipeline (context kept between the turns of one dialogue) and checks every reply.
+"""Train / eval loop for the Lanvek AI dialogue rules: runs ALL dialogues of BOTH corpora through the real pipeline
+(context kept between the turns of one dialogue) and checks every reply:
+  * tests/data/synthetic_1000_dialogs.jsonl        — v1, 1000 clean «dictionary» dialogues (scripts/gen_dialogs_1000.py)
+  * tests/data/synthetic_1000_natural_v2.jsonl     — v2, 1000 live dialogues: case forms, typos, no «?», multi-turn (scripts/gen_dialogs_v2_natural.py)
 
-    python scripts/train_eval_1000.py                  # full run, per-category table, exit code 1 on any failure
+    python scripts/train_eval_1000.py                  # both corpora, per-category table, exit code 1 on any failure
+    python scripts/train_eval_1000.py --corpus v2      # one corpus only (v1 | v2 | all)
     python scripts/train_eval_1000.py --show 25        # print the first 25 failing turns with the reply
     python scripts/train_eval_1000.py --category 05    # one cluster only
     python scripts/train_eval_1000.py --out fails.jsonl
@@ -30,6 +33,8 @@ from typing import Any, Iterable
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "tests" / "data" / "synthetic_1000_dialogs.jsonl"
+DATA_V2 = ROOT / "tests" / "data" / "synthetic_1000_natural_v2.jsonl"
+CORPORA = {"v1": DATA, "v2": DATA_V2}
 TODAY = date(2026, 12, 5)                       # fixed: the corpus must not depend on the day it is run
 
 sys.path.insert(0, str(ROOT))
@@ -135,6 +140,12 @@ def load(path: Path = DATA) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def load_corpus(which: str = "all") -> list[dict]:
+    """The dialogues of one corpus ('v1' | 'v2') or of both ('all'); ids stay unique (d… for v1, n… for v2)."""
+    names = list(CORPORA) if which == "all" else [which]
+    return [d for n in names for d in load(CORPORA[n])]
+
+
 def country_names() -> dict[str, list[str]]:
     import gen_dialogs_1000 as g
     return {"ru": [c[0] for c in g.C.values()], "kk": [c[2] for c in g.C.values()], "en": [c[4] for c in g.C.values()]}
@@ -178,9 +189,10 @@ def main() -> int:
     ap.add_argument("--lang", choices=["ru", "kk", "en"])
     ap.add_argument("--show", type=int, default=0, help="print N failing turns with the reply")
     ap.add_argument("--out", help="write the failures as JSON lines")
-    ap.add_argument("--data", default=str(DATA))
+    ap.add_argument("--corpus", choices=["v1", "v2", "all"], default="all")
+    ap.add_argument("--data", help="an explicit .jsonl instead of --corpus")
     args = ap.parse_args()
-    dialogs = load(Path(args.data))
+    dialogs = load(Path(args.data)) if args.data else load_corpus(args.corpus)
     if args.category:
         dialogs = [d for d in dialogs if d["category"].startswith(args.category)]
     if args.lang:

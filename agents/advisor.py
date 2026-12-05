@@ -26,6 +26,7 @@ import pricing_engine as pe
 from agents import knowledge as kb
 from agents import messages as msg
 from agents import questions
+from agents import service_info
 from agents import sights
 from agents.knowledge_kk import CITY_FROM_KK, KK_IN_MONTH
 from agents.rule_parser import _NOT_A_DAY_AFTER, _WORDNUM, _roll_year, _safe_date, _starts, extract_budget_range, month_of
@@ -56,6 +57,40 @@ def _pick(lang: str, ru: str, en: str, kk: str) -> str:
 
 
 # ── signals ──────────────────────────────────────────────────────────────────
+_ADVICE_REQ = re.compile(
+    r"куда\s+(?:бы\s+)?(?:поехать|полететь|лететь|ехать|съездить|слетать|отправиться|податься|отдохнуть|махнуть|поедем|полетим)|куда\s+(?:нам\s+|мне\s+)?(?:лучше|стоит|можно)|"
+    r"посоветуй\w*|порекомендуй\w*|рекомендуй\w*|подбери\w*|предложи\w*|подсказ\w*\s+(?:страну|направлени|куда|вариант|тур)|"
+    r"хоч\w+\s+(?:на\s+море|на\s+пляж|отдохнуть|в\s+отпуск|к\s+морю|погреться|тепл|солнц|куда)|хотим\s+(?:на\s+море|на\s+пляж|отдохнуть|в\s+отпуск|к\s+морю|погреться|тепл|солнц|куда)|"
+    r"где\s+(?:лучше\s+)?отдохнуть|где\s+(?:тепло|отдыхать)|какую\s+страну|какое\s+направлени\w*\s+(?:выбрать|лучше|подойд)|выбрать\s+(?:страну|направление)|"
+    r"отпуск\w*|каникул\w*|\bотдых\w*|отдохнуть|на\s+море|\bк\s+морю|пляжн\w*|подобрать\s+тур|подобр\w+\s+(?:мне\s+)?(?:тур|отпуск|поездк)|нужен\s+тур|ищу\s+тур|ищем\s+тур|"
+    r"қайда\s+(?:барсам|барамыз|демалу|ұшамыз|ұшсам)|қайда\s+демал\w*|ұсын\w*|кеңес\s+бер\w*|демал\w*|теңізге|жағажай\w*|тур\s+керек|тур\s+іздеп|"
+    r"where\s+(?:to|should\s+i|should\s+we|can\s+i|can\s+we)\s+(?:go|travel|fly|vacation|holiday)|recommend\w*|suggest\w*|advise|vacation|holiday|"
+    r"want\s+(?:to\s+go\s+)?(?:to\s+the\s+(?:sea|beach)|a\s+(?:beach|holiday|vacation)|sun)|looking\s+for\s+a\s+(?:tour|trip|holiday|vacation)|beach",
+    re.I | re.U)
+_PLAN_DATA = re.compile(
+    r"\d|\bвзросл\w*|\bдет(?:ей|ьми|ям|и|ск\w*|ьм\w*)\b|\bребен\w*|\bребён\w*|\bчеловек\w*|\bноч\w*|\bнедел\w*|\bдвое\b|\bтроe\b|\bтрое\b|\bвдвоем\b|\bвтроем\b|\bсемь\w*|\bсемей\w*|"
+    r"\bмуж\w*|\bжен[аыуе]\b|\bвылет\w*|\bиз\s+(?:алматы|астаны|шымкента|актау|актобе|караганды)\b|\bбюджет\w*|\bмлн\b|\bтыс\b|"
+    r"\bтенге\b|\bдоллар\w*|\badult\w*|\bchild\w*|\bkids?\b|\bnights?\b|\bweeks?\b|\bbudget\b|\bfamily\b|\bcouple\b|\bfrom\s+(?:almaty|astana)\b|"
+    r"ересек\w*|\bбала\w*|\bтүн\b|\bапта\w*|\bбюджет\w*|\bжалғыз\b|\bотбасы\w*|\bекеуміз\b|\bүшеуміз\b|"
+    r"\bянвар\w*|\bфеврал\w*|\bмарт\w*|\bапрел\w*|\bмая\b|\bмае\b|\bиюн\w*|\bиюл\w*|\bавгуст\w*|\bсентябр\w*|\bоктябр\w*|\bноябр\w*|\bдекабр\w*|"
+    r"\bлет[оа]м?\b|\bзим\w*|\bвесн\w*|\bосен\w*|\bновый\s+год|\bнов\w+\s+год\w*|"
+    r"\bjanuary\b|\bfebruary\b|\bmarch\b|\bapril\b|\bmay\b|\bjune\b|\bjuly\b|\baugust\b|\bseptember\b|\boctober\b|\bnovember\b|\bdecember\b|\bsummer\b|\bwinter\b",
+    re.I | re.U)
+# a wish for a kind of holiday («хочу культурную программу», «где можно и купаться и ходить по музеям», «термальные источники») is a request to pick a destination
+_DESIRE = re.compile(
+    r"\bхоч\w*|\bхотим\b|\bхотел\w*|\bхочется\b|\bмечта\w*|\bищ[уе]\w*|\bинтересу\w*|\bгде\b|\bпоех\w*|\bполет\w*|\bсъезд\w*|"
+    r"\bтерма\w*|\bмузе\w*|\bкультур\w*|\bэкскурс\w*|\bдостопримечат\w*|\bгор[ыа]\b|\bгорн\w*|\bлыж\w*|\bшопинг\w*|\bкупа\w*|\bмор[ея]\b|\bпляж\w*|\bсолн\w*|\bтепл\w*|\bэкзотик\w*|\bромантик\w*|\bтишин\w*|"
+    r"\bқалаймын\b|\bқалаймыз\b|\bіздеп\b|\bқайда\b|\bтеңіз\w*|\bмұражай\w*|\bтермал\w*|\bwant\w*|\bwould\s+like\b|\blooking\s+for\b|\bwhere\b|\bthermal\b|\bmuseum\w*|\bbeach\w*|\bsea\b|\bcultur\w*|\bsightsee\w*|\bhoneymoon\b|\bromantic\b", re.I | re.U)
+_INFO_VERBS = re.compile(
+    r"\b(?:узнать|понять|спросить|уточнить|выяснить|знать|задать|информаци\w*|сведени\w*|разобраться|разобрать)\b|білгім|\b(?:know|understand|ask|clarify|info|information)\b", re.I | re.U)
+
+# «быстрый вопрос: …», «интересует вопрос по поводу …», «quick question: …» are frames around a question, not wishes
+_QUESTION_FRAME = re.compile(r"(?:интересует\s+|один\s+|быстрый\s+|такой\s+)?вопрос\w*(?:\s+по\s+поводу)?|quick\s+question|one\s+question|a\s+question|сұрағым\s+бар|сұрақ\w*", re.I | re.U)
+
+# arithmetic and idle small talk carry digits too: «сколько будет 2+2» is not a trip
+_ARITH = re.compile(r"\d\s*[+\-*/x×÷=]\s*\d|сколько\s+будет|посчитай|вычисли|реши|корень|в\s+квадрат|процент", re.I | re.U)
+
+
 @dataclass
 class Signals:
     months: list[int] = field(default_factory=list)
@@ -90,6 +125,9 @@ class Signals:
     budget_range: Optional[tuple[int, int]] = None               # "3-4 млн" -> (3_000_000, 4_000_000)
     budget_scope: Optional[str] = None                           # "each" (per person) | "all" (the whole party)
     reset_destination: bool = False                              # "посоветуй страны": forget the destination chosen earlier
+    advice_request: bool = False                                 # «куда поехать», «посоветуй страну», «хочу на море»: the guest wants a destination picked
+    planning: bool = False                                       # the message carries trip data (dates, nights, party, budget, a place…)
+    info_question: bool = False                                  # a question about the service / rules with no trip data in it
 
     @property
     def any(self) -> bool:
@@ -296,6 +334,12 @@ def parse_signals(message: str, today: date) -> Signals:
     sig.reset_destination = bool(_RESET_DEST.search(text)) and not any(c for _i, c, _ci, _u in _mentions(tokens) if c)
     sig.text = text
     sig.question = questions.classify(text, n_countries=len(sig.countries), n_unsupported=len(sig.unsupported_names), n_tokens=len(tokens))
+    framed = _QUESTION_FRAME.sub(" ", text)
+    sig.advice_request = ((bool(_ADVICE_REQ.search(framed)) or (bool(_DESIRE.search(framed)) and not _INFO_VERBS.search(framed)))
+                          and sig.question not in questions.GENERAL_TYPES)
+    sig.planning = bool(_PLAN_DATA.search(text)) and not _ARITH.search(text)
+    sig.info_question = (questions.is_strong_question(text) and not sig.advice_request and not sig.planning and not sig.any and not sig.countries and not sig.solo and not sig.one_child
+                         and not sig.unsupported_names and not sig.budget_range and not sig.hubs and not sig.interest)
     if sig.question == questions.FLIGHT and not sig.hubs:
         sig.asks_transfer = False                  # «с пересадкой?» is a flight question: the flight answer covers the connection
     name = resolved[2]
@@ -1127,7 +1171,7 @@ def advise(
         if block:
             adv.tags.append("sights")
             adv.before.append(block)
-    if sig.asks_meal:
+    if sig.asks_meal and not (sig.question == questions.SITE and "meal_types" in service_info.site_topics(sig.text, question=True)):
         adv.tags.append("meal")
         adv.before.append(meal_block(ctx, sig, lang))
     recs: list[kb.Dest] = []
@@ -1145,11 +1189,14 @@ def advise(
     if qtype and not (set(adv.tags) & {"transfer", "meal", "sights", "accommodation"}) and (
             not searching or qtype in (questions.VISA, questions.FLIGHT, questions.COMPARISON, *questions.GENERAL_TYPES)):
         country = sig.resolved[0] or ctx.destination_country
+        if qtype == questions.VISA and not sig.resolved[0] and not sig.countries and re.search(r"шенген|schengen", sig.text):
+            country = None                                   # «нужна ли виза в шенгенскую зону» is about the zone, not about the country chosen earlier
         months = list(sig.months) or ([ctx.travel_month] if ctx.travel_month else [])
         got = questions.answer(
             qtype, country=country, city=sig.resolved[1] if sig.resolved[0] else ctx.destination_city, unsupported=sig.resolved[2],
             countries=list(sig.countries), ctx=ctx, months=months, lang=lang, today=today, catalog=catalog, probe=probe, text=sig.text,
-            unsupported_names=list(sig.unsupported_names))
+            unsupported_names=list(sig.unsupported_names),
+            allow_general=not (sig.planning or sig.advice_request or sig.any or sig.budget_range or sig.months))
         if got and got[0]:
             adv.tags.append("question_" + qtype)
             adv.before.insert(0, got[0])
@@ -1157,6 +1204,16 @@ def advise(
             adv.handles_unsupported = adv.handles_unsupported or (bool(sig.resolved[2]) and not country) or (
                 qtype == questions.COMPARISON and bool(sig.unsupported_names))
             q_answered = True
+    if (not q_answered and sig.info_question and not sig.solo and not sig.one_child and not adv.tags and not searching):
+        # a question about the service / the rules that no topic recognised: say what can be answered, never the default country list
+        adv.tags.append("question_" + questions.SITE)
+        adv.before.insert(0, service_info.clarify_answer(lang))
+        qtype = questions.SITE
+        q_answered = True
+    if asking_destination and not q_answered and not sig.advice_request and not sig.planning and not sig.any and not sig.budget_range and not sig.asks_transfer \
+            and not sig.asks_meal and not sig.countries and not sig.unsupported_names and not sig.hubs and not sig.interest and not (ctx.accommodation or sig.accommodation) \
+            and not adv.tags and not ctx.interest_destination:
+        return None                                                # nothing to recommend from: the generic flow asks what is needed
     if asking_destination and not q_answered and not sig.asks_transfer and not sig.asks_meal and not (ctx.accommodation or sig.accommodation):
         adv.tags.append("recommendation")
         text, recs = _recommendation_block(ctx, today, lang, probe)
@@ -1179,6 +1236,8 @@ def advise(
         bare = ctx.model_copy(update={"destination_country": None, "destination_city": None, "interest_destination": None})
         understood = summary(ctx, lang) if summary(bare, lang) else ""
         multi = qtype == questions.COMPARISON or bool(analogs) or not ctx.destination_country
+        if qtype in (questions.VISA, questions.FLIGHT, questions.PRICE, questions.SEASON) and not (sig.resolved[0] or ctx.destination_country) and not analogs:
+            multi = False                                    # a general answer showed no destinations, so «какое из направлений» would point at nothing
         if qtype == questions.CATALOG:                       # the overview already ends with its own invitation
             understood = follow = ""
         else:

@@ -539,7 +539,7 @@ def c14_offtopic(rng, lang):
     if rng.random() < 0.5:
         k = rng.choice(KEYS)
         first = {"ru": f"хочу {to_('ru', k)}", "kk": f"{to_('kk', k)} барғым келеді", "en": f"I want to go {to_('en', k)}"}[lang]
-        return [first, t], [A(slots={"destination_country": k}), A(first_any=OFFTOPIC_KW[lang], slots={"destination_country": k}, cards="none")]
+        return [first, t], [A(slots={"destination_country": k}), A(first_any=OFFTOPIC_KW[lang], slots={"destination_country": k}, slots_null=["adults", "children", "nights"], cards="none")]
     return [t], [A(first_any=OFFTOPIC_KW[lang], cards="none", forbid=["с учётом сезона", "for your dates"])]
 
 

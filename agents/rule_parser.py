@@ -34,7 +34,25 @@ _CUE = re.compile(
     r"(?:бюджет\w{0,3}|budget|до|up to|under|within|around|about|около|порядка|ориентировочно|на сумму)[ :=\-–]{0,3}" + _N
 )
 _BARE = re.compile(_N)
-_PLUS = re.compile(r"(?<!\d)(\d)\+(\d)(?!\d)")
+_PLUS = re.compile(r"(?<!\d)(\d)\s?\+\s?(\d)(?!\d)")
+# «2+1» is a party (2 adults + 1 child) only with a travel / family context; «сколько будет 2+2», «2+2=?» are arithmetic
+_PLUS_ARITHMETIC = re.compile(
+    r"сколько\s+будет|чему\s+равн\w*|равно|посчита\w*|вычисл\w*|реши\w*|пример|задач\w*|плюс|=|\bwhat\s+is\b|what's|equals?|calculate|solve|math|\bplus\b|"
+    r"неше\s+болады|қанша\s+болады|есепте\w*|шығар\w*", re.I | re.U)
+_PLUS_TRAVEL = re.compile(
+    r"взросл\w*|\bдет\w*|реб[её]н\w*|малыш\w*|человек\w*|чел\b|\bсем[ьеёи]\w*|\bнас\b|\bнам\b|\bмы\b|\bлетим\b|\bед[еи]м\b|\bполетим\b|\bпоедем\b|\bтур\w*|"
+    r"\bотел\w*|\bноч\w*|\bнедел\w*|вылет\w*|\bлететь\b|\bехать\b|\bна\s+\d+\s*(?:дн|ноч)|"
+    r"\badult\w*|\bchild\w*|\bkids?\b|\bpeople\b|\bpax\b|\bwe\b|\bfamily\b|\bguests?\b|\btravel\w*|\btrip\b|\bhotel\b|\bnights?\b|"
+    r"ересек\w*|бала\w*|адам\b|\bбіз\b|отбасы\w*|\bсапар\w*|қонақүй\w*|"
+    r"\b(?:турци|египет|таиланд|оаэ|эмират|вьетнам|греци|испани|итали|франци|кипр|мальдив|шри|индонез|бали|грузи|черногори|чехи|венгри|герман|австри)\w*|"
+    r"\b(?:turkey|egypt|thailand|uae|dubai|vietnam|greece|spain|italy|france|cyprus|maldives|bali|georgia)\b", re.I | re.U)
+
+
+def _plus_is_party(text: str) -> bool:
+    """«2+1» counts as adults + children only when the message is about a trip, never in arithmetic."""
+    if _PLUS_ARITHMETIC.search(text):
+        return False
+    return bool(_PLUS_TRAVEL.search(text))
 _DOT_YEAR = re.compile(r"(?<![\d.,/])(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})(?!\d)")
 _DOT_SHORT = re.compile(r"(?<![\d.,/])(\d{1,2})[./](\d{1,2})(?![./,]?\d)")
 _ISO = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
@@ -469,7 +487,7 @@ def parse_message(
 
     # "2+1" party shorthand
     m = _PLUS.search(text)
-    if m:
+    if m and _plus_is_party(text):
         raw["adults"], raw["children"] = int(m.group(1)), int(m.group(2))
 
     # children / ages
