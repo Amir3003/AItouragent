@@ -490,24 +490,27 @@ def _ids(urls):
     return {PHOTO_ID.match(u).group(1) for u in urls}
 
 
-def test_all_50_hotels_use_the_approved_resort_photo_set():
+def test_original_50_hotels_use_the_approved_resort_photo_set():
     hotels = build_catalog()
-    assert len(hotels) == 50
-    for h in hotels:
+    assert len(hotels) == 100
+    for h in hotels[:50]:
         for url in [h.image_url, *h.gallery_images]:
             m = PHOTO_ID.match(url)
             assert m, f"{h.name}: unexpected photo url {url}"
             assert m.group(1) in HOTEL_PHOTO_IDS, f"{h.name}: photo {m.group(1)} is not in the reviewed resort set"
         assert h.gallery_images[0] == h.image_url and len(set(h.gallery_images)) == len(h.gallery_images) >= 3
+    # the 50 hotels added later ship their own CC-licensed photos from /static/hotels/
+    for h in hotels[50:]:
+        assert all(u.startswith("/static/hotels/") for u in h.gallery_images), h.name
 
 
 def test_every_country_has_distinct_covers_and_no_cover_is_reused_between_neighbours():
     by_country: dict[str, list[str]] = {}
     for h in build_catalog():
         by_country.setdefault(h.country, []).append(h.image_url)
-    assert len(by_country) == 10
+    assert len(by_country) == 19
     for country, covers in by_country.items():
-        assert len(covers) == len(set(covers)) == 5, country
+        assert len(covers) == len(set(covers)) == (10 if country == "Spain" else 5), country
 
 
 def test_room_photos_contain_no_pool_deck_stand_in_for_a_bedroom():
@@ -517,7 +520,7 @@ def test_room_photos_contain_no_pool_deck_stand_in_for_a_bedroom():
 
 @pytest.mark.skipif(not os.getenv("RUN_NETWORK_TESTS"), reason="set RUN_NETWORK_TESTS=1 to HEAD every photo URL")
 def test_every_hotel_photo_url_opens():
-    urls = sorted({u for h in build_catalog() for u in [h.image_url, *h.gallery_images]} | set(ROOM_IMAGES))
+    urls = sorted({u for h in build_catalog() for u in [h.image_url, *h.gallery_images] if u.startswith("http")} | set(ROOM_IMAGES))
     with httpx.Client(timeout=20, follow_redirects=True) as http:
         bad = [(u, http.get(u).status_code) for u in urls]
     assert [b for b in bad if b[1] != 200] == []

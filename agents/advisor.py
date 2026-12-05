@@ -34,6 +34,7 @@ from schemas import (
     MAX_GUESTS,
     RoomGroup,
     TravelContext,
+    country_set,
 )
 
 MAX_LEN = 1000
@@ -883,7 +884,7 @@ def accommodation_block(ctx: TravelContext, sig: Signals, lang: str, catalog: li
     need = [g.adults + g.children for g in groups] or [total]
     picks: list[str] = []
     for country in countries[:3]:
-        hotels = [h for h in catalog if h.country == country]
+        hotels = [h for h in catalog if h.country in country_set(country)]
         for h in hotels:
             fit = None
             if kind == "villa":

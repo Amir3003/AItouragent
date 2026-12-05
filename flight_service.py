@@ -18,11 +18,12 @@ import httpx
 import geo
 import pricing_engine as pe
 from config import Settings
+from providers.airports import CITY_BY_IATA, COUNTRY_BY_IATA
 from schemas import DEPARTURE_CITIES, FlightInfo, FlightSearchParams
 
 logger = logging.getLogger("altolite_ai.flights")
 
-_IATA_TO_COUNTRY = {route[1]: country for country, route in pe.FLIGHT_ROUTES.items()}
+_IATA_TO_COUNTRY = {**COUNTRY_BY_IATA, **{route[1]: country for country, route in pe.FLIGHT_ROUTES.items()}}
 _DURATION_RE = re.compile(r"^PT(?:(\d{1,2})H)?(?:(\d{1,2})M)?$")
 
 
@@ -155,7 +156,7 @@ class FlightService:
         origin_code = pe.ORIGIN_IATA[origin]
         dest_iata = p.destination.upper()
         country = _IATA_TO_COUNTRY.get(dest_iata)
-        dest_city = pe.FLIGHT_ROUTES[country][0] if country else dest_iata
+        dest_city = CITY_BY_IATA.get(dest_iata) or (pe.FLIGHT_ROUTES[country][0] if country else dest_iata)
 
         meta = {
             "origin": {"city": origin, "iata": origin_code}, "destination": {"iata": dest_iata},

@@ -22,7 +22,27 @@ from pydantic import (
 SUPPORTED_COUNTRIES: tuple[str, ...] = (
     "Turkey", "Egypt", "UAE", "Thailand", "Maldives",
     "Vietnam", "Georgia", "Sri Lanka", "Indonesia", "Spain",
+    "Argentina", "Italy", "France", "Greece", "Czechia",
+    "Hungary", "Cyprus", "Germany", "Austria",
 )
+# Group request "Europe": the optimizer compares these catalogue countries and shows a balanced selection.
+EUROPE_COUNTRIES: tuple[str, ...] = (
+    "Spain", "Italy", "France", "Greece", "Czechia", "Hungary", "Cyprus", "Germany", "Austria",
+)
+REGION_COUNTRIES: dict[str, tuple[str, ...]] = {"Europe": EUROPE_COUNTRIES}
+# What a client may ask for as a destination: a single country or a whole region.
+SEARCH_DESTINATIONS: tuple[str, ...] = (*SUPPORTED_COUNTRIES, *REGION_COUNTRIES)
+# Catalogue destinations (a country, or a resort group inside a country such as Spain: Barcelona and Costa Brava).
+CATALOG_DESTINATIONS = 20
+# Citizens of Kazakhstan: Argentina is visa-free (up to 30 days); the Schengen states and Cyprus need a visa.
+VISA_FREE_COUNTRIES: tuple[str, ...] = ("Turkey", "Egypt", "UAE", "Thailand", "Maldives", "Vietnam", "Georgia",
+                                        "Sri Lanka", "Indonesia", "Argentina")
+SCHENGEN_COUNTRIES: tuple[str, ...] = ("Spain", "Italy", "France", "Greece", "Czechia", "Hungary", "Germany", "Austria")
+
+
+def country_set(destination: str) -> tuple[str, ...]:
+    """Catalogue countries behind a destination: itself, or every member of a region."""
+    return REGION_COUNTRIES.get(destination, (destination,))
 DEPARTURE_CITIES: tuple[str, ...] = ("Astana", "Almaty", "Shymkent", "Aktau", "Aktobe", "Karaganda")
 DepartureCity = Literal["Astana", "Almaty", "Shymkent", "Aktau", "Aktobe", "Karaganda"]
 
@@ -332,7 +352,7 @@ class TravelContext(BaseModel):
     @field_validator("destination_country")
     @classmethod
     def _supported(cls, value: Optional[str]) -> Optional[str]:
-        if value is not None and value not in SUPPORTED_COUNTRIES:
+        if value is not None and value not in SEARCH_DESTINATIONS:
             raise ValueError("unsupported destination")
         return value
 
@@ -430,6 +450,7 @@ class Hotel(BaseModel):
     distance_center_km: float = Field(ge=0)
     airport_code: str
     rooms: list[RoomOption] = Field(min_length=1)
+    tags: list[str] = Field(default_factory=list)
 
 
 # ── Pricing / output ─────────────────────────────────────────────────────────
@@ -543,6 +564,7 @@ class HotelOption(PriceBreakdown):
     summary_kk: str = ""
     beach_kk: str = ""
     children_kk: str = ""
+    tags: list[str] = Field(default_factory=list)
     distance_beach_m: int
     distance_center_km: float
     airport_code: str

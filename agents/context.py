@@ -20,7 +20,7 @@ from schemas import (
     MAX_DAYS_AHEAD,
     MAX_GUESTS,
     MAX_NIGHTS,
-    SUPPORTED_COUNTRIES,
+    SEARCH_DESTINATIONS,
     ExtractedTravelSlots,
     Issue,
     TravelContext,
@@ -52,7 +52,7 @@ def apply_extraction(ctx: TravelContext, ext: ExtractedTravelSlots, *, today: Op
             data["destination_city"] = None
 
     if ext.destination_country is not None:
-        if ext.destination_country in SUPPORTED_COUNTRIES:
+        if ext.destination_country in SEARCH_DESTINATIONS:
             if data["destination_country"] != ext.destination_country and ext.destination_city is None:
                 data["destination_city"] = None
             data["destination_country"] = ext.destination_country

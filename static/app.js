@@ -57,7 +57,8 @@ function esc(val) {
 }
 
 function safeUrl(url) {
-  return typeof url === 'string' && /^https:\/\//i.test(url) ? url : '';
+  // https images, or our own static files (never protocol-relative "//host" or other schemes)
+  return typeof url === 'string' && (/^https:\/\//i.test(url) || (/^\/static\/[\w./-]+$/.test(url) && !url.includes('..'))) ? url : '';
 }
 
 const fmtNum = new Intl.NumberFormat('en-US');
@@ -539,6 +540,8 @@ const resultsEl = $('results');
 const COUNTRY_SLUGS = {
   Turkey: 'turkey', Egypt: 'egypt', UAE: 'uae', Thailand: 'thailand', Maldives: 'maldives', Vietnam: 'vietnam',
   Georgia: 'georgia', 'Sri Lanka': 'sri-lanka', Indonesia: 'indonesia', Spain: 'spain',
+  Argentina: 'argentina', Italy: 'italy', France: 'france', Greece: 'greece', Czechia: 'czechia', Hungary: 'hungary',
+  Cyprus: 'cyprus', Germany: 'germany', Austria: 'austria', Europe: 'europe',
 };
 let backdropCountry = null;
 
@@ -667,7 +670,8 @@ function cardHtml(h, index) {
 }
 
 function renderResults(items) {
-  setCountryBackdrop(items && items[0] ? items[0].country : null);
+  const resultCountries = new Set((items || []).map((i) => i.country));
+  setCountryBackdrop(items && items[0] ? (resultCountries.size > 1 ? 'Europe' : items[0].country) : null);
   state.results = items || [];
   if (!state.results.length) { renderEmpty('awaiting'); renderStatus(); return; }
   resultsEl.replaceChildren(...state.results.map((h, i) => {
@@ -828,11 +832,12 @@ function renderHotelModal() {
       </div>
       <div>
         <div class="hotel-spec-grid">
-          ${spec(t('spec_beach'), `${h.distance_beach_m === 0 ? t('beach_front') : t('beach_dist', h.distance_beach_m)} · ${pickLang(h, 'beach')}`)}
+          ${spec(t('spec_beach'), h.distance_beach_m >= 100000 ? pickLang(h, 'beach') : `${h.distance_beach_m === 0 ? t('beach_front') : t('beach_dist', h.distance_beach_m)} · ${pickLang(h, 'beach')}`)}
           ${spec(t('spec_board'), `${h.meal_plan} — ${t(`meal_${h.meal_plan}_title`)}`)}
           ${spec(t('spec_children'), pickLang(h, 'children'))}
           ${spec(t('spec_location'), t('location_text', h.distance_center_km, h.airport_code))}
           <div class="hotel-spec-card hotel-spec-wide"><span class="hotel-spec-title">${esc(t('spec_facilities'))}</span><span class="hotel-spec-desc">${esc(amenities)}</span></div>
+          ${(h.tags && h.tags.length) ? `<div class="hotel-spec-card hotel-spec-wide"><span class="hotel-spec-title">${esc(t('spec_tags'))}</span><span class="hotel-spec-desc">${esc(h.tags.map((x) => localTag(x, state.lang)).join(' · '))}</span></div>` : ''}
         </div>
         <div class="room-list-head"><h3>${esc(t('modal_rooms_title'))}</h3><span>${esc(h.rooms.length)} ${esc(t('modal_categories'))}</span></div>
         <div class="room-list">${h.rooms.map((r) => roomHtml(r, h)).join('')}</div>

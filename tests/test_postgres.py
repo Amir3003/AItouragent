@@ -190,4 +190,4 @@ def test_crm_data_survives_an_app_restart(tmp_path):
         assert rates["usd_kzt"] == 640 and rates["eur_kzt"] == 700
         hotel = next(h for h in c.get("/api/admin/hotels").json()["hotels"] if h["id"] == "htl-011")
         assert hotel["price_night_usd"] == 321
-        assert c.get("/health").json()["hotels_total"] == 50          # the catalog is not re-seeded over the edits
+        assert c.get("/health").json()["hotels_total"] == 100          # the catalog is not re-seeded over the edits

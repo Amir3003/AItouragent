@@ -408,9 +408,10 @@ def create_app(
         if fares is not None:
             return FlightInfo.model_validate(pe.party_flight(
                 fares.best, origin=body.departure_city, country=hotel.country, adults=body.adults,
-                children_ages=body.children_ages, kzt_per_usd=usd_rate()).model_dump())
+                children_ages=body.children_ages, kzt_per_usd=usd_rate(),
+                airport=hotel.airport_code or None).model_dump())
         return pe.build_flight(body.departure_city, hotel.country, price.check_in, price.check_out,
-                               body.adults, body.children_ages, usd_rate())
+                               body.adults, body.children_ages, usd_rate(), airport=hotel.airport_code or None)
 
     def _quote(body: RepriceRequest | LeadCreateRequest, fares: Optional[LiveFares] = None, live_rate=None):
         optimizer: RouteAndBudgetOptimizerAgent = app.state.pipeline.optimizer

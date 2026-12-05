@@ -88,7 +88,7 @@ _MEALS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 _MEAL_TOKENS = {"uai": "UAI", "ai": "AI", "fb": "FB", "hb": "HB", "bb": "BB", "ro": "RO"}
 _PREFS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("beachfront", ("первая линия", "первой линии", "1 линия", "1 линии", "beachfront", "first line", "у моря", "on the beach")),
+    ("beachfront", ("первая линия", "первой линии", "1 линия", "1 линии", "beachfront", "first line", "у моря", "на море", "на побережье", "теңіз жағасында", "теңізге", "on the beach", "by the sea", "seaside")),
     ("private_beach", ("private beach", "собственный пляж", "свой пляж", "жеке жағажай")),
     ("sandy_beach", ("песчаный пляж", "песчаным пляжем", "sandy beach")),
     ("kids_club", ("детский клуб", "kids club", "kid's club", "мини клуб", "мини-клуб", "балалар клубы")),

@@ -48,7 +48,8 @@ class LocalCatalogProvider(FlightProvider, BaseHotelProvider):
         country = COUNTRY_BY_IATA.get(query.destination)
         if origin is None or country is None or origin not in pe.ORIGIN_IATA:
             return []
-        info = pe.build_flight(origin, country, query.depart, query.ret, query.adults, query.children_ages, self.kzt_per_usd)
+        info = pe.build_flight(origin, country, query.depart, query.ret, query.adults, query.children_ages, self.kzt_per_usd,
+                              airport=query.destination)
         return [FlightOption(**{**info.model_dump(), "provider": self.name})]
 
     @staticmethod

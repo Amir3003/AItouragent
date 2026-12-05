@@ -1,0 +1,328 @@
+"""Photo galleries of the 50 hotels added in the 2026 expansion (generated; credits in static/hotels/CREDITS.md).
+
+Hotels with a freely licensed photograph of their own start with it; every other card starts with a view of its city or
+resort. Files live in static/hotels/ and are served by the app itself (no third-party image hosts).
+"""
+
+from __future__ import annotations
+
+HOTEL_GALLERIES: dict[str, list[str]] = {
+    'Alvear Palace Hotel': [
+        '/static/hotels/alvear-palace-hotel-11-02-2025-1-jpg.jpg',
+        '/static/hotels/alvear-palace-hotel-11-02-2025-2-jpg.jpg',
+        '/static/hotels/obelisco-de-buenos-aires-at-sunset-jpg.jpg',
+        '/static/hotels/teatro-coln-buenos-aires-01-jpg.jpg',
+    ],
+    'NH Collection Buenos Aires Centro Histórico': [
+        '/static/hotels/teatro-coln-buenos-aires-01-jpg.jpg',
+        '/static/hotels/puerto-madero-casa-rosada-plaza-de-mayo-.jpg',
+        '/static/hotels/buenos-aires-la-boca-caminito-200807i-jp.jpg',
+        '/static/hotels/obelisco-de-buenos-aires-at-sunset-jpg.jpg',
+    ],
+    'Panamericano Buenos Aires Hotel': [
+        '/static/hotels/puerto-madero-casa-rosada-plaza-de-mayo-.jpg',
+        '/static/hotels/buenos-aires-la-boca-caminito-200807i-jp.jpg',
+        '/static/hotels/obelisco-de-buenos-aires-at-sunset-jpg.jpg',
+        '/static/hotels/teatro-coln-buenos-aires-01-jpg.jpg',
+    ],
+    'Mercure Iguazu Hotel Iru': [
+        '/static/hotels/j37-872-garganta-del-diablo-jpg.jpg',
+        '/static/hotels/iguazu-falls-panorama-2009-jpg.jpg',
+        '/static/hotels/argentina-cataratas-del-iguazu-4-jpg.jpg',
+        '/static/hotels/iguaz-falls-jpg.jpg',
+    ],
+    'Gran Meliá Iguazú': [
+        '/static/hotels/iguazu-falls-panorama-2009-jpg.jpg',
+        '/static/hotels/argentina-cataratas-del-iguazu-4-jpg.jpg',
+        '/static/hotels/iguaz-falls-jpg.jpg',
+        '/static/hotels/j37-872-garganta-del-diablo-jpg.jpg',
+    ],
+    'Hostal de la Gavina': [
+        '/static/hotels/hostal-de-la-gavina-en-s-agar-jpg.jpg',
+        '/static/hotels/hostal-de-la-gavina-des-de-la-plaa-del-r.jpg',
+        '/static/hotels/costa-brava-tossa-de-mar-la-vila-vella-c.jpg',
+        '/static/hotels/calella-de-palafrugell-53619347398-jpg.jpg',
+    ],
+    'Hotel Aigua Blava': [
+        '/static/hotels/cala-d-aiguablava-begur-20180717-113934-.jpg',
+        '/static/hotels/calella-de-palafrugell-53619347398-jpg.jpg',
+        '/static/hotels/cam-de-ronda-calella-de-palafrugell-2022.jpg',
+        '/static/hotels/costa-brava-tossa-de-mar-la-vila-vella-c.jpg',
+    ],
+    'Gran Hotel Reymar': [
+        '/static/hotels/tossa-de-mar-gran-hotel-reymar-jpg.jpg',
+        '/static/hotels/gran-hotel-reymar-jpg.jpg',
+        '/static/hotels/cam-de-ronda-calella-de-palafrugell-2022.jpg',
+        '/static/hotels/costa-brava-tossa-de-mar-la-vila-vella-c.jpg',
+    ],
+    'Hotel Santa Marta': [
+        '/static/hotels/costa-brava-tossa-de-mar-la-vila-vella-c.jpg',
+        '/static/hotels/calella-de-palafrugell-53619347398-jpg.jpg',
+        '/static/hotels/cam-de-ronda-calella-de-palafrugell-2022.jpg',
+    ],
+    'Rosamar & Spa': [
+        '/static/hotels/calella-de-palafrugell-53619347398-jpg.jpg',
+        '/static/hotels/cam-de-ronda-calella-de-palafrugell-2022.jpg',
+        '/static/hotels/costa-brava-tossa-de-mar-la-vila-vella-c.jpg',
+    ],
+    'Hotel de Russie': [
+        '/static/hotels/campo-marzio-hotel-de-russie-2-jpg.jpg',
+        '/static/hotels/colosseum-of-rome-italy-jpg.jpg',
+        '/static/hotels/fontaine-trevi-rome-jpg.jpg',
+        '/static/hotels/spanish-steps-2014-jpg.jpg',
+    ],
+    'Hotel Artemide': [
+        '/static/hotels/fontaine-trevi-rome-jpg.jpg',
+        '/static/hotels/spanish-steps-2014-jpg.jpg',
+        '/static/hotels/spanish-steps-rome-ank-kumar-03-jpg.jpg',
+        '/static/hotels/colosseum-of-rome-italy-jpg.jpg',
+    ],
+    'Hotel Quirinale': [
+        '/static/hotels/spanish-steps-2014-jpg.jpg',
+        '/static/hotels/spanish-steps-rome-ank-kumar-03-jpg.jpg',
+        '/static/hotels/colosseum-of-rome-italy-jpg.jpg',
+        '/static/hotels/fontaine-trevi-rome-jpg.jpg',
+    ],
+    'Grand Hotel Rimini': [
+        '/static/hotels/grand-hotel-rimini-jpg.jpg',
+        '/static/hotels/grand-hotel-rimini-laterale-jpg.jpg',
+        '/static/hotels/grand-hotel-panoramio-1-jpg.jpg',
+        '/static/hotels/rimini-beach-italy-in-2016-28357400314-j.jpg',
+    ],
+    'Hotel Ambasciatori': [
+        '/static/hotels/rimini-beach-umbrellas-at-night-jpg.jpg',
+        '/static/hotels/ponte-di-tiberio-rimini-3-jpg.jpg',
+        '/static/hotels/rimini-beach-italy-in-2016-28357400314-j.jpg',
+    ],
+    'Le Meurice': [
+        '/static/hotels/htel-le-meurice-jpg.jpg',
+        '/static/hotels/le-meurice-001-jpg.jpg',
+        '/static/hotels/le-meurice-002-jpg.jpg',
+        '/static/hotels/eiffel-tower-paris-france-2023-10-jpg.jpg',
+    ],
+    'Mercure Paris Centre Tour Eiffel': [
+        '/static/hotels/louvre-pyramid-and-cour-napolon-in-paris.jpg',
+        '/static/hotels/notre-dame-de-paris-and-le-de-la-cit-at-.jpg',
+        '/static/hotels/paris-night-jpg.jpg',
+        '/static/hotels/eiffel-tower-paris-france-2023-10-jpg.jpg',
+    ],
+    'ibis Paris Tour Eiffel Cambronne 15ème': [
+        '/static/hotels/notre-dame-de-paris-and-le-de-la-cit-at-.jpg',
+        '/static/hotels/paris-night-jpg.jpg',
+        '/static/hotels/eiffel-tower-paris-france-2023-10-jpg.jpg',
+        '/static/hotels/louvre-pyramid-and-cour-napolon-in-paris.jpg',
+    ],
+    'Hôtel Negresco': [
+        '/static/hotels/nice-htel-negresco-extrieur-11-jpg.jpg',
+        '/static/hotels/negresco-in-nizza-by-night-2014-jpg.jpg',
+        '/static/hotels/nice-htel-negresco-extrieur-14-jpg.jpg',
+        '/static/hotels/promenade-des-anglais-nice-france-jpg.jpg',
+    ],
+    'Westminster Hôtel & Spa Nice': [
+        '/static/hotels/nice-06-promenade-des-anglais-27-westmin.jpg',
+        '/static/hotels/westminster-nice-b6-drone-3-jpg.jpg',
+        '/static/hotels/promenade-des-anglais-nice-plage-jpg.jpg',
+        '/static/hotels/panorama-nice-181237359-jpeg.jpg',
+    ],
+    'Blue Palace, a Luxury Collection Resort': [
+        '/static/hotels/spa-blue-palace-panoramio-jpg.jpg',
+        '/static/hotels/elounda-and-spinalonga-crete-jpg.jpg',
+        '/static/hotels/elounda-bay-with-plaka-beach-crete-jpg.jpg',
+        '/static/hotels/aerial-view-of-the-old-venetian-harbour-.jpg',
+    ],
+    'Creta Maris Beach Resort': [
+        '/static/hotels/hersonissos-beach-creta-maris-jpg.jpg',
+        '/static/hotels/elounda-bay-with-plaka-beach-crete-jpg.jpg',
+        '/static/hotels/aerial-view-of-the-old-venetian-harbour-.jpg',
+        '/static/hotels/beaches-of-hersonissos-p1050684-jpg.jpg',
+    ],
+    'Mitsis Rinela Beach Resort & Spa': [
+        '/static/hotels/aerial-view-of-the-old-venetian-harbour-.jpg',
+        '/static/hotels/beaches-of-hersonissos-p1050684-jpg.jpg',
+        '/static/hotels/elounda-and-spinalonga-crete-jpg.jpg',
+        '/static/hotels/elounda-bay-with-plaka-beach-crete-jpg.jpg',
+    ],
+    'Rodos Palace': [
+        '/static/hotels/akti-imperial-hotel-and-rodos-palace-hot.jpg',
+        '/static/hotels/sunbeds-with-umbrellas-ixia-beach-rodos-.jpg',
+        '/static/hotels/ixia-beach-rhodes-greece-1-jpg.jpg',
+        '/static/hotels/saint-nicolas-fort-rhodes-harbour-night-.jpg',
+    ],
+    'Sun Beach Resort Complex': [
+        '/static/hotels/saint-nicolas-fort-rhodes-harbour-night-.jpg',
+        '/static/hotels/sunbeds-with-umbrellas-ixia-beach-rodos-.jpg',
+        '/static/hotels/ixia-beach-rhodes-greece-1-jpg.jpg',
+    ],
+    'Augustine, a Luxury Collection Hotel': [
+        '/static/hotels/letensk-augustine-hotel-jpg.jpg',
+        '/static/hotels/north-view-of-charles-bridge-from-mnesv-.jpg',
+        '/static/hotels/prague-old-town-2021-13-jpg.jpg',
+        '/static/hotels/panorama-of-prague-from-prague-castle-jp.jpg',
+    ],
+    'Hotel Paris Prague': [
+        '/static/hotels/praha-star-msto-u-obecnho-domu-hotel-pa-.jpg',
+        '/static/hotels/hotel-pa-vchod-jpg.jpg',
+        '/static/hotels/prague-old-town-2021-13-jpg.jpg',
+        '/static/hotels/panorama-of-prague-from-prague-castle-jp.jpg',
+    ],
+    'Hotel Kings Court': [
+        '/static/hotels/hotel-kings-court-prague-panoramio-jpg.jpg',
+        '/static/hotels/kings-court-hotel-and-meating-point-rest.jpg',
+        '/static/hotels/panorama-of-prague-from-prague-castle-jp.jpg',
+        '/static/hotels/north-view-of-charles-bridge-from-mnesv-.jpg',
+    ],
+    'Century Old Town Prague - MGallery': [
+        '/static/hotels/north-view-of-charles-bridge-from-mnesv-.jpg',
+        '/static/hotels/prague-old-town-2021-13-jpg.jpg',
+        '/static/hotels/panorama-of-prague-from-prague-castle-jp.jpg',
+    ],
+    'Hotel Axa': [
+        '/static/hotels/na-po-hotel-axa-a-dm-u-hjk-jpg.jpg',
+        '/static/hotels/prague-old-town-2021-13-jpg.jpg',
+        '/static/hotels/panorama-of-prague-from-prague-castle-jp.jpg',
+        '/static/hotels/north-view-of-charles-bridge-from-mnesv-.jpg',
+    ],
+    'Corinthia Budapest': [
+        '/static/hotels/corinthia-budapest-14-jpg.jpg',
+        '/static/hotels/corinthia-budapest-6-jpg.jpg',
+        '/static/hotels/corinthia-budapest-3-jpg.jpg',
+        '/static/hotels/hungarian-parliament-building-2023-9-jpg.jpg',
+    ],
+    'InterContinental Budapest': [
+        '/static/hotels/hotel-intercontinental-budapest-2014-1-j.jpg',
+        '/static/hotels/hotel-intercontinental-budapest-2014-2-j.jpg',
+        '/static/hotels/szchenyi-chain-bridge-june-2013-jpg.jpg',
+        '/static/hotels/budapest-fisherman-s-bastion-20080321-rm.jpg',
+    ],
+    'Mercure Budapest Korona': [
+        '/static/hotels/mercure-hotel-budapest-jpg.jpg',
+        '/static/hotels/mercure-hotel-budapest-02-jpg.jpg',
+        '/static/hotels/budapest-fisherman-s-bastion-20080321-rm.jpg',
+        '/static/hotels/hun-2015-budapest-hungarian-parliament-b.jpg',
+    ],
+    'Ensana Grand Margaret Island': [
+        '/static/hotels/grandhotelmargitsziget-front-jpg.jpg',
+        '/static/hotels/grand-hotel-margitsziget-jpg.jpg',
+        '/static/hotels/hun-2015-budapest-hungarian-parliament-b.jpg',
+        '/static/hotels/hungarian-parliament-building-2023-9-jpg.jpg',
+    ],
+    'Medosz Hotel': [
+        '/static/hotels/hungarian-parliament-building-2023-9-jpg.jpg',
+        '/static/hotels/szchenyi-chain-bridge-june-2013-jpg.jpg',
+        '/static/hotels/budapest-fisherman-s-bastion-20080321-rm.jpg',
+        '/static/hotels/hun-2015-budapest-hungarian-parliament-b.jpg',
+    ],
+    'Nissi Beach Resort': [
+        '/static/hotels/cape-greco-view-1-jpg.jpg',
+        '/static/hotels/cape-greco-view-3-jpg.jpg',
+        '/static/hotels/sea-caves-cape-greco-2-jpg.jpg',
+        '/static/hotels/ayia-napa-harbour-cyprus-panoramio-jpg.jpg',
+    ],
+    'Adams Beach Hotel': [
+        '/static/hotels/cape-greco-view-3-jpg.jpg',
+        '/static/hotels/sea-caves-cape-greco-2-jpg.jpg',
+        '/static/hotels/ayia-napa-harbour-cyprus-panoramio-jpg.jpg',
+        '/static/hotels/cape-greco-view-1-jpg.jpg',
+    ],
+    'Amathus Beach Hotel Limassol': [
+        '/static/hotels/lemesos-seafront-promenade-a-jpg.jpg',
+        '/static/hotels/lemesos-seafront-promenade-b-jpg.jpg',
+        '/static/hotels/limassol-01-2017-img18-marina-jpg.jpg',
+    ],
+    'Parklane, a Luxury Collection Resort & Spa, Limassol': [
+        '/static/hotels/lemesos-seafront-promenade-b-jpg.jpg',
+        '/static/hotels/limassol-01-2017-img18-marina-jpg.jpg',
+        '/static/hotels/lemesos-seafront-promenade-a-jpg.jpg',
+    ],
+    'Four Seasons Hotel Limassol': [
+        '/static/hotels/four-seasons-hotel-at-ayios-tychonas-jpg.jpg',
+        '/static/hotels/limassol-01-2017-img18-marina-jpg.jpg',
+        '/static/hotels/lemesos-seafront-promenade-a-jpg.jpg',
+        '/static/hotels/lemesos-seafront-promenade-b-jpg.jpg',
+    ],
+    'Bayerischer Hof': [
+        '/static/hotels/hotel-bayerischer-hof-0437-jpg.jpg',
+        '/static/hotels/hotel-bayerischer-hof-mnchen-vom-promena.jpg',
+        '/static/hotels/frauenkirche-and-neues-rathaus-munich-ma.jpg',
+        '/static/hotels/frauenkirche-munich-march-2013-jpg.jpg',
+    ],
+    'Hilton Munich City': [
+        '/static/hotels/frauenkirche-munich-march-2013-jpg.jpg',
+        '/static/hotels/viktualienmarkt-mnchen-mit-maibaum-2022-.jpg',
+        '/static/hotels/frauenkirche-and-neues-rathaus-munich-ma.jpg',
+    ],
+    'Motel One München-Sendlinger Tor': [
+        '/static/hotels/viktualienmarkt-mnchen-mit-maibaum-2022-.jpg',
+        '/static/hotels/frauenkirche-and-neues-rathaus-munich-ma.jpg',
+        '/static/hotels/frauenkirche-munich-march-2013-jpg.jpg',
+    ],
+    'Hotel Adlon Kempinski Berlin': [
+        '/static/hotels/20250604-hotel-adlon-berlin-at-pariser-p.jpg',
+        '/static/hotels/adlon-hotel-berlin-germany-01-jpg.jpg',
+        '/static/hotels/brandenburg-gate-brandenburger-tor-berli.jpg',
+        '/static/hotels/reichstag-building-berlin-view-from-west.jpg',
+    ],
+    "Hotel Indigo Berlin - Ku'damm": [
+        '/static/hotels/brandenburg-gate-brandenburger-tor-berli.jpg',
+        '/static/hotels/reichstag-building-berlin-view-from-west.jpg',
+        '/static/hotels/20260607-berlin-museum-island-133209-jpg.jpg',
+    ],
+    'Hotel Sacher Wien': [
+        '/static/hotels/hotel-sacher-vienna-sept-2006-002-jpg.jpg',
+        '/static/hotels/hotel-sacher-vienna-by-thetokl-02-jpg.jpg',
+        '/static/hotels/schloss-schnbrunn-wien-2014-zuschnitt-1-.jpg',
+        '/static/hotels/schoenbrunn-palace-as-seen-from-neptune-.jpg',
+    ],
+    'Hotel Imperial, a Luxury Collection Hotel': [
+        '/static/hotels/krntner-ring-16-hotel-imperial-jpg.jpg',
+        '/static/hotels/hotel-imperial-01-jpg.jpg',
+        '/static/hotels/schoenbrunn-palace-as-seen-from-neptune-.jpg',
+        '/static/hotels/20180109-vienna-state-opera-at-blue-hour.jpg',
+    ],
+    'Hotel Regina Wien': [
+        '/static/hotels/20180109-vienna-state-opera-at-blue-hour.jpg',
+        '/static/hotels/schloss-schnbrunn-wien-2014-zuschnitt-1-.jpg',
+        '/static/hotels/schoenbrunn-palace-as-seen-from-neptune-.jpg',
+    ],
+    'Hotel Stefanie': [
+        '/static/hotels/hotel-stefanie-wien-jpg.jpg',
+        '/static/hotels/schloss-schnbrunn-wien-2014-zuschnitt-1-.jpg',
+        '/static/hotels/schoenbrunn-palace-as-seen-from-neptune-.jpg',
+        '/static/hotels/20180109-vienna-state-opera-at-blue-hour.jpg',
+    ],
+    'Motel One Wien-Staatsoper': [
+        '/static/hotels/schoenbrunn-palace-as-seen-from-neptune-.jpg',
+        '/static/hotels/20180109-vienna-state-opera-at-blue-hour.jpg',
+        '/static/hotels/schloss-schnbrunn-wien-2014-zuschnitt-1-.jpg',
+    ],
+}
+
+# Hotels whose first photo shows the building itself (the others show their city or resort)
+OWN_PHOTO_HOTELS = frozenset({
+    'Alvear Palace Hotel',
+    'Hostal de la Gavina',
+    'Hotel Aigua Blava',
+    'Gran Hotel Reymar',
+    'Hotel de Russie',
+    'Grand Hotel Rimini',
+    'Le Meurice',
+    'Hôtel Negresco',
+    'Westminster Hôtel & Spa Nice',
+    'Blue Palace, a Luxury Collection Resort',
+    'Creta Maris Beach Resort',
+    'Rodos Palace',
+    'Augustine, a Luxury Collection Hotel',
+    'Hotel Paris Prague',
+    'Hotel Kings Court',
+    'Hotel Axa',
+    'Corinthia Budapest',
+    'InterContinental Budapest',
+    'Mercure Budapest Korona',
+    'Ensana Grand Margaret Island',
+    'Four Seasons Hotel Limassol',
+    'Bayerischer Hof',
+    'Hotel Adlon Kempinski Berlin',
+    'Hotel Sacher Wien',
+    'Hotel Imperial, a Luxury Collection Hotel',
+    'Hotel Stefanie',
+})

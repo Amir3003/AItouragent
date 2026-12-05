@@ -225,7 +225,7 @@ def test_rates_validation(admin, body):
 # ── hotel price list ─────────────────────────────────────────────────────────
 def test_hotel_list_and_price_edit_changes_the_next_quote(admin):
     listing = admin.get("/api/admin/hotels").json()
-    assert len(listing["hotels"]) == 50 and listing["rate_usd_kzt"] == 500
+    assert len(listing["hotels"]) == 100 and listing["rate_usd_kzt"] == 500
     hotel = next(h for h in listing["hotels"] if h["id"] == "htl-011")
     body = dict(hotel_id="htl-011", nights=7, adults=2, check_in=future().isoformat(), meal_plan="BB")
     before = admin.post("/api/v1/reprice", json=body).json()["price"]["hotel_price_kzt"]

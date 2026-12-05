@@ -138,7 +138,35 @@ FLIGHT_ROUTES: dict[str, tuple[str, str, str, str, str, int, int, float]] = {
     "Sri Lanka": ("Colombo",         "CMB", "Air Arabia",       "G9", "Airbus A320",             380, 230_000, 5.5),
     "Indonesia": ("Bali (Denpasar)", "DPS", "Qatar Airways",    "QR", "Airbus A350-900",         570, 390_000, 8.0),
     "Spain":     ("Barcelona",       "BCN", "Turkish Airlines", "TK", "Airbus A330-300",         465, 310_000, 1.0),
+    # Indicative round-trip tariffs from Astana (per adult, KZT); other cities scale with ORIGIN_FACTOR.
+    "Argentina": ("Buenos Aires",    "EZE", "Turkish Airlines", "TK", "Boeing 777-300ER",       1260, 780_000, -3.0),
+    "Italy":     ("Rome",            "FCO", "Air Astana",       "KC", "Airbus A321LR",           385, 330_000, 1.0),
+    "France":    ("Paris",           "CDG", "Turkish Airlines", "TK", "Airbus A321neo",          540, 360_000, 1.0),
+    "Greece":    ("Heraklion",       "HER", "Turkish Airlines", "TK", "Airbus A321neo",          470, 340_000, 2.0),
+    "Czechia":   ("Prague",          "PRG", "Smartwings",       "QS", "Boeing 737 MAX 8",        380, 305_000, 1.0),
+    "Hungary":   ("Budapest",        "BUD", "Wizz Air",         "W6", "Airbus A321neo",          350, 285_000, 1.0),
+    "Cyprus":    ("Larnaca",         "LCA", "Air Astana",       "KC", "Airbus A321LR",           335, 285_000, 2.0),
+    "Germany":   ("Munich",          "MUC", "Lufthansa",        "LH", "Airbus A320neo",          450, 345_000, 1.0),
+    "Austria":   ("Vienna",          "VIE", "Air Astana",       "KC", "Airbus A321LR",           365, 320_000, 1.0),
 }
+# Secondary airports of a country: used when a hotel's own gateway is not the country's main one.
+AIRPORT_ROUTES: dict[str, tuple[str, str, str, str, str, int, int, float]] = {
+    "IGR": ("Iguazú",   "IGR", "Turkish Airlines", "TK", "Boeing 777-300ER", 1480, 840_000, -3.0),
+    "RMI": ("Rimini",   "RMI", "Turkish Airlines", "TK", "Airbus A321neo",    520, 365_000, 1.0),
+    "NCE": ("Nice",     "NCE", "Turkish Airlines", "TK", "Airbus A321neo",    540, 385_000, 1.0),
+    "RHO": ("Rhodes",   "RHO", "Turkish Airlines", "TK", "Airbus A321neo",    455, 350_000, 2.0),
+    "BER": ("Berlin",   "BER", "Lufthansa",        "LH", "Airbus A320neo",    450, 340_000, 1.0),
+}
+# Connecting itineraries (the rest are nonstop in the indicative tables).
+ROUTE_STOPS: dict[str, int] = {
+    "EZE": 1, "IGR": 2, "CDG": 1, "NCE": 1, "RMI": 1, "HER": 1, "RHO": 1, "MUC": 1, "BER": 1,
+}
+# The Caspian and western cities are closer to Europe, Karaganda is farther: same logic as the existing routes.
+for _c in ("Spain", "Italy", "France", "Greece", "Czechia", "Hungary", "Cyprus", "Germany", "Austria"):
+    ROUTE_FACTOR.update({("Aktau", _c): 0.93, ("Aktobe", _c): 0.95, ("Karaganda", _c): 1.02})
+    ROUTE_MINUTES_DELTA.update({("Aktau", _c): -60, ("Aktobe", _c): -40, ("Karaganda", _c): 10})
+ROUTE_FACTOR.update({("Aktau", "Argentina"): 0.98, ("Aktobe", "Argentina"): 0.99, ("Karaganda", "Argentina"): 1.01})
+ROUTE_MINUTES_DELTA.update({("Aktau", "Argentina"): -45, ("Aktobe", "Argentina"): -30, ("Karaganda", "Argentina"): 10})
 # (origin, country) -> route override
 ROUTE_OVERRIDES: dict[tuple[str, str], tuple[str, str, str, str, str, int, int, float]] = {
     ("Almaty", "UAE"): ("Dubai", "DXB", "Emirates", "EK", "Boeing 777-300ER", 270, 190_000, 4.0),
@@ -194,8 +222,13 @@ def party_persons(adults: int, children_ages: Iterable[int]) -> float:
     return adults + sum(_child_fare_factor(a) for a in children_ages)
 
 
-def _route(origin: str, country: str) -> tuple[str, str, str, str, str, int, int, float]:
-    return ROUTE_OVERRIDES.get((origin, country)) or FLIGHT_ROUTES[country]
+def _route(origin: str, country: str, airport: Optional[str] = None) -> tuple[str, str, str, str, str, int, int, float]:
+    override = ROUTE_OVERRIDES.get((origin, country))
+    if override:
+        return override
+    if airport and airport in AIRPORT_ROUTES and airport != FLIGHT_ROUTES[country][1]:
+        return AIRPORT_ROUTES[airport]
+    return FLIGHT_ROUTES[country]
 
 
 def flight_cost(
@@ -206,13 +239,14 @@ def flight_cost(
     depart_date: Optional[date] = None,
     fare_multiplier: float = 1.0,
     fare_per_adult_kzt: Optional[int] = None,
+    airport: Optional[str] = None,
 ) -> int:
     """Flight cost for the whole party. A real per-adult fare (from a live provider) replaces the tariff table;
     it already reflects the origin and the weekday, so those factors are not applied on top of it."""
     persons = party_persons(adults, children_ages)
     if fare_per_adult_kzt is not None:
         return round100(fare_per_adult_kzt * persons * fare_multiplier)
-    base = _route(origin, country)[6]
+    base = _route(origin, country, airport)[6]
     weekday = WEEKDAY_FACTOR[depart_date.weekday()] if depart_date else 1.0
     route = ROUTE_FACTOR.get((origin, country), 1.0)
     return round100(base * persons * ORIGIN_FACTOR.get(origin, 1.0) * route * weekday * fare_multiplier)
@@ -241,10 +275,11 @@ def build_flight(
     children_ages: Iterable[int],
     kzt_per_usd: int,
     variant: int = 0,
+    airport: Optional[str] = None,
 ) -> FlightInfo:
     """Deterministic indicative round-trip flight for the party."""
     ages = list(children_ages)
-    city, iata, airline, code, aircraft, minutes, _base, tz = _route(origin, country)
+    city, iata, airline, code, aircraft, minutes, _base, tz = _route(origin, country, airport)
     minutes += ROUTE_MINUTES_DELTA.get((origin, country), 0)
     fare_mult = 1.0
     cabin = "Economy"
@@ -260,7 +295,7 @@ def build_flight(
     dep_t = OUTBOUND_SLOTS[seed % len(OUTBOUND_SLOTS)]
     ret_t = INBOUND_SLOTS[seed % len(INBOUND_SLOTS)]
     shift = (tz - ORIGIN_TZ_HOURS) * 60
-    price = flight_cost(origin, country, adults, ages, depart, fare_mult)
+    price = flight_cost(origin, country, adults, ages, depart, fare_mult, airport=airport)
     number = 300 + seed % 600
     return FlightInfo(
         offer_id=f"IND-{variant + 1:03d}",
@@ -279,7 +314,7 @@ def build_flight(
         return_departure_time=ret_t,
         return_arrival_time=_clock(_to_minutes(ret_t) + minutes - shift),
         duration=_duration(minutes),
-        stops=0,
+        stops=ROUTE_STOPS.get(iata, 0),
         cabin_class=cabin,
         baggage=BAGGAGE,
         aircraft=aircraft,
@@ -290,12 +325,13 @@ def build_flight(
 
 
 def party_flight(
-    option: FlightInfo, *, origin: str, country: str, adults: int, children_ages: Iterable[int], kzt_per_usd: int
+    option: FlightInfo, *, origin: str, country: str, adults: int, children_ages: Iterable[int], kzt_per_usd: int,
+    airport: Optional[str] = None,
 ) -> FlightInfo:
     """Live flight offer priced for the whole party. The one place a live fare becomes a package flight price."""
     if option.price_per_pax is None:
         return option
-    price = flight_cost(origin, country, adults, list(children_ages), fare_per_adult_kzt=option.price_per_pax)
+    price = flight_cost(origin, country, adults, list(children_ages), fare_per_adult_kzt=option.price_per_pax, airport=airport)
     return option.model_copy(update={"flight_price_kzt": price, "flight_price_usd": round(price / kzt_per_usd)})
 
 
@@ -344,7 +380,8 @@ def price_package(
         hotel.base_price_kzt * nights / 7.0 * guest_multiplier(adults, children_ages) * (1.0 + room.price_multiplier)
     )
     meal_price = meal_supplement(meal_plan, nights, guests, hotel.base_meal)
-    flight_price = flight_cost(origin, hotel.country, adults, children_ages, check_in, fare_per_adult_kzt=fare_per_adult_kzt)
+    flight_price = flight_cost(origin, hotel.country, adults, children_ages, check_in, fare_per_adult_kzt=fare_per_adult_kzt,
+                              airport=hotel.airport_code or None)
     total = hotel_price + meal_price + flight_price
     return PriceBreakdown(
         hotel_id=hotel.id,

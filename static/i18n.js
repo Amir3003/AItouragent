@@ -83,7 +83,7 @@ const TRANSLATIONS = {
     modal_considerations: 'Good to know',
     return_flight: 'Return flight',
     spec_beach: 'Beach', spec_board: 'Meal plan', spec_children: 'For children',
-    spec_facilities: 'Facilities', spec_location: 'Location',
+    spec_facilities: 'Facilities', spec_tags: 'Good for', spec_location: 'Location',
     location_text: (km, ap) => `${km} km to the centre · airport ${ap}`,
     room_selected: 'Selected rate',
     zoom_photo: 'Enlarge photo',
@@ -241,7 +241,7 @@ const TRANSLATIONS = {
     modal_considerations: 'Стоит знать',
     return_flight: 'Обратный рейс',
     spec_beach: 'Пляж', spec_board: 'Питание', spec_children: 'Для детей',
-    spec_facilities: 'Инфраструктура', spec_location: 'Расположение',
+    spec_facilities: 'Инфраструктура', spec_tags: 'Подойдёт для', spec_location: 'Расположение',
     location_text: (km, ap) => `${km} км до центра · аэропорт ${ap}`,
     room_selected: 'Выбранный тариф',
     zoom_photo: 'Увеличить фото',
@@ -419,7 +419,7 @@ const TRANSLATIONS = {
     spec_beach: 'Жағажай',
     spec_board: 'Тамақтану',
     spec_children: 'Балаларға',
-    spec_facilities: 'Инфрақұрылым',
+    spec_facilities: 'Инфрақұрылым', spec_tags: 'Қолайлы',
     spec_location: 'Орналасуы',
     location_text: (km, ap) => `орталыққа дейін ${km} км · әуежай ${ap}`,
     booking_eyebrow: 'БРОНДАУҒА ӨТІНІМ',
@@ -513,6 +513,7 @@ const AMENITY_TRANSLATIONS = {
   'Кофемашина': 'Espresso coffee machine',
   'Приоритетное заселение': 'Priority check-in',
   'Поздний выезд (при наличии)': 'Late check-out (subject to availability)',
+  'Дополнительная кровать (по запросу)': 'Extra bed on request',
 };
 
 const AMENITY_KK = {
@@ -540,6 +541,7 @@ const AMENITY_KK = {
   'Кофемашина': 'Кофе машинасы',
   'Приоритетное заселение': 'Басымдықпен орналастыру',
   'Поздний выезд (при наличии)': 'Кеш шығу (мүмкіндік болса)',
+  'Дополнительная кровать (по запросу)': 'Қосымша керует (сұраныс бойынша)',
 };
 
 // `lang` is 'en' | 'ru' | 'kk'. The catalogue stores Russian source text; English and Kazakh are looked up here and
@@ -576,6 +578,14 @@ const ROOM_DESC_TRANSLATIONS = {
     'Family two-bedroom suite with 2 bedrooms, dedicated lounge, and 2 en-suite bathrooms.',
   'Представительский люкс с панорамным видом, просторной гостиной и доступом в лаунж.':
     'Executive suite featuring panoramic city views, grand living room, and club lounge access.',
+  'Классический номер: кровать king-size или две раздельные, рабочий стол, ванная комната, кондиционер.':
+    'Classic room: a king-size bed or two single beds, a work desk, a private bathroom and air conditioning.',
+  'Улучшенный номер большей площади: зона отдыха, сейф, мини-бар, ванная комната с душем или ванной.':
+    'Superior room with more space: a seating area, a safe, a minibar and an en-suite bathroom with a shower or bath.',
+  'Номер делюкс с просторной ванной комнатой, зоной отдыха и набором для чая и кофе; этаж выше, тише.':
+    'Deluxe room with a spacious bathroom, a seating area and a tea and coffee set; a higher, quieter floor.',
+  'Полулюкс с отдельной гостиной зоной; подходит семье с ребёнком — дополнительная кровать по запросу.':
+    'Junior suite with a separate living area; suits a family with a child — an extra bed is available on request.',
 };
 
 const ROOM_DESC_KK = {
@@ -603,6 +613,14 @@ const ROOM_DESC_KK = {
     '2 бөлек жатын бөлмесі, қонақ бөлмесі аймағы және 2 жуынатын бөлмесі бар отбасылық люкс.',
   'Представительский люкс с панорамным видом, просторной гостиной и доступом в лаунж.':
     'Панорамалық көрінісі, кең қонақ бөлмесі және лаунжға кіру мүмкіндігі бар бизнес-люкс.',
+  'Классический номер: кровать king-size или две раздельные, рабочий стол, ванная комната, кондиционер.':
+    'Классикалық нөмір: king-size керует немесе екі бөлек керует, жұмыс үстелі, жеке жуынатын бөлме, кондиционер.',
+  'Улучшенный номер большей площади: зона отдыха, сейф, мини-бар, ванная комната с душем или ванной.':
+    'Ауданы үлкенірек жайлы нөмір: демалыс аймағы, сейф, мини-бар, душы немесе ваннасы бар жуынатын бөлме.',
+  'Номер делюкс с просторной ванной комнатой, зоной отдыха и набором для чая и кофе; этаж выше, тише.':
+    'Кең жуынатын бөлмесі, демалыс аймағы және шай мен кофе жиынтығы бар делюкс нөмір; жоғарырақ, тынышырақ қабат.',
+  'Полулюкс с отдельной гостиной зоной; подходит семье с ребёнком — дополнительная кровать по запросу.':
+    'Бөлек қонақ бөлмесі аймағы бар жартылай люкс; баласы бар отбасыға лайық — қосымша керует сұраныс бойынша.',
 };
 
 const ROOM_NAME_KK = {
@@ -618,6 +636,10 @@ const ROOM_NAME_KK = {
   'Deluxe Sea View': 'Делюкс, теңіз көрінісімен',
   'Family Two-Bedroom Suite': 'Екі жатын бөлмелі отбасылық люкс',
   'Executive Suite': 'Бизнес-люкс',
+  'Classic Room': 'Классикалық нөмір',
+  'Superior Room': 'Жайлы нөмір',
+  'Deluxe Room': 'Делюкс нөмір',
+  'Junior Suite': 'Жартылай люкс',
 };
 
 function getRoomName(room, lang) {
@@ -684,21 +706,50 @@ function formatBedType(bed, lang) {
 const COUNTRY_KK = {
   Turkey: 'Түркия', Egypt: 'Мысыр', UAE: 'БАӘ', Thailand: 'Тайланд', Maldives: 'Мальдив аралдары', Vietnam: 'Вьетнам',
   Georgia: 'Грузия', 'Sri Lanka': 'Шри-Ланка', Indonesia: 'Индонезия', Spain: 'Испания',
+  Argentina: 'Аргентина', Italy: 'Италия', France: 'Франция', Greece: 'Грекия', Czechia: 'Чехия', Hungary: 'Венгрия',
+  Cyprus: 'Кипр', Germany: 'Германия', Austria: 'Австрия', Europe: 'Еуропа',
 };
 const RESORT_KK = {
   'Antalya / Belek': 'Анталия / Белек', 'Sharm El Sheikh': 'Шарм-эль-Шейх', Dubai: 'Дубай', Phuket: 'Пхукет',
   'North Malé Atoll': 'Мале солтүстік атоллы', 'Da Nang': 'Дананг', 'Batumi & Black Sea': 'Батуми және Қара теңіз',
   'Bentota & Galle': 'Бентота және Галле', Bali: 'Бали', 'Barcelona Coast': 'Барселона жағалауы',
+  'Buenos Aires': 'Буэнос-Айрес', Iguazu: 'Игуасу', 'Costa Brava': 'Коста-Брава', Rome: 'Рим', Rimini: 'Римини',
+  Paris: 'Париж', Nice: 'Ницца', Crete: 'Крит', Rhodes: 'Родос', Prague: 'Прага', Budapest: 'Будапешт',
+  'Ayia Napa': 'Айя-Напа', Limassol: 'Лимассол', Munich: 'Мюнхен', Berlin: 'Берлин', Vienna: 'Вена',
 };
 const CITY_KK = {
   Astana: 'Астана', Almaty: 'Алматы', Shymkent: 'Шымкент', Aktau: 'Ақтау', Aktobe: 'Ақтөбе', Karaganda: 'Қарағанды',
   Antalya: 'Анталия', 'Sharm El Sheikh': 'Шарм-эль-Шейх', Dubai: 'Дубай', Phuket: 'Пхукет', 'Malé': 'Мале',
   'Da Nang': 'Дананг', Batumi: 'Батуми', Colombo: 'Коломбо', 'Bali (Denpasar)': 'Бали (Денпасар)', Barcelona: 'Барселона',
+  'Buenos Aires': 'Буэнос-Айрес', Rome: 'Рим', Paris: 'Париж', Heraklion: 'Ираклион', Prague: 'Прага', Budapest: 'Будапешт',
+  Larnaca: 'Ларнака', Munich: 'Мюнхен', Berlin: 'Берлин', Vienna: 'Вена', Nice: 'Ницца', Rimini: 'Римини', Rhodes: 'Родос',
 };
 const AMENITY_KK_HOTEL = {
   'Private Beach': 'Жеке жағажай', 'Sandy Beach': 'Құмды жағажай', 'Beachfront (First Line)': 'Бірінші жағалау сызығы',
   'High-speed Wi-Fi': 'Жылдам Wi-Fi', 'Aqua Park': 'Аквапарк', 'Kids Club': 'Балалар клубы', 'All-Inclusive': 'Бәрі қосылған',
 };
+
+
+// Hotel tags are stored in Russian; English and Kazakh come from here (Russian is the fallback).
+const TAG_EN = {
+  'пляжный отдых': 'beach holiday', 'экскурсии': 'sightseeing', 'семейный': 'family', 'романтика': 'romantic',
+  'центр города': 'city centre', 'всё включено': 'all inclusive', 'спа': 'spa', 'виза Шенген': 'Schengen visa',
+  'безвиз до 30 дней': 'visa-free up to 30 days', 'виза на Кипр': 'Cyprus visa', 'роскошный отдых': 'luxury',
+  'тихий курорт': 'quiet resort', 'бюджетнее': 'budget-friendly', 'танго': 'tango', 'природа': 'nature',
+  'водопады Игуасу': 'Iguazú Falls', 'тур по городу': 'city tour', 'Лазурный берег': 'French Riviera',
+  'Эйфелева башня': 'Eiffel Tower', 'термальные ванны': 'thermal baths', 'молодёжный': 'for young travellers',
+  'деловой': 'business', 'шопинг': 'shopping',
+};
+const TAG_KK = {
+  'пляжный отдых': 'жағажай демалысы', 'экскурсии': 'экскурсиялар', 'семейный': 'отбасылық', 'романтика': 'романтика',
+  'центр города': 'қала орталығы', 'всё включено': 'бәрі қосылған', 'спа': 'спа', 'виза Шенген': 'Шенген визасы',
+  'безвиз до 30 дней': '30 күнге дейін визасыз', 'виза на Кипр': 'Кипр визасы', 'роскошный отдых': 'сәнді демалыс',
+  'тихий курорт': 'тыныш курорт', 'бюджетнее': 'үнемді', 'танго': 'танго', 'природа': 'табиғат',
+  'водопады Игуасу': 'Игуасу сарқырамалары', 'тур по городу': 'қала турі', 'Лазурный берег': 'Лазурлы жағалау',
+  'Эйфелева башня': 'Эйфель мұнарасы', 'термальные ванны': 'термалды ванналар', 'молодёжный': 'жастарға',
+  'деловой': 'іскерлік', 'шопинг': 'шопинг',
+};
+function localTag(tag, lang) { return (lang === 'kk' ? TAG_KK[tag] : lang === 'en' ? TAG_EN[tag] : null) || tag; }
 
 function localCity(name, lang) { return (lang === 'kk' && CITY_KK[name]) || name; }
 function localCountryCity(h, lang) {

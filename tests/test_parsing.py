@@ -43,9 +43,10 @@ def test_inflected_russian_and_kazakh_forms():
 
 
 def test_unsupported_destination_is_reported_not_guessed():
-    merged = apply_extraction(TravelContext(), P("Париж на неделю").slots, today=TODAY)
-    assert merged.context.destination_country is None
-    assert [i.code for i in merged.issues] == ["unsupported_destination"]
+    for text in ("Бразилия на неделю", "хочу в Японию", "Tokyo for a week"):
+        merged = apply_extraction(TravelContext(), P(text).slots, today=TODAY)
+        assert merged.context.destination_country is None, text
+        assert [i.code for i in merged.issues] == ["unsupported_destination"], text
 
 
 # ── dates ────────────────────────────────────────────────────────────────────

@@ -2,20 +2,27 @@
 
 from __future__ import annotations
 
+from catalog_copy import HOTEL_COPY
 from catalog_data import (
     CATALOG_DATA,
+    CITY_AMENITIES_BY_TIER,
     CLEAN_AMENITIES_BY_TIER,
     DESTINATION_ROOM_ARCHETYPES,
+    HOTEL_GALLERIES,
     HOTEL_GEO,
     HOTEL_IMAGES,
+    HOTEL_OPTS,
+    NO_BEACH_M,
     ROOM_IMAGES,
     SPECIFIC_HOTEL_IMAGES,
 )
-from schemas import Amenity, Hotel, MealPlan, RoomOption
+from schemas import SCHENGEN_COUNTRIES, VISA_FREE_COUNTRIES, Amenity, Hotel, MealPlan, RoomOption
 
 AIRPORTS: dict[str, str] = {
     "Turkey": "AYT", "Egypt": "SSH", "UAE": "DXB", "Thailand": "HKT", "Maldives": "MLE",
     "Vietnam": "DAD", "Georgia": "BUS", "Sri Lanka": "CMB", "Indonesia": "DPS", "Spain": "BCN",
+    "Argentina": "EZE", "Italy": "FCO", "France": "CDG", "Greece": "HER", "Czechia": "PRG", "Hungary": "BUD",
+    "Cyprus": "LCA", "Germany": "MUC", "Austria": "VIE",
 }
 
 MEAL_LABELS: dict[str, tuple[str, str]] = {
@@ -31,12 +38,18 @@ RESORT_RU: dict[str, str] = {
     "Antalya / Belek": "Анталья / Белек", "Sharm El Sheikh": "Шарм-эль-Шейх", "Dubai": "Дубай", "Phuket": "Пхукет",
     "North Malé Atoll": "Северный атолл Мале", "Da Nang": "Дананг", "Batumi & Black Sea": "Батуми и Чёрное море",
     "Bentota & Galle": "Бентота и Галле", "Bali": "Бали", "Barcelona Coast": "Побережье Барселоны",
+    "Buenos Aires": "Буэнос-Айрес", "Iguazu": "Игуасу", "Costa Brava": "Коста-Брава", "Rome": "Рим", "Rimini": "Римини",
+    "Paris": "Париж", "Nice": "Ницца", "Crete": "Крит", "Rhodes": "Родос", "Prague": "Прага", "Budapest": "Будапешт",
+    "Ayia Napa": "Айя-Напа", "Limassol": "Лимассол", "Munich": "Мюнхен", "Berlin": "Берлин", "Vienna": "Вена",
 }
 
 RESORT_KK: dict[str, str] = {
     "Antalya / Belek": "Анталия / Белек", "Sharm El Sheikh": "Шарм-эль-Шейх", "Dubai": "Дубай", "Phuket": "Пхукет",
     "North Malé Atoll": "Мале солтүстік атоллы", "Da Nang": "Дананг", "Batumi & Black Sea": "Батуми және Қара теңіз",
     "Bentota & Galle": "Бентота және Галле", "Bali": "Бали", "Barcelona Coast": "Барселона жағалауы",
+    "Buenos Aires": "Буэнос-Айрес", "Iguazu": "Игуасу", "Costa Brava": "Коста-Брава", "Rome": "Рим", "Rimini": "Римини",
+    "Paris": "Париж", "Nice": "Ницца", "Crete": "Крит", "Rhodes": "Родос", "Prague": "Прага", "Budapest": "Будапешт",
+    "Ayia Napa": "Айя-Напа", "Limassol": "Лимассол", "Munich": "Мюнхен", "Berlin": "Берлин", "Vienna": "Вена",
 }
 
 MEAL_LABELS_KK: dict[str, str] = {
@@ -47,16 +60,20 @@ MEAL_LABELS_KK: dict[str, str] = {
 _PRIVATE_BEACH_MAX_M = 300
 
 
-def _rooms_for(country: str) -> list[RoomOption]:
-    if country == "Maldives":
-        archetype = DESTINATION_ROOM_ARCHETYPES["Island"]
+def _rooms_for(country: str, kind: str = "") -> list[RoomOption]:
+    if kind == "City":
+        archetype, tiers = DESTINATION_ROOM_ARCHETYPES["City"], CITY_AMENITIES_BY_TIER
+    elif kind == "Beach":
+        archetype, tiers = DESTINATION_ROOM_ARCHETYPES["Beach"], CLEAN_AMENITIES_BY_TIER
+    elif country == "Maldives":
+        archetype, tiers = DESTINATION_ROOM_ARCHETYPES["Island"], CLEAN_AMENITIES_BY_TIER
     elif country in ("UAE", "Spain"):
-        archetype = DESTINATION_ROOM_ARCHETYPES["LuxuryCity"]
+        archetype, tiers = DESTINATION_ROOM_ARCHETYPES["LuxuryCity"], CLEAN_AMENITIES_BY_TIER
     else:
-        archetype = DESTINATION_ROOM_ARCHETYPES["Beach"]
+        archetype, tiers = DESTINATION_ROOM_ARCHETYPES["Beach"], CLEAN_AMENITIES_BY_TIER
     rooms: list[RoomOption] = []
     for idx, (name, desc, bed, sqm, capacity, mult) in enumerate(archetype):
-        included, excluded, _vip = CLEAN_AMENITIES_BY_TIER.get(idx, CLEAN_AMENITIES_BY_TIER[0])
+        included, excluded, _vip = tiers.get(idx, tiers[0])
         rooms.append(RoomOption(
             id=f"room-{idx + 1}",
             name=name,
@@ -94,19 +111,25 @@ def build_catalog() -> list[Hotel]:
         country, resort, group_meal = group["country"], group["resort"], group["meal"]
         images = HOTEL_IMAGES.get(country, HOTEL_IMAGES["Turkey"])
         for name, stars, base_price, rating, reviews, extras in group["hotels"]:
-            cover = SPECIFIC_HOTEL_IMAGES.get(name, images[index % len(images)])
-            extra_photos = [img for img in images if img != cover]
-            shift = index % len(extra_photos)
-            extra_photos = (extra_photos[shift:] + extra_photos[:shift])[:3]
-            beach_m, center_km = HOTEL_GEO.get(name, (0, 5.0))
+            opts = HOTEL_OPTS.get(name, {})
+            resort_name = opts.get("resort", resort)
+            if name in HOTEL_GALLERIES:
+                gallery = list(HOTEL_GALLERIES[name])
+                cover, extra_photos = gallery[0], gallery[1:4]
+            else:
+                cover = SPECIFIC_HOTEL_IMAGES.get(name, images[index % len(images)])
+                extra_photos = [img for img in images if img != cover]
+                shift = index % len(extra_photos)
+                extra_photos = (extra_photos[shift:] + extra_photos[:shift])[:3]
+            beach_m, center_km = opts.get("geo") or HOTEL_GEO.get(name, (0, 5.0))
             has_ai = Amenity.ALL_INCLUSIVE in extras
-            base_meal: MealPlan = "AI" if has_ai else ("BB" if group_meal == "AI" else group_meal)
+            base_meal: MealPlan = opts.get("meal") or ("AI" if has_ai else ("BB" if group_meal == "AI" else group_meal))
             hotels.append(Hotel(
                 id=f"htl-{index + 1:03d}",
                 name=name,
                 country=country,
-                resort=resort,
-                country_city=f"{country}, {resort}",
+                resort=resort_name,
+                country_city=f"{country}, {resort_name}",
                 image_url=cover,
                 gallery_images=[cover, *extra_photos],
                 stars=stars,
@@ -118,8 +141,9 @@ def build_catalog() -> list[Hotel]:
                 max_guests=6,
                 distance_beach_m=int(beach_m),
                 distance_center_km=float(center_km),
-                airport_code=AIRPORTS.get(country, ""),
-                rooms=_rooms_for(country),
+                airport_code=opts.get("airport") or AIRPORTS.get(country, ""),
+                rooms=_rooms_for(country, opts.get("rooms", "")),
+                tags=list(opts.get("tags", [])),
             ))
             index += 1
     return hotels
@@ -132,8 +156,29 @@ def _km(meters: int) -> str:
     return f"{meters / 1000:.1f}"
 
 
+def no_beach(hotel: Hotel) -> bool:
+    """City hotels without any sea (landlocked city): `distance_beach_m` holds the NO_BEACH_M sentinel."""
+    return hotel.distance_beach_m >= NO_BEACH_M
+
+
+def visa_note(hotel: Hotel) -> tuple[str, str, str] | None:
+    """(en, ru, kk) entry rule for citizens of Kazakhstan, only for the destinations where it is worth a line."""
+    if hotel.country in VISA_FREE_COUNTRIES and hotel.country == "Argentina":
+        return ("Visa-free for Kazakhstan citizens for up to 30 days", "Безвиз для граждан РК до 30 дней",
+                "ҚР азаматтары үшін 30 күнге дейін визасыз")
+    if hotel.country in SCHENGEN_COUNTRIES:
+        return ("A Schengen visa is required for Kazakhstan citizens — apply in advance",
+                "Нужна шенгенская виза — оформляйте заранее", "Шенген визасы қажет — алдын ала рәсімдеңіз")
+    if hotel.country == "Cyprus":
+        return ("A visa (Pro-Visa) is required for Kazakhstan citizens — apply in advance",
+                "Нужна виза на Кипр (Pro-Visa) — оформляйте заранее", "Кипрге виза (Pro-Visa) қажет — алдын ала рәсімдеңіз")
+    return None
+
+
 def beach_text(hotel: Hotel) -> tuple[str, str]:
     d = hotel.distance_beach_m
+    if no_beach(hotel):
+        return ("City break — no beach in the city", "Городской отдых — пляжа в городе нет")
     private = Amenity.PRIVATE_BEACH in hotel.amenities
     if d == 0:
         return (
@@ -165,24 +210,32 @@ def pros(hotel: Hotel) -> tuple[list[str], list[str]]:
     en.append(b_en)
     ru.append(b_ru)
     kids, kids_ru = children_text(hotel)
+    visa = visa_note(hotel)
     if Amenity.KIDS_CLUB in hotel.amenities or Amenity.WATERPARK in hotel.amenities:
         en.append(kids)
         ru.append(kids_ru)
+    elif visa and hotel.country == "Argentina":
+        en.append(visa[0])
+        ru.append(visa[1])
     else:
         en.append(f"{hotel.stars}-star category in {hotel.resort}")
-        ru.append(f"Категория {hotel.stars} зв., {hotel.resort}")
+        ru.append(f"Категория {hotel.stars} зв., {RESORT_RU.get(hotel.resort, hotel.resort)}")
     return en[:3], ru[:3]
 
 
 def cons(hotel: Hotel) -> tuple[list[str], list[str]]:
     en: list[str] = []
     ru: list[str] = []
-    if hotel.distance_beach_m > 500:
+    if hotel.distance_beach_m > 500 and not no_beach(hotel):
         en.append("The beach is not within walking distance")
         ru.append("Пляж не в шаговой доступности")
     if hotel.distance_center_km >= 20:
         en.append(f"Far from the city centre (~{hotel.distance_center_km:g} km)")
         ru.append(f"Далеко от центра (~{hotel.distance_center_km:g} км)")
+    visa = visa_note(hotel)
+    if visa and hotel.country != "Argentina" and len(en) < 2:
+        en.append(visa[0])
+        ru.append(visa[1])
     if hotel.base_meal in ("BB", "RO") and len(en) < 2:
         en.append("Base rate includes breakfast only — upgrade the meal plan if needed")
         ru.append("В базовый тариф входят только завтраки — питание можно расширить")
@@ -193,10 +246,13 @@ def cons(hotel: Hotel) -> tuple[list[str], list[str]]:
 
 
 def summary(hotel: Hotel) -> tuple[str, str]:
+    if hotel.name in HOTEL_COPY:
+        _ru, _en, _kk = HOTEL_COPY[hotel.name]
+        return _en, _ru
     meal_en, meal_ru = MEAL_LABELS[hotel.base_meal]
     return (
         f"{hotel.name} is a {hotel.stars}-star property in {hotel.resort}; base rate: {meal_en.lower()}.",
-        f"{hotel.name} — {hotel.stars} зв., {hotel.resort}; базовый тариф: {meal_ru.lower()}.",
+        f"{hotel.name} — {hotel.stars} зв., {RESORT_RU.get(hotel.resort, hotel.resort)}; базовый тариф: {meal_ru.lower()}.",
     )
 
 
@@ -205,6 +261,8 @@ def summary(hotel: Hotel) -> tuple[str, str]:
 
 def beach_text_kk(hotel: Hotel) -> str:
     d = hotel.distance_beach_m
+    if no_beach(hotel):
+        return "Қалалық демалыс — қалада жағажай жоқ"
     if d == 0:
         return "Бірінші жағалау сызығы" + (", жеке жағажай аумағы" if Amenity.PRIVATE_BEACH in hotel.amenities else "")
     if d <= _PRIVATE_BEACH_MAX_M:
@@ -226,8 +284,11 @@ def children_text_kk(hotel: Hotel) -> str:
 
 def pros_kk(hotel: Hotel) -> list[str]:
     out = [f"Рейтингі {hotel.rating}/5, {hotel.reviews_count:,} қонақ пікірі бойынша", beach_text_kk(hotel)]
+    visa = visa_note(hotel)
     if Amenity.KIDS_CLUB in hotel.amenities or Amenity.WATERPARK in hotel.amenities:
         out.append(children_text_kk(hotel))
+    elif visa and hotel.country == "Argentina":
+        out.append(visa[2])
     else:
         out.append(f"{hotel.stars} жұлдызды санат, {RESORT_KK.get(hotel.resort, hotel.resort)}")
     return out[:3]
@@ -235,10 +296,13 @@ def pros_kk(hotel: Hotel) -> list[str]:
 
 def cons_kk(hotel: Hotel) -> list[str]:
     out: list[str] = []
-    if hotel.distance_beach_m > 500:
+    if hotel.distance_beach_m > 500 and not no_beach(hotel):
         out.append("Жағажай жаяу жететін қашықтықта емес")
     if hotel.distance_center_km >= 20:
         out.append(f"Орталықтан алыс (~{hotel.distance_center_km:g} км)")
+    visa = visa_note(hotel)
+    if visa and hotel.country != "Argentina" and len(out) < 2:
+        out.append(visa[2])
     if hotel.base_meal in ("BB", "RO") and len(out) < 2:
         out.append("Негізгі тарифке тек таңғы ас кіреді — қажет болса тамақтануды кеңейтуге болады")
     if not out:
@@ -247,5 +311,7 @@ def cons_kk(hotel: Hotel) -> list[str]:
 
 
 def summary_kk(hotel: Hotel) -> str:
+    if hotel.name in HOTEL_COPY:
+        return HOTEL_COPY[hotel.name][2]
     resort = RESORT_KK.get(hotel.resort, hotel.resort)
     return f"{hotel.name} — {resort} курортындағы {hotel.stars} жұлдызды қонақ үй; негізгі тариф: {MEAL_LABELS_KK[hotel.base_meal].lower()}."

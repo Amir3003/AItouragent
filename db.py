@@ -404,16 +404,22 @@ class Database:
                 (self.contract_number_for(row["id"], year), secrets.token_urlsafe(24), row["id"]))
 
     def seed_hotels(self, hotels: Iterable[Hotel]) -> int:
-        """Idempotent seed: only fills an EMPTY catalog, never wipes existing rows."""
+        """Idempotent seed. An EMPTY catalog is filled completely; a NON-empty one is only topped up with hotels whose
+        `hotel_id` is missing (e.g. the new destinations after a release). Stored rows - and every edit a manager made to
+        them in /admin - are never overwritten; only code-owned photo fields are refreshed. Returns the rows inserted."""
+        hotels = list(hotels)
         rows = [(h.id, h.country, h.name, h.model_dump_json()) for h in hotels]
         with self.session() as conn:
-            if conn.execute("SELECT COUNT(*) FROM hotels").fetchone()[0] > 0:
-                self._refresh_media(conn, hotels)
-                return 0
-            conn.executemany(
-                "INSERT INTO hotels (hotel_id, country, name, data) VALUES (?, ?, ?, ?) ON CONFLICT (hotel_id) DO NOTHING", rows
-            )
-            return len(rows)
+            existing = {r["hotel_id"] for r in conn.execute("SELECT hotel_id FROM hotels").fetchall()}
+            missing = [row for row in rows if row[0] not in existing]
+            if missing:
+                conn.executemany(
+                    "INSERT INTO hotels (hotel_id, country, name, data) VALUES (?, ?, ?, ?) ON CONFLICT (hotel_id) DO NOTHING",
+                    missing,
+                )
+            if existing:
+                self._refresh_media(conn, [h for h in hotels if h.id in existing])
+            return len(missing)
 
     @staticmethod
     def _refresh_media(conn: Any, hotels: Iterable[Hotel]) -> None:

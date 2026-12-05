@@ -380,3 +380,258 @@ CATALOG_DATA = [
         ],
     },
 ]
+
+
+# ── Expansion: Argentina + 9 European countries (+50 hotels; ids continue after htl-050) ─────────────────────
+# Sentinel for city hotels with no sea at all: distance_beach_m = NO_BEACH_M means "no beach in the city" (0 would mean
+# beachfront). Text, scoring and the UI treat it as "not a beach destination".
+NO_BEACH_M = 100_000
+
+_A = Amenity
+
+NEW_GROUPS = [
+    {
+        "country": "Argentina", "resort": "Buenos Aires", "meal": "BB",
+        "hotels": [
+            ("Alvear Palace Hotel", 5, 2350000, 4.9, 1450, []),
+            ("NH Collection Buenos Aires Centro Histórico", 5, 980000, 4.6, 1180, []),
+            ("Panamericano Buenos Aires Hotel", 4, 560000, 4.4, 2050, []),
+            ("Mercure Iguazu Hotel Iru", 4, 640000, 4.4, 1240, []),
+            ("Gran Meliá Iguazú", 5, 1850000, 4.7, 1980, [_A.KIDS_CLUB]),
+        ],
+    },
+    {
+        "country": "Spain", "resort": "Costa Brava", "meal": "BB",
+        "hotels": [
+            ("Hostal de la Gavina", 5, 2050000, 4.8, 640, []),
+            ("Hotel Aigua Blava", 4, 890000, 4.5, 1180, []),
+            ("Gran Hotel Reymar", 4, 780000, 4.4, 2140, []),
+            ("Hotel Santa Marta", 4, 720000, 4.3, 3260, []),
+            ("Rosamar & Spa", 4, 690000, 4.2, 2860, [_A.KIDS_CLUB]),
+        ],
+    },
+    {
+        "country": "Italy", "resort": "Rome", "meal": "BB",
+        "hotels": [
+            ("Hotel de Russie", 5, 2650000, 4.8, 1890, []),
+            ("Hotel Artemide", 4, 880000, 4.6, 2210, []),
+            ("Hotel Quirinale", 4, 760000, 4.3, 2340, []),
+            ("Grand Hotel Rimini", 5, 1380000, 4.6, 1760, [_A.SANDY_BEACH]),
+            ("Hotel Ambasciatori", 4, 640000, 4.3, 1530, [_A.SANDY_BEACH]),
+        ],
+    },
+    {
+        "country": "France", "resort": "Paris", "meal": "BB",
+        "hotels": [
+            ("Le Meurice", 5, 3600000, 4.9, 1450, []),
+            ("Mercure Paris Centre Tour Eiffel", 4, 1050000, 4.3, 3980, []),
+            ("ibis Paris Tour Eiffel Cambronne 15ème", 3, 640000, 4.1, 5230, []),
+            ("Hôtel Negresco", 5, 2150000, 4.6, 2140, [_A.FIRST_LINE]),
+            ("Westminster Hôtel & Spa Nice", 4, 1120000, 4.5, 1310, [_A.FIRST_LINE]),
+        ],
+    },
+    {
+        "country": "Greece", "resort": "Crete", "meal": "BB",
+        "hotels": [
+            ("Blue Palace, a Luxury Collection Resort", 5, 2950000, 4.9, 1120, [_A.FIRST_LINE]),
+            ("Creta Maris Beach Resort", 5, 1320000, 4.5, 4280, [_A.FIRST_LINE, _A.KIDS_CLUB, _A.ALL_INCLUSIVE]),
+            ("Mitsis Rinela Beach Resort & Spa", 5, 1280000, 4.4, 3120, [_A.FIRST_LINE, _A.SANDY_BEACH, _A.KIDS_CLUB, _A.ALL_INCLUSIVE]),
+            ("Rodos Palace", 5, 1090000, 4.4, 4650, [_A.KIDS_CLUB]),
+            ("Sun Beach Resort Complex", 4, 640000, 4.2, 2580, [_A.KIDS_CLUB]),
+        ],
+    },
+    {
+        "country": "Czechia", "resort": "Prague", "meal": "BB",
+        "hotels": [
+            ("Augustine, a Luxury Collection Hotel", 5, 1750000, 4.8, 1410, []),
+            ("Hotel Paris Prague", 4, 760000, 4.5, 3280, []),
+            ("Hotel Kings Court", 4, 700000, 4.5, 3560, []),
+            ("Century Old Town Prague - MGallery", 4, 840000, 4.5, 2660, []),
+            ("Hotel Axa", 3, 380000, 4.0, 3980, []),
+        ],
+    },
+    {
+        "country": "Hungary", "resort": "Budapest", "meal": "BB",
+        "hotels": [
+            ("Corinthia Budapest", 5, 1450000, 4.6, 3720, []),
+            ("InterContinental Budapest", 5, 1550000, 4.5, 2710, []),
+            ("Mercure Budapest Korona", 4, 560000, 4.3, 3120, []),
+            ("Ensana Grand Margaret Island", 4, 590000, 4.3, 2410, []),
+            ("Medosz Hotel", 3, 400000, 4.0, 1210, []),
+        ],
+    },
+    {
+        "country": "Cyprus", "resort": "Ayia Napa", "meal": "BB",
+        "hotels": [
+            ("Nissi Beach Resort", 4, 920000, 4.4, 4050, [_A.FIRST_LINE, _A.SANDY_BEACH]),
+            ("Adams Beach Hotel", 5, 1420000, 4.5, 2870, [_A.FIRST_LINE, _A.KIDS_CLUB, _A.ALL_INCLUSIVE]),
+            ("Amathus Beach Hotel Limassol", 5, 1380000, 4.6, 2480, [_A.FIRST_LINE, _A.KIDS_CLUB]),
+            ("Parklane, a Luxury Collection Resort & Spa, Limassol", 5, 1720000, 4.7, 2150, [_A.FIRST_LINE]),
+            ("Four Seasons Hotel Limassol", 5, 2350000, 4.8, 1470, [_A.FIRST_LINE, _A.KIDS_CLUB]),
+        ],
+    },
+    {
+        "country": "Germany", "resort": "Munich", "meal": "BB",
+        "hotels": [
+            ("Bayerischer Hof", 5, 2150000, 4.7, 2380, []),
+            ("Hilton Munich City", 4, 880000, 4.4, 3260, []),
+            ("Motel One München-Sendlinger Tor", 3, 520000, 4.3, 5610, []),
+            ("Hotel Adlon Kempinski Berlin", 5, 2650000, 4.7, 2150, []),
+            ("Hotel Indigo Berlin - Ku'damm", 4, 780000, 4.4, 1620, []),
+        ],
+    },
+    {
+        "country": "Austria", "resort": "Vienna", "meal": "BB",
+        "hotels": [
+            ("Hotel Sacher Wien", 5, 2350000, 4.7, 2560, []),
+            ("Hotel Imperial, a Luxury Collection Hotel", 5, 2450000, 4.8, 2230, []),
+            ("Hotel Regina Wien", 4, 760000, 4.4, 1560, []),
+            ("Hotel Stefanie", 4, 720000, 4.3, 2740, []),
+            ("Motel One Wien-Staatsoper", 3, 520000, 4.4, 4120, []),
+        ],
+    },
+]
+CATALOG_DATA.extend(NEW_GROUPS)
+
+# Per-hotel overrides for the groups above: resort (city), airport, board, room archetype, geo, tags.
+# geo = (distance_beach_m, distance_center_km)
+_CITY, _RESORT = "City", "Beach"
+_T_CITY_SCH = ["центр города", "экскурсии", "виза Шенген"]
+HOTEL_OPTS: dict[str, dict] = {
+    # Argentina — visa-free for citizens of Kazakhstan up to 30 days
+    "Alvear Palace Hotel": dict(resort="Buenos Aires", airport="EZE", rooms=_CITY, geo=(NO_BEACH_M, 3.0),
+                                tags=["роскошный отдых", "романтика", "центр города", "экскурсии", "безвиз до 30 дней", "тур по городу"]),
+    "NH Collection Buenos Aires Centro Histórico": dict(resort="Buenos Aires", airport="EZE", rooms=_CITY, geo=(NO_BEACH_M, 0.8),
+                                tags=["центр города", "экскурсии", "танго", "безвиз до 30 дней"]),
+    "Panamericano Buenos Aires Hotel": dict(resort="Buenos Aires", airport="EZE", rooms=_CITY, geo=(NO_BEACH_M, 0.5),
+                                tags=["центр города", "экскурсии", "танго", "безвиз до 30 дней", "бюджетнее"]),
+    "Mercure Iguazu Hotel Iru": dict(resort="Iguazu", airport="IGR", rooms=_CITY, geo=(NO_BEACH_M, 4.0),
+                                tags=["водопады Игуасу", "экскурсии", "природа", "безвиз до 30 дней"]),
+    "Gran Meliá Iguazú": dict(resort="Iguazu", airport="IGR", rooms=_CITY, geo=(NO_BEACH_M, 18.0),
+                                tags=["водопады Игуасу", "природа", "спа", "семейный", "безвиз до 30 дней", "роскошный отдых"]),
+    # Spain · Costa Brava
+    "Hostal de la Gavina": dict(resort="Costa Brava", airport="BCN", rooms=_RESORT, geo=(60, 2.0),
+                                tags=["пляжный отдых", "романтика", "спа", "виза Шенген", "тихий курорт"]),
+    "Hotel Aigua Blava": dict(resort="Costa Brava", airport="BCN", rooms=_RESORT, geo=(80, 3.0),
+                                tags=["пляжный отдых", "тихий курорт", "семейный", "виза Шенген"]),
+    "Gran Hotel Reymar": dict(resort="Costa Brava", airport="BCN", rooms=_RESORT, geo=(50, 0.7),
+                                tags=["пляжный отдых", "спа", "экскурсии", "виза Шенген"]),
+    "Hotel Santa Marta": dict(resort="Costa Brava", airport="BCN", rooms=_RESORT, geo=(150, 1.5),
+                                tags=["пляжный отдых", "семейный", "виза Шенген"]),
+    "Rosamar & Spa": dict(resort="Costa Brava", airport="BCN", rooms=_RESORT, geo=(200, 1.0), meal="HB",
+                                tags=["пляжный отдых", "семейный", "спа", "виза Шенген"]),
+    # Italy
+    "Hotel de Russie": dict(resort="Rome", airport="FCO", rooms=_CITY, geo=(NO_BEACH_M, 1.0),
+                                tags=["центр города", "романтика", "спа", "экскурсии", "виза Шенген"]),
+    "Hotel Artemide": dict(resort="Rome", airport="FCO", rooms=_CITY, geo=(NO_BEACH_M, 1.0),
+                                tags=["центр города", "экскурсии", "виза Шенген"]),
+    "Hotel Quirinale": dict(resort="Rome", airport="FCO", rooms=_CITY, geo=(NO_BEACH_M, 1.0),
+                                tags=["центр города", "экскурсии", "виза Шенген", "бюджетнее"]),
+    "Grand Hotel Rimini": dict(resort="Rimini", airport="RMI", rooms=_RESORT, geo=(150, 1.0),
+                                tags=["пляжный отдых", "романтика", "экскурсии", "виза Шенген"]),
+    "Hotel Ambasciatori": dict(resort="Rimini", airport="RMI", rooms=_RESORT, geo=(30, 2.5),
+                                tags=["пляжный отдых", "семейный", "виза Шенген"]),
+    # France
+    "Le Meurice": dict(resort="Paris", airport="CDG", rooms=_CITY, geo=(NO_BEACH_M, 1.0),
+                                tags=["центр города", "роскошный отдых", "романтика", "экскурсии", "виза Шенген"]),
+    "Mercure Paris Centre Tour Eiffel": dict(resort="Paris", airport="CDG", rooms=_CITY, geo=(NO_BEACH_M, 3.5),
+                                tags=["экскурсии", "виза Шенген", "Эйфелева башня"]),
+    "ibis Paris Tour Eiffel Cambronne 15ème": dict(resort="Paris", airport="CDG", rooms=_CITY, geo=(NO_BEACH_M, 4.0),
+                                tags=["экскурсии", "виза Шенген", "бюджетнее", "Эйфелева башня"]),
+    "Hôtel Negresco": dict(resort="Nice", airport="NCE", rooms=_RESORT, geo=(50, 1.5),
+                                tags=["пляжный отдых", "романтика", "Лазурный берег", "виза Шенген"]),
+    "Westminster Hôtel & Spa Nice": dict(resort="Nice", airport="NCE", rooms=_RESORT, geo=(30, 1.5),
+                                tags=["пляжный отдых", "спа", "Лазурный берег", "виза Шенген"]),
+    # Greece
+    "Blue Palace, a Luxury Collection Resort": dict(resort="Crete", airport="HER", rooms=_RESORT, geo=(50, 4.0),
+                                tags=["пляжный отдых", "романтика", "роскошный отдых", "виза Шенген"]),
+    "Creta Maris Beach Resort": dict(resort="Crete", airport="HER", rooms=_RESORT, geo=(0, 2.0), meal="AI",
+                                tags=["пляжный отдых", "всё включено", "семейный", "виза Шенген"]),
+    "Mitsis Rinela Beach Resort & Spa": dict(resort="Crete", airport="HER", rooms=_RESORT, geo=(0, 9.0), meal="AI",
+                                tags=["пляжный отдых", "всё включено", "семейный", "спа", "виза Шенген"]),
+    "Rodos Palace": dict(resort="Rhodes", airport="RHO", rooms=_RESORT, geo=(100, 5.0), meal="HB",
+                                tags=["пляжный отдых", "семейный", "виза Шенген"]),
+    "Sun Beach Resort Complex": dict(resort="Rhodes", airport="RHO", rooms=_RESORT, geo=(50, 8.0),
+                                tags=["пляжный отдых", "семейный", "виза Шенген", "бюджетнее"]),
+    # Czechia
+    "Augustine, a Luxury Collection Hotel": dict(resort="Prague", airport="PRG", rooms=_CITY, geo=(NO_BEACH_M, 1.0),
+                                tags=["центр города", "романтика", "экскурсии", "виза Шенген"]),
+    "Hotel Paris Prague": dict(resort="Prague", airport="PRG", rooms=_CITY, geo=(NO_BEACH_M, 0.6),
+                                tags=["центр города", "экскурсии", "виза Шенген"]),
+    "Hotel Kings Court": dict(resort="Prague", airport="PRG", rooms=_CITY, geo=(NO_BEACH_M, 0.5),
+                                tags=["центр города", "экскурсии", "виза Шенген"]),
+    "Century Old Town Prague - MGallery": dict(resort="Prague", airport="PRG", rooms=_CITY, geo=(NO_BEACH_M, 0.6),
+                                tags=["центр города", "экскурсии", "виза Шенген", "романтика"]),
+    "Hotel Axa": dict(resort="Prague", airport="PRG", rooms=_CITY, geo=(NO_BEACH_M, 0.9),
+                                tags=["центр города", "экскурсии", "виза Шенген", "бюджетнее"]),
+    # Hungary
+    "Corinthia Budapest": dict(resort="Budapest", airport="BUD", rooms=_CITY, geo=(NO_BEACH_M, 2.0),
+                                tags=["спа", "термальные ванны", "центр города", "экскурсии", "виза Шенген"]),
+    "InterContinental Budapest": dict(resort="Budapest", airport="BUD", rooms=_CITY, geo=(NO_BEACH_M, 0.5),
+                                tags=["центр города", "экскурсии", "романтика", "виза Шенген"]),
+    "Mercure Budapest Korona": dict(resort="Budapest", airport="BUD", rooms=_CITY, geo=(NO_BEACH_M, 0.8),
+                                tags=["центр города", "экскурсии", "виза Шенген"]),
+    "Ensana Grand Margaret Island": dict(resort="Budapest", airport="BUD", rooms=_CITY, geo=(NO_BEACH_M, 3.5),
+                                tags=["спа", "термальные ванны", "тихий курорт", "виза Шенген"]),
+    "Medosz Hotel": dict(resort="Budapest", airport="BUD", rooms=_CITY, geo=(NO_BEACH_M, 1.0),
+                                tags=["центр города", "экскурсии", "виза Шенген", "бюджетнее"]),
+    # Cyprus (a visa or Pro-Visa is needed for Kazakhstan citizens)
+    "Nissi Beach Resort": dict(resort="Ayia Napa", airport="LCA", rooms=_RESORT, geo=(0, 2.5),
+                                tags=["пляжный отдых", "семейный", "молодёжный", "виза на Кипр"]),
+    "Adams Beach Hotel": dict(resort="Ayia Napa", airport="LCA", rooms=_RESORT, geo=(0, 1.5), meal="AI",
+                                tags=["пляжный отдых", "всё включено", "семейный", "спа", "виза на Кипр"]),
+    "Amathus Beach Hotel Limassol": dict(resort="Limassol", airport="LCA", rooms=_RESORT, geo=(0, 8.0), meal="HB",
+                                tags=["пляжный отдых", "семейный", "виза на Кипр"]),
+    "Parklane, a Luxury Collection Resort & Spa, Limassol": dict(resort="Limassol", airport="LCA", rooms=_RESORT, geo=(30, 8.0),
+                                tags=["пляжный отдых", "романтика", "спа", "роскошный отдых", "виза на Кипр"]),
+    "Four Seasons Hotel Limassol": dict(resort="Limassol", airport="LCA", rooms=_RESORT, geo=(0, 3.0),
+                                tags=["пляжный отдых", "семейный", "роскошный отдых", "виза на Кипр"]),
+    # Germany
+    "Bayerischer Hof": dict(resort="Munich", airport="MUC", rooms=_CITY, geo=(NO_BEACH_M, 0.5),
+                                tags=["центр города", "спа", "экскурсии", "виза Шенген"]),
+    "Hilton Munich City": dict(resort="Munich", airport="MUC", rooms=_CITY, geo=(NO_BEACH_M, 2.0),
+                                tags=["экскурсии", "виза Шенген", "деловой"]),
+    "Motel One München-Sendlinger Tor": dict(resort="Munich", airport="MUC", rooms=_CITY, geo=(NO_BEACH_M, 0.7),
+                                tags=["центр города", "экскурсии", "виза Шенген", "бюджетнее"]),
+    "Hotel Adlon Kempinski Berlin": dict(resort="Berlin", airport="BER", rooms=_CITY, geo=(NO_BEACH_M, 0.5),
+                                tags=["центр города", "роскошный отдых", "спа", "экскурсии", "виза Шенген"]),
+    "Hotel Indigo Berlin - Ku'damm": dict(resort="Berlin", airport="BER", rooms=_CITY, geo=(NO_BEACH_M, 5.0),
+                                tags=["экскурсии", "шопинг", "виза Шенген"]),
+    # Austria
+    "Hotel Sacher Wien": dict(resort="Vienna", airport="VIE", rooms=_CITY, geo=(NO_BEACH_M, 0.3),
+                                tags=["центр города", "романтика", "экскурсии", "виза Шенген", "роскошный отдых"]),
+    "Hotel Imperial, a Luxury Collection Hotel": dict(resort="Vienna", airport="VIE", rooms=_CITY, geo=(NO_BEACH_M, 1.0),
+                                tags=["центр города", "романтика", "экскурсии", "виза Шенген", "роскошный отдых"]),
+    "Hotel Regina Wien": dict(resort="Vienna", airport="VIE", rooms=_CITY, geo=(NO_BEACH_M, 1.5),
+                                tags=["центр города", "экскурсии", "виза Шенген"]),
+    "Hotel Stefanie": dict(resort="Vienna", airport="VIE", rooms=_CITY, geo=(NO_BEACH_M, 1.5),
+                                tags=["центр города", "экскурсии", "виза Шенген", "семейный"]),
+    "Motel One Wien-Staatsoper": dict(resort="Vienna", airport="VIE", rooms=_CITY, geo=(NO_BEACH_M, 0.5),
+                                tags=["центр города", "экскурсии", "виза Шенген", "бюджетнее"]),
+}
+
+# City-hotel room archetype (no balcony/sea promises): (name, description, bed_type, sqm, capacity, price_multiplier)
+DESTINATION_ROOM_ARCHETYPES["City"] = [
+    ("Classic Room",
+     "Классический номер: кровать king-size или две раздельные, рабочий стол, ванная комната, кондиционер.",
+     "1 King Bed или 2 Twin Beds", 24, "1–2 Гостя", 0.0),
+    ("Superior Room",
+     "Улучшенный номер большей площади: зона отдыха, сейф, мини-бар, ванная комната с душем или ванной.",
+     "1 King Bed (180x200)", 30, "1–2 Гостя", 0.18),
+    ("Deluxe Room",
+     "Номер делюкс с просторной ванной комнатой, зоной отдыха и набором для чая и кофе; этаж выше, тише.",
+     "1 King Bed (200x200)", 38, "1–3 Гостя", 0.38),
+    ("Junior Suite",
+     "Полулюкс с отдельной гостиной зоной; подходит семье с ребёнком — дополнительная кровать по запросу.",
+     "1 King Bed + диван-кровать", 52, "2–4 Гостя", 0.62),
+]
+CITY_AMENITIES_BY_TIER = {
+    0: (["Кондиционер", "Сейф (бесплатно)", "Wi-Fi", "Фен", "Ванна / душ", "ТВ", "Набор для чая/кофе"], ["Мини-бар (платно)"], []),
+    1: (["Кондиционер", "Сейф (бесплатно)", "Wi-Fi", "Фен", "Ванна / душ", "ТВ", "Набор для чая/кофе", "Халаты и тапочки"], ["Мини-бар (платно)"], []),
+    2: (["Кондиционер", "Сейф (бесплатно)", "Wi-Fi", "Фен", "Ванна / душ", "ТВ", "Набор для чая/кофе", "Халаты и тапочки", "Кофемашина"], ["Мини-бар (платно)"], []),
+    3: (["Кондиционер", "Сейф (бесплатно)", "Wi-Fi", "Гостиная зона", "Ванна / душ", "Халаты и тапочки", "Кофемашина", "ТВ", "Дополнительная кровать (по запросу)"], ["Мини-бар (платно)"], []),
+}
+
+# Photographs per new hotel (cover first), served from static/hotels/ - see catalog_photos.py and static/hotels/CREDITS.md.
+# `build_catalog` falls back to the country pool when a hotel has no entry.
+from catalog_photos import HOTEL_GALLERIES  # noqa: E402
