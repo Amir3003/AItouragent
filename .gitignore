@@ -11,6 +11,7 @@
 
 # Docker bind-mount data (SQLite + generated secret)
 data/
+!tests/data/
 
 # Archives
 *.zip

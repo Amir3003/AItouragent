@@ -83,7 +83,9 @@ class Signals:
     one_child: bool = False                                      # "2 взрослых и ребёнок": a child without a number
     explicit_meal: bool = False                                  # "пересчитайте с AI" — a request, not a question
     asks_sights: bool = False                                    # "что посмотреть во Вьетнаме?"
+    text: str = ""                                                # the normalised message (region words for the catalogue overview)
     question: Optional[str] = None                               # availability / visa / price_estimate / flight_info / season_advice / comparison
+    unsupported_names: list[str] = field(default_factory=list)  # every unsupported place named, in order (Doha, Vienna…)
     countries: list[str] = field(default_factory=list)           # every supported destination named, in order (a comparison needs two)
     budget_range: Optional[tuple[int, int]] = None               # "3-4 млн" -> (3_000_000, 4_000_000)
     budget_scope: Optional[str] = None                           # "each" (per person) | "all" (the whole party)
@@ -219,6 +221,8 @@ def parse_signals(message: str, today: date) -> Signals:
             continue
         if m not in sig.months:
             sig.months.append(m)
+    if 5 not in sig.months and (any(t.startswith("майск") for t in tokens) or any(p in text for p in ("may holiday", "may day", "мамыр мерек"))):
+        sig.months.append(5)                                  # «на майские» — the May holidays
     sig.new_year = any(p in text for p in _NEW_YEAR)
     if sig.new_year and not sig.months:
         sig.months = [12, 1]
@@ -281,13 +285,19 @@ def parse_signals(message: str, today: date) -> Signals:
     for i, country, _city, _unsup in _mentions(tokens):
         if country and i not in hub_idx and (i + 1) not in hub_idx and country not in sig.excluded and country not in sig.countries:
             sig.countries.append(country)
+    for i, country, _city, unsup in _mentions(tokens):
+        if unsup and not country and i not in hub_idx and unsup not in sig.unsupported_names:
+            sig.unsupported_names.append(unsup)
     sig.budget_range = extract_budget_range(text, pe.usd_kzt())
     if _has_any(text, _BUDGET_ALL):
         sig.budget_scope = "all"
     elif _has_any(text, _BUDGET_EACH):
         sig.budget_scope = "each"
     sig.reset_destination = bool(_RESET_DEST.search(text)) and not any(c for _i, c, _ci, _u in _mentions(tokens) if c)
-    sig.question = questions.classify(text, n_countries=len(sig.countries), n_tokens=len(tokens))
+    sig.text = text
+    sig.question = questions.classify(text, n_countries=len(sig.countries), n_unsupported=len(sig.unsupported_names), n_tokens=len(tokens))
+    if sig.question == questions.FLIGHT and not sig.hubs:
+        sig.asks_transfer = False                  # «с пересадкой?» is a flight question: the flight answer covers the connection
     name = resolved[2]
     if name and name in kb.ADVICE_ONLY_BY_NAME:
         sig.interest = kb.ADVICE_ONLY_BY_NAME[name]
@@ -411,7 +421,10 @@ def sanitize(slots: ExtractedTravelSlots, sig: Signals, today: date) -> Extracte
     country, city, unsup = sig.resolved
     ext_country = slots.destination_country
     clear_destination = False
-    if sig.interest:                                          # a place we only advise on: remember it, drop any stale pick
+    if sig.question in questions.GENERAL_TYPES and not sig.countries:
+        # «кто президент США», «как работает сайт»: a place named in passing is not a destination change, the slots stay as they are
+        upd["destination_country"], upd["destination_city"] = None, None
+    elif sig.interest:                                          # a place we only advise on: remember it, drop any stale pick
         upd["destination_country"], upd["destination_city"] = None, None
         clear_destination = True
     elif sig.hub_mentions or sig.excluded:
@@ -658,7 +671,16 @@ def summary(ctx: TravelContext, lang: str) -> str:
     return ("Noted: " if en else "Принято: ") + "; ".join(parts) + "."
 
 
+def has_period(ctx: TravelContext) -> bool:
+    """True only when the guest actually named a date, a month or New Year. Never invent a season."""
+    return bool(ctx.check_in or ctx.travel_month or ctx.new_year)
+
+
+ALL_YEAR = list(range(1, 13))
+
+
 def _months_of(ctx: TravelContext, today: date) -> list[int]:
+    """Months used for scoring. Without any named period every month counts (a year-round view), not a guessed one."""
     if ctx.new_year and ctx.check_in is None:
         return [12, 1]
     if ctx.check_in:
@@ -669,7 +691,7 @@ def _months_of(ctx: TravelContext, today: date) -> list[int]:
         return months
     if ctx.travel_month:
         return [ctx.travel_month]
-    return [(today + timedelta(days=60)).month]
+    return list(ALL_YEAR)
 
 
 def _score(dest: kb.Dest, months: list[int], ctx: TravelContext) -> float:
@@ -712,7 +734,10 @@ def recommend_destinations(ctx: TravelContext, today: date, *, limit: int = 3) -
 
 
 def _period_label(ctx: TravelContext, lang: str) -> str:
+    """Empty string when the guest named no period: callers must then drop every season phrase."""
     en = _lg(lang) == "en"
+    if not has_period(ctx):
+        return ""
     if ctx.new_year and ctx.check_in is None:
         return _pick(lang, "на Новый год", "over New Year", "Жаңа жыл мерекесі кезінде")
     month = _months_of(ctx, date.today())[0]
@@ -724,6 +749,8 @@ def _period_label(ctx: TravelContext, lang: str) -> str:
 def _why_not_lines(ctx: TravelContext, today: date, lang: str) -> str:
     """Short expert confirmation for places the client doubted (excluded) when their season really is cool/windy."""
     lg = _lg(lang)
+    if not has_period(ctx):
+        return ""
     months = _months_of(ctx, today)
     lines = []
     for country in ctx.excluded_countries:
@@ -753,7 +780,14 @@ def _recommendation_block(ctx: TravelContext, today: date, lang: str, probe: Opt
         wish_ru.append("без сильного ветра"); wish_en.append("no strong wind"); wish_kk.append("жел соқпайтын ауа райы")
     if "city" in ctx.wishes and "sea" in ctx.wishes:
         wish_ru.append("море и город"); wish_en.append("sea and city"); wish_kk.append("теңіз бен қала")
-    if kk:
+    if not period:                                   # no month named: popular all-year options, no season claims
+        if kk:
+            head = ("Айын әлі атамағандықтан, алдымен танымал бағыттарды көрсетейін" + (f" ({', '.join(wish_kk)})" if wish_kk else "") + " — айды айтсаңыз, қайсысы сол кезде ең жақсы екенін нақтылаймын:")
+        elif en:
+            head = "You have not named a month yet, so here are popular options" + (f" ({', '.join(wish_en)})" if wish_en else "") + " — tell me when you plan to fly and I will say which fits that month best:"
+        else:
+            head = "Месяц вы пока не называли, поэтому покажу популярные направления" + (f" ({', '.join(wish_ru)})" if wish_ru else "") + " — назовите, когда планируете лететь, и я подскажу, какое лучше в этот месяц:"
+    elif kk:
         head = (f"Сапар мерзіміңізді ({period})" + (f" және тілектеріңізді — {', '.join(wish_kk)} —" if wish_kk else "")
                 + " ескеріп, мына бағыттарды қарастырар едім:")
     elif en:
@@ -762,7 +796,7 @@ def _recommendation_block(ctx: TravelContext, today: date, lang: str, probe: Opt
         head = f"С учётом сезона ({period})" + (f" и ваших пожеланий — {', '.join(wish_ru)} —" if wish_ru else "") + " я бы рассматривал:"
     lines = []
     for i, d in enumerate(recs, 1):
-        note = kb.note_for(d, months[0], lg)
+        note = kb.note_for(d, months[0], lg) if period else ""
         pitch = kb.dest_pitch(d, lg)
         price = ""
         if probe and d.priced and d.country:
@@ -802,6 +836,11 @@ def follow_up(ctx: TravelContext, lang: str, *, asking_destination: bool, budget
                           f"the age of {'each child' if n > 1 else 'the child'}",
                           "әр баланың жасы" if n > 1 else "баланың жасы"))
     pieces = []
+    if asking_destination and not recs_shown and asks and soft:
+        # one invitation instead of two: name the destination (or ask for advice) and the rest
+        return _pick(lang, "Если хотите, подберу пакет — назовите направление (или попросите совет) и подскажите, пожалуйста: ",
+                     "If you like, I can pick a package — name a destination (or ask for advice) and tell me: ",
+                     "Қаласаңыз, пакетті таңдап беремін — бағытты атаңыз (немесе кеңес сұраңыз) және айтыңызшы: ") + "; ".join(asks) + "."
     if asking_destination and recs_shown:
         pieces.append(_pick(lang, "Какое из направлений вам ближе?", "Which of these appeals to you most?",
                             "Осы бағыттардың қайсысы сізге жақынырақ?"))
@@ -840,10 +879,12 @@ def destination_comment(ctx: TravelContext, today: date, lang: str) -> str:
             if kb.DESTINATIONS[key].city_name == ctx.destination_city:
                 d = kb.DESTINATIONS[key]
     months = _months_of(ctx, today)
+    period = _period_label(ctx, lang)
+    if not period:
+        return ""
     note = kb.note_for(d, months[0], _lg(lang))
     if not note:
         return ""
-    period = _period_label(ctx, lang)
     if _lg(lang) == "kk":
         return f"{kb.dest_name(d, 'kk').split(',')[0]}, {period} — {note}."
     return f"{kb.dest_name(d, _lg(lang))} {period}: {note}."
@@ -1099,18 +1140,22 @@ def advise(
     q_answered = False
     analogs: list[str] = []
     qtype = sig.question
+    if qtype == questions.CATALOG and (sig.months or sig.new_year or sig.wishes or sig.budget_range or sig.date_range):
+        qtype = None                                          # «куда в феврале с бюджетом 2 млн» is a request for advice, not for the list
     if qtype and not (set(adv.tags) & {"transfer", "meal", "sights", "accommodation"}) and (
-            not searching or qtype in (questions.VISA, questions.FLIGHT, questions.COMPARISON)):
+            not searching or qtype in (questions.VISA, questions.FLIGHT, questions.COMPARISON, *questions.GENERAL_TYPES)):
         country = sig.resolved[0] or ctx.destination_country
         months = list(sig.months) or ([ctx.travel_month] if ctx.travel_month else [])
         got = questions.answer(
             qtype, country=country, city=sig.resolved[1] if sig.resolved[0] else ctx.destination_city, unsupported=sig.resolved[2],
-            countries=list(sig.countries), ctx=ctx, months=months, lang=lang, today=today, catalog=catalog, probe=probe)
+            countries=list(sig.countries), ctx=ctx, months=months, lang=lang, today=today, catalog=catalog, probe=probe, text=sig.text,
+            unsupported_names=list(sig.unsupported_names))
         if got and got[0]:
             adv.tags.append("question_" + qtype)
             adv.before.insert(0, got[0])
             analogs = got[1]
-            adv.handles_unsupported = adv.handles_unsupported or bool(sig.resolved[2]) and not country
+            adv.handles_unsupported = adv.handles_unsupported or (bool(sig.resolved[2]) and not country) or (
+                qtype == questions.COMPARISON and bool(sig.unsupported_names))
             q_answered = True
     if asking_destination and not q_answered and not sig.asks_transfer and not sig.asks_meal and not (ctx.accommodation or sig.accommodation):
         adv.tags.append("recommendation")
@@ -1134,8 +1179,11 @@ def advise(
         bare = ctx.model_copy(update={"destination_country": None, "destination_city": None, "interest_destination": None})
         understood = summary(ctx, lang) if summary(bare, lang) else ""
         multi = qtype == questions.COMPARISON or bool(analogs) or not ctx.destination_country
-        follow = follow_up(ctx, lang, asking_destination=bool(analogs) or (not ctx.destination_country and qtype != questions.COMPARISON),
-                           budget_hint=False, recs_shown=multi, soft=True)
+        if qtype == questions.CATALOG:                       # the overview already ends with its own invitation
+            understood = follow = ""
+        else:
+            follow = follow_up(ctx, lang, asking_destination=bool(analogs) or (not ctx.destination_country and qtype != questions.COMPARISON),
+                               budget_hint=False, recs_shown=multi and qtype not in questions.GENERAL_TYPES, soft=True)
         adv.incomplete = "\n\n".join(p for p in [*adv.before, understood, follow] if p)
     elif not searching:
         pieces = [summary(ctx, lang), *adv.before]

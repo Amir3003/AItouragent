@@ -1,0 +1,768 @@
+{
+  "_meta": {
+    "description": "Synthetic, fully fictional multi-step dialogues of Kazakhstan clients with the AI consultant. No real people, phones, passports or IINs: every persona is a label. Used by tests/test_consultant_dialogues.py to prove (1) open requests get expert advice instead of a form, (2) recognised slots survive between turns, (3) the consultant never loops on the same question.",
+    "synthetic": true,
+    "today": "2026-12-03",
+    "scenarios": {
+      "S1": "open request by season / weather / format -> 2-3 countries with reasoning",
+      "S2": "transfers and connections (hub choice)",
+      "S3": "villa or two rooms, split party",
+      "S4": "meal-plan honesty per region",
+      "S5": "child ages and flexibility of departure city / dates",
+      "S6": "budget is not blocking: options across price segments"
+    }
+  },
+  "dialogues": [
+    {
+      "id": "d01_solo_february_sea_and_city",
+      "persona": "client A: one traveller, short winter escape",
+      "lang": "ru",
+      "scenarios": [
+        "S1",
+        "S6"
+      ],
+      "steps": [
+        {
+          "user": "Хочу поехать одна в феврале на неделю, чтобы было и море и город",
+          "expect": {
+            "state": "INCOMPLETE",
+            "advisory": [
+              "recommendation"
+            ],
+            "slots": {
+              "adults": 1,
+              "nights": 7,
+              "travel_month": 2
+            },
+            "reply_all": [
+              "Дубай"
+            ],
+            "reply_any": [
+              "Пхукет",
+              "Бангкок"
+            ],
+            "recommend_min": 2
+          }
+        },
+        {
+          "user": "Давайте Пхукет из Астаны, бюджет 1,3 млн",
+          "expect": {
+            "state": "COMPLETE",
+            "slots": {
+              "adults": 1,
+              "nights": 7,
+              "budget_kzt": 1300000,
+              "destination_country": "Thailand"
+            },
+            "preserved": [
+              "adults",
+              "nights",
+              "travel_month"
+            ],
+            "results_min": 1,
+            "within_budget": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "d02_january_warm_not_windy_two_origins",
+      "persona": "client B: first week of January, budget given, two possible departure cities",
+      "lang": "ru",
+      "scenarios": [
+        "S1",
+        "S5"
+      ],
+      "steps": [
+        {
+          "user": "1–7 января, хочу тепло, не ветрено, можно купаться, бюджет 1,3 млн, вылет из Астаны или Алматы",
+          "expect": {
+            "state": "INCOMPLETE",
+            "advisory": [
+              "recommendation"
+            ],
+            "slots": {
+              "check_in": "2027-01-01",
+              "nights": 6,
+              "budget_kzt": 1300000,
+              "departure_city": "Astana",
+              "departure_alt_cities": [
+                "Almaty"
+              ]
+            },
+            "reply_any": [
+              "Пхукет",
+              "Фукуок"
+            ],
+            "reply_all": [
+              "Шарм"
+            ],
+            "recommend_min": 2
+          }
+        },
+        {
+          "user": "Двое взрослых, смотрим Шарм-эль-Шейх",
+          "expect": {
+            "state": "COMPLETE",
+            "slots": {
+              "adults": 2,
+              "destination_country": "Egypt",
+              "check_in": "2027-01-01",
+              "nights": 6,
+              "budget_kzt": 1300000,
+              "departure_alt_cities": [
+                "Almaty"
+              ]
+            },
+            "preserved": [
+              "check_in",
+              "nights",
+              "budget_kzt",
+              "departure_city",
+              "departure_alt_cities"
+            ],
+            "advisory": [
+              "flexibility"
+            ],
+            "reply_all": [
+              "Алматы"
+            ],
+            "results_min": 1,
+            "within_budget": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "d03_new_year_family_no_thailand",
+      "persona": "client C: family with two school-age children, rules out three places",
+      "lang": "ru",
+      "scenarios": [
+        "S1",
+        "S5",
+        "S6"
+      ],
+      "steps": [
+        {
+          "user": "Новый год, 2 взрослых и 2 детей 12 и 8 лет, тёплое море, Дубай и Египет холодно, Таиланд не хочу",
+          "expect": {
+            "state": "INCOMPLETE",
+            "advisory": [
+              "recommendation"
+            ],
+            "slots": {
+              "adults": 2,
+              "children": 2,
+              "children_ages": [
+                12,
+                8
+              ],
+              "excluded_countries": [
+                "UAE",
+                "Egypt",
+                "Thailand"
+              ],
+              "new_year": true
+            },
+            "reply_not_in_list": [
+              "Пхукет",
+              "Шарм-эль-Шейх (Египет) —",
+              "Дубай (ОАЭ) —"
+            ],
+            "recommend_min": 2
+          }
+        },
+        {
+          "user": "Мальдивы, с 30 декабря на 7 ночей",
+          "expect": {
+            "state": "COMPLETE",
+            "slots": {
+              "destination_country": "Maldives",
+              "check_in": "2026-12-30",
+              "nights": 7,
+              "children_ages": [
+                12,
+                8
+              ],
+              "adults": 2
+            },
+            "preserved": [
+              "adults",
+              "children",
+              "children_ages",
+              "excluded_countries"
+            ],
+            "advisory": [
+              "open_budget"
+            ],
+            "reply_any": [
+              "сегмент"
+            ],
+            "results_min": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "d04_mauritius_via_istanbul_or_dubai",
+      "persona": "client D: wants an island we only advise on, asks about connections",
+      "lang": "ru",
+      "scenarios": [
+        "S2"
+      ],
+      "steps": [
+        {
+          "user": "Хочу на Маврикий через Стамбул или Дубай, как лучше?",
+          "expect": {
+            "state": "INCOMPLETE",
+            "advisory": [
+              "transfer"
+            ],
+            "slots": {
+              "interest_destination": "mauritius"
+            },
+            "reply_all": [
+              "Стамбул",
+              "Дубай"
+            ],
+            "reply_any": [
+              "единым билетом"
+            ],
+            "reply_none": [
+              "у нас пока нет пакетных туров"
+            ]
+          }
+        },
+        {
+          "user": "Давайте через Дубай, вылет 10 марта, 2 взрослых, на 10 ночей",
+          "expect": {
+            "state": "INCOMPLETE",
+            "advisory": [
+              "transfer"
+            ],
+            "slots": {
+              "transfer_hub": "dubai",
+              "interest_destination": "mauritius",
+              "adults": 2,
+              "nights": 10,
+              "check_in": "2027-03-10"
+            },
+            "preserved": [
+              "interest_destination"
+            ],
+            "reply_any": [
+              "менеджер"
+            ],
+            "recommend_min": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "d05_villa_or_two_rooms",
+      "persona": "client E: two sub-families travelling together",
+      "lang": "ru",
+      "scenarios": [
+        "S3",
+        "S5"
+      ],
+      "steps": [
+        {
+          "user": "Нужна вилла или 2 комнаты: 3 взрослых + 1 ребёнок и 2 взрослых на двух кроватях",
+          "expect": {
+            "state": "INCOMPLETE",
+            "advisory": [
+              "accommodation"
+            ],
+            "slots": {
+              "adults": 5,
+              "children": 1,
+              "accommodation": "two_rooms",
+              "rooms": [
+                {
+                  "adults": 3,
+                  "children": 1
+                },
+                {
+                  "adults": 2,
+                  "children": 0
+                }
+              ]
+            },
+            "reply_all": [
+              "Family Suite"
+            ],
+            "reply_any": [
+              "возраст"
+            ]
+          }
+        },
+        {
+          "user": "Мальдивы с 5 марта на 7 ночей, ребёнку 6 лет",
+          "expect": {
+            "state": "COMPLETE",
+            "slots": {
+              "destination_country": "Maldives",
+              "adults": 5,
+              "children_ages": [
+                6
+              ],
+              "check_in": "2027-03-05"
+            },
+            "preserved": [
+              "adults",
+              "children",
+              "rooms",
+              "accommodation"
+            ],
+            "reply_any": [
+              "Размещение",
+              "номера",
+              "номерах"
+            ],
+            "results_min": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "d06_meals_in_asia",
+      "persona": "client F: afraid of breakfast-only hotels",
+      "lang": "ru",
+      "scenarios": [
+        "S4"
+      ],
+      "steps": [
+        {
+          "user": "Какое питание в Азии? Везде только завтраки?",
+          "expect": {
+            "state": "INCOMPLETE",
+            "advisory": [
+              "meal"
+            ],
+            "slots": {
+              "meal_plan": null
+            },
+            "reply_all": [
+              "Фукуок",
+              "All Inclusive"
+            ],
+            "reply_any": [
+              "Хайнань"
+            ]
+          }
+        },
+        {
+          "user": "Тогда Пхукет, с 10 марта на 7 ночей, 2 взрослых, хочу all inclusive, бюджет 5 млн",
+          "expect": {
+            "state": "COMPLETE",
+            "slots": {
+              "meal_plan": "AI",
+              "destination_country": "Thailand",
+              "adults": 2
+            },
+            "reply_any": [
+              "Про питание"
+            ],
+            "results_min": 1,
+            "within_budget": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "d07_flexible_city_and_arrival_day",
+      "persona": "client G: cheaper departure city and one extra arrival day are fine",
+      "lang": "ru",
+      "scenarios": [
+        "S5",
+        "S6"
+      ],
+      "steps": [
+        {
+          "user": "Вылет из Астаны, но если из Алматы дешевле - смотрите. Турция, прилёт 11 апреля, максимум 12, 2 взрослых, 7 ночей",
+          "expect": {
+            "state": "COMPLETE",
+            "slots": {
+              "destination_country": "Turkey",
+              "check_in": "2027-04-11",
+              "latest_check_in": "2027-04-12",
+              "departure_city": "Astana",
+              "departure_alt_cities": [
+                "Almaty"
+              ],
+              "adults": 2,
+              "nights": 7
+            },
+            "advisory": [
+              "flexibility",
+              "open_budget"
+            ],
+            "reply_all": [
+              "Алматы",
+              "12 апреля"
+            ],
+            "results_min": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "d08_december_child_eight",
+      "persona": "client H: month only, one child, Egypt",
+      "lang": "ru",
+      "scenarios": [
+        "S5",
+        "S6"
+      ],
+      "steps": [
+        {
+          "user": "Декабрь, ребёнок 8 лет, Египет, 7 ночей",
+          "expect": {
+            "state": "INCOMPLETE",
+            "slots": {
+              "destination_country": "Egypt",
+              "children_ages": [
+                8
+              ],
+              "nights": 7,
+              "travel_month": 12,
+              "date_is_approx": true
+            },
+            "reply_all": [
+              "взрослых"
+            ],
+            "reply_none": [
+              "возраст"
+            ]
+          }
+        },
+        {
+          "user": "Двое взрослых",
+          "expect": {
+            "state": "COMPLETE",
+            "slots": {
+              "adults": 2,
+              "children_ages": [
+                8
+              ],
+              "destination_country": "Egypt",
+              "nights": 7
+            },
+            "preserved": [
+              "children_ages",
+              "nights",
+              "destination_country"
+            ],
+            "reply_any": [
+              "ориентировочные"
+            ],
+            "results_min": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "d09_budget_never_blocks",
+      "persona": "client I: destination and dates known, no budget",
+      "lang": "ru",
+      "scenarios": [
+        "S6"
+      ],
+      "steps": [
+        {
+          "user": "Дубай с 10 февраля на 5 ночей, 2 взрослых",
+          "expect": {
+            "state": "COMPLETE",
+            "advisory": [
+              "open_budget"
+            ],
+            "slots": {
+              "budget_kzt": null
+            },
+            "results_min": 3,
+            "segments": true,
+            "reply_any": [
+              "Назовите комфортный бюджет"
+            ]
+          }
+        },
+        {
+          "user": "Бюджет 5 млн",
+          "expect": {
+            "state": "COMPLETE",
+            "slots": {
+              "budget_kzt": 5000000,
+              "destination_country": "UAE",
+              "nights": 5
+            },
+            "preserved": [
+              "nights",
+              "adults",
+              "destination_country"
+            ],
+            "results_min": 1,
+            "within_budget": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "d10_missing_child_age_asked_once",
+      "persona": "client J: travels with a child, age is missing",
+      "lang": "ru",
+      "scenarios": [
+        "S5",
+        "S6"
+      ],
+      "steps": [
+        {
+          "user": "2 взрослых и ребёнок, Турция, с 20 марта на 7 ночей",
+          "expect": {
+            "state": "INCOMPLETE",
+            "slots": {
+              "destination_country": "Turkey",
+              "adults": 2,
+              "children": 1
+            },
+            "reply_any": [
+              "возраст"
+            ],
+            "reply_none": [
+              "Чтобы подобрать варианты"
+            ]
+          }
+        },
+        {
+          "user": "5 лет",
+          "expect": {
+            "state": "COMPLETE",
+            "slots": {
+              "children_ages": [
+                5
+              ],
+              "destination_country": "Turkey",
+              "adults": 2,
+              "nights": 7
+            },
+            "preserved": [
+              "adults",
+              "nights",
+              "destination_country"
+            ],
+            "results_min": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "d11_english_warm_not_dubai",
+      "persona": "client K: English-speaking traveller from Almaty",
+      "lang": "en",
+      "scenarios": [
+        "S1",
+        "S6"
+      ],
+      "steps": [
+        {
+          "user": "Warm sea in January please, no strong wind, two adults for a week, from Almaty, but not Dubai",
+          "expect": {
+            "state": "INCOMPLETE",
+            "advisory": [
+              "recommendation"
+            ],
+            "slots": {
+              "adults": 2,
+              "nights": 7,
+              "departure_city": "Almaty",
+              "excluded_countries": [
+                "UAE"
+              ],
+              "travel_month": 1
+            },
+            "reply_any": [
+              "Phuket",
+              "Phu Quoc"
+            ],
+            "reply_none": [
+              "To find options, please tell me"
+            ],
+            "recommend_min": 2
+          }
+        },
+        {
+          "user": "Phuket then",
+          "expect": {
+            "state": "COMPLETE",
+            "slots": {
+              "destination_country": "Thailand",
+              "adults": 2,
+              "nights": 7,
+              "departure_city": "Almaty"
+            },
+            "preserved": [
+              "adults",
+              "nights",
+              "departure_city",
+              "excluded_countries"
+            ],
+            "results_min": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "d12_no_loop_when_client_is_vague",
+      "persona": "client L: answers 'don't know' to the first advice",
+      "lang": "ru",
+      "scenarios": [
+        "S1",
+        "S6"
+      ],
+      "steps": [
+        {
+          "user": "Хочу отдохнуть у моря в марте",
+          "expect": {
+            "state": "INCOMPLETE",
+            "advisory": [
+              "recommendation"
+            ],
+            "slots": {
+              "travel_month": 3
+            },
+            "recommend_min": 2
+          }
+        },
+        {
+          "user": "Не знаю, пока не определились",
+          "expect": {
+            "state": "COMPLETE",
+            "reply_all": [
+              "допущения"
+            ],
+            "results_min": 3,
+            "slots": {
+              "travel_month": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "d13_excluded_place_then_changes_mind",
+      "persona": "client M: rules a place out, then reconsiders",
+      "lang": "ru",
+      "scenarios": [
+        "S1",
+        "S5"
+      ],
+      "steps": [
+        {
+          "user": "В феврале, 2 взрослых, на 5 ночей, Дубай не хочу, бюджет 2 млн",
+          "expect": {
+            "state": "INCOMPLETE",
+            "advisory": [
+              "recommendation"
+            ],
+            "slots": {
+              "excluded_countries": [
+                "UAE"
+              ],
+              "adults": 2,
+              "nights": 5,
+              "budget_kzt": 2000000
+            },
+            "reply_not_in_list": [
+              "Дубай (ОАЭ) —"
+            ],
+            "recommend_min": 2
+          }
+        },
+        {
+          "user": "Ладно, давайте всё-таки Дубай",
+          "expect": {
+            "state": "COMPLETE",
+            "slots": {
+              "destination_country": "UAE",
+              "adults": 2,
+              "nights": 5,
+              "budget_kzt": 2000000,
+              "excluded_countries": []
+            },
+            "preserved": [
+              "adults",
+              "nights",
+              "budget_kzt"
+            ],
+            "results_min": 1,
+            "within_budget": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "d14_two_rooms_in_a_chosen_resort",
+      "persona": "client N: destination known, two rooms for two small groups",
+      "lang": "ru",
+      "scenarios": [
+        "S3"
+      ],
+      "steps": [
+        {
+          "user": "Дубай, с 20 февраля на 7 ночей, нужны 2 номера: 2 взрослых и 2 взрослых с ребёнком 4 лет",
+          "expect": {
+            "state": "COMPLETE",
+            "advisory": [
+              "accommodation"
+            ],
+            "slots": {
+              "destination_country": "UAE",
+              "adults": 4,
+              "children": 1,
+              "children_ages": [
+                4
+              ],
+              "accommodation": "two_rooms"
+            },
+            "reply_any": [
+              "Два смежных номера",
+              "2 номерах"
+            ],
+            "results_min": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "d15_hub_is_not_the_destination",
+      "persona": "client O: Maldives with a stop in Dubai or Istanbul",
+      "lang": "ru",
+      "scenarios": [
+        "S2",
+        "S6"
+      ],
+      "steps": [
+        {
+          "user": "Мальдивы через Стамбул или Дубай, с 1 марта на 8 ночей, 2 взрослых, бюджет 3 млн",
+          "expect": {
+            "state": "COMPLETE",
+            "advisory": [
+              "transfer"
+            ],
+            "slots": {
+              "destination_country": "Maldives",
+              "adults": 2,
+              "nights": 8,
+              "check_in": "2027-03-01"
+            },
+            "reply_all": [
+              "Стамбул",
+              "Дубай"
+            ],
+            "within_budget": true
+          }
+        }
+      ]
+    }
+  ]
+}

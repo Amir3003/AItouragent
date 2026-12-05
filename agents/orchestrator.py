@@ -18,6 +18,7 @@ import geo
 import agents.messages as msg
 from agents import advisor
 from agents import knowledge as kb
+from agents import service_info
 from agents.context import apply_extraction
 from agents.critic import PydanticCriticAndValidatorAgent
 from agents.extractor import IntentAndSlotExtractorAgent
@@ -50,13 +51,21 @@ _HOW_ARE_YOU = ("как дела", "как ты", "как вы", "как жиз�
                 "қалың қалай", "қалайсың", "қалайсыз", "қалыңыз қалай", "жағдайың қалай", "жағдайыңыз қалай", "қал-жағдай")
 
 
+def _names_a_place(tokens: list[str]) -> bool:
+    country, _city, unsupported = geo.find_destination(tokens)
+    return bool(country or unsupported)
+
+
 def _is_greeting(message: str) -> bool:
     """A hello, optionally with small talk ("Привет, как дела?", "Hi, how are you?", "Сәлем, қалың қалай?") — no trip data in it."""
     tokens = geo.tokenize(message)
     if not tokens or any(t.isdigit() for t in tokens):
         return False
     if len(tokens) <= 3 and tokens[0] in _GREETINGS:
-        return True
+        if _names_a_place(tokens):
+            return False                                    # «Привет! почём Италия» is a question, not a hello
+        rest = " ".join(tokens[1:])
+        return not (rest and service_info.classify(rest, n_countries=0, question=True))   # «Здравствуйте, ты бот?» asks about the service
     if len(tokens) > 8:
         return False
     return (tokens[0] in _GREETINGS and all(t in _GREETINGS or t in _SMALL_TALK for t in tokens)) or (

@@ -21,9 +21,11 @@ from typing import Callable, Optional, Sequence
 import pricing_engine as pe
 from agents import knowledge as kb
 from agents import messages as msg
+from agents import service_info
 from agents.knowledge_kk import CITY_FROM_KK, KK_IN_MONTH
 from catalog import RESORT_KK, RESORT_RU
 from schemas import (
+    ARRIVAL_COUNTRIES,
     EUROPE_COUNTRIES,
     PASSPORT_MIN_VALIDITY_DAYS,
     REGION_COUNTRIES,
@@ -39,7 +41,10 @@ Probe = Callable[..., Optional[int]]
 
 AVAILABILITY, VISA, PRICE, FLIGHT, SEASON, COMPARISON = (
     "availability", "visa", "price_estimate", "flight_info", "season_advice", "comparison")
-QUESTION_TYPES = (AVAILABILITY, VISA, PRICE, FLIGHT, SEASON, COMPARISON)
+CATALOG, SITE, OFFTOPIC = service_info.CATALOG, service_info.SITE, service_info.OFFTOPIC
+QUESTION_TYPES = (AVAILABILITY, VISA, PRICE, FLIGHT, SEASON, COMPARISON, CATALOG, SITE, OFFTOPIC)
+# Types that are not about one destination: they are answered from the catalogue / the service itself and never touch the slots.
+GENERAL_TYPES = (CATALOG, SITE, OFFTOPIC)
 
 # ── classification ───────────────────────────────────────────────────────────
 _IS_QUESTION = (
@@ -47,17 +52,24 @@ _IS_QUESTION = (
     "нужна ли", "нужен ли", "нужно ли", "надо ли", "требуется ли", "сколько", "почём", "почем", "как погода", "какая погода",
     "какая там погода", "когда лучше", "когда ехать", "когда лететь", "что лучше", "лучше ли", "чем отличается", "в чём разница",
     "в чем разница", "как долетим", "как добраться", "правда ли", "можно ли", "можно ли без",
-    "бар ма", "бола ма", "керек пе", "керек ме", "қанша", "қашан", "қайсысы", "қандай", "ұшасыздар ма", "ұшасыз ба", "жасайсыздар ма",
+    "какой срок", "какой нужен", "срок действия", "бывают", "бывает", "включен", "включён", "включено", "входит", "входят", "реальн", "настоящ",
+    "точные ли", "правда", "есть скидки", "скидки", "рассрочк",
+    "у вас есть", "есть у вас", "что будет", "что происходит после", "не болады", "не істеймін", "нені білемін", "what happens", "шынайы",
+    "қалай", "бар ма", "бола ма", "керек пе", "керек ме", "қанша", "қашан", "қайсысы", "қандай", "ұшасыздар ма", "ұшасыз ба", "жасайсыздар ма",
     "ұйымдастырасыздар ма", "ма?", "ба?", "ме?", "бе?", "па?", "пе?",
     "do you have", "do you fly", "do you offer", "do you do", "is there", "are there", "do i need", "is a visa", "is visa", "visa required",
     "how much", "how long", "how far", "how is the weather", "what's the weather", "whats the weather", "when is the best", "best time",
     "which is better", "what is better", "what's better", "can i", "is it", "does ",
 )
 _VISA_RE = re.compile(r"\bвиз(?!ит)\w*|\bбезвиз\w*|\bvisa\w*|\bшенген\w*|\bschengen\b|\bвиза\w*|\bвизасыз\w*", re.U)
+_CHEAPEST_MARKS = (
+    "самая дешёв", "самая дешев", "самая недорог", "самый дешёв", "самый дешев", "самый недорог", "дешевле всего", "подешевле всего",
+    "самое дешёв", "самое дешев", "cheapest", "least expensive", "most affordable", "ең арзан", "ең тиімді баға",
+)
 _PRICE_MARKS = (
     "сколько стоит", "сколько будет стоить", "сколько стоят", "почём", "почем", "по чём", "от скольки", "какая цена", "какие цены",
     "цена на", "цены на", "стоимость", "сколько надо", "сколько нужно денег", "сколько денег", "в какую сумму",
-    "how much", "price of", "prices for", "what does it cost", "cost of", "how expensive",
+    "how much", "price of", "prices for", "price for", " price", "prices ", "баға шынайы", "бағалар шынайы", "what does it cost", "cost of", "how expensive",
     "қанша тұрады", "бағасы қанша", "қанша болады", "қанша ақша", "баға",
 )
 _FLIGHT_MARKS = (
@@ -65,7 +77,9 @@ _FLIGHT_MARKS = (
     "прямой рейс", "прямые рейсы", "прямым рейсом", "прямой перелёт", "прямой перелет", "без пересадки", "есть прямой", "есть прямые",
     "время в пути", "как долетим", "как добраться", "длительность перелёта", "длительность перелета", "перелёт займёт", "перелет займет",
     "how long is the flight", "how long is the trip", "how long to fly", "how long does it take to fly", "flight time", "direct flight",
-    "nonstop", "non-stop", "how far",
+    "nonstop", "non-stop", "how far", "с пересадк", "без пересадк", "вылеты из", "вылет из", "вылеты в", "рейсы из", "рейсы в", "рейсы есть",
+    "how many hours", "how many hrs", "layover", "with a stop", "with a connection", "flights from", "departures from", "fly from",
+    "пересадкамен", "пересадка бар", "қайдан ұшасыз", "ұшақ бар ма", "қанша уақыт ұшамыз", "ұшу ұзақтығы",
     "қанша сағат", "ұшу қанша", "ұшу уақыты", "тікелей рейс", "тікелей ұшақ", "жолда қанша",
 )
 _SEASON_MARKS = (
@@ -91,23 +105,61 @@ def _has(text: str, marks: Sequence[str]) -> bool:
     return any(m in text for m in marks)
 
 
+_WH_START = ("как ", "почему", "зачем", "что ", "чем ", "кто ", "где ", "куда ", "какие ", "какой ", "какая ", "какое ", "откуда", "сколько",
+             "how ", "why ", "what ", "who ", "where ", "which ", "does ", "do ", "is ", "are ", "can ",
+             "қалай", "неге", "не ", "кім", "қайда", "қандай", "қай ", "қанша")
+
+
+_OPENERS = re.compile(
+    r"^(?:(?:привет|здравствуйте|здравствуй|добрый день|добрый вечер|доброе утро|ребят|ребята|скажите|подскажите|подскажи|слушайте|"
+    r"извините|простите|пожалуйста|плиз|а вот еще|а вот ещё|а еще|а ещё|а|и|кстати|вопрос|быстрый вопрос|такой вопрос|"
+    r"сәлем|салем|сәлеметсіз бе|кешіріңіз|айтыңызшы|айтыңыз|ал|тағы|жылдам сұрақ|"
+    r"hi|hello|hey|please|sorry|quick question|one more thing|and|also|btw|tell me)\b[\s,.!:;—-]*)+", re.I)
+_ASK_WORDS = (" нужна", " нужен", " нужно", " надо", " требуется", " нужны", " керек", " нужна?", "что с ", "что по ", " is ", " do i ", " need")
+
+
+def _strip_opener(text: str) -> str:
+    return _OPENERS.sub("", text.strip(), count=1)
+
+
 def is_question(text: str) -> bool:
-    return "?" in text or _has(text, _IS_QUESTION) or text.rstrip().endswith((" ма", " ба", " бе", " ме", " па", " пе"))
+    core = _strip_opener(text)
+    return ("?" in text or _has(text, _IS_QUESTION) or text.rstrip().endswith((" ма", " ба", " бе", " ме", " па", " пе"))
+            or core.startswith(_WH_START) or bool(re.search(r"\bли\b", text)) or (len(text.split()) <= 5 and bool(re.search(r"\bесть\b", text))) or _has(f" {core} ", _ASK_WORDS))
 
 
-def classify(text: str, *, n_countries: int = 0, n_tokens: int = 99) -> Optional[str]:
+_OR_WORDS = (" или ", " or ", " немесе ", " әлде ", " vs ", " против ", " versus ", " мен ")
+
+
+def classify(text: str, *, n_countries: int = 0, n_unsupported: int = 0, n_tokens: int = 99) -> Optional[str]:
     """Question type of a message (lower-cased, whitespace-normalised) or None when it is not a question.
 
     `n_countries` is the number of distinct supported destinations the message names (a comparison needs two)."""
-    if not text or not is_question(text):
+    if not text:
         return None
-    if n_countries >= 2 and (_has(text, _COMPARE_MARKS) or " или " in text or " or " in text or " немесе " in text):
+    asked = is_question(text) or bool(_VISA_RE.search(text)) or _has(text, _FLIGHT_MARKS + _PRICE_MARKS + _CHEAPEST_MARKS)
+    places = n_countries + n_unsupported
+    if places >= 2 and n_countries >= 1 and (_has(f" {text} ", _COMPARE_MARKS) or (_has(f" {text} ", _OR_WORDS[:6]) and n_tokens <= 9)):
         return COMPARISON
+    general = service_info.classify(text, n_countries=n_countries, question=asked)
+    if general == CATALOG:
+        return CATALOG
+    if not asked and general is None:
+        return None
     if _VISA_RE.search(text):
         return VISA
+    if general == SITE:
+        topics = service_info.site_topics(text, question=asked)
+        if topics == ["passport"] and n_countries >= 1:        # «срок паспорта для Турции» — the visa answer carries the passport rule
+            return VISA
+        return SITE
+    if general == OFFTOPIC:
+        return OFFTOPIC
+    if not asked:
+        return None
     if _has(text, _FLIGHT_MARKS):
         return FLIGHT
-    if _has(text, _PRICE_MARKS):
+    if _has(text, _PRICE_MARKS + _CHEAPEST_MARKS):
         return PRICE
     if _has(text, _SEASON_MARKS):
         return SEASON
@@ -255,6 +307,8 @@ _VISA_DAYS = {"Argentina": 30, "Montenegro": 30}      # the stays stated in the 
 
 
 def visa_kind(country: str) -> str:
+    if country in ARRIVAL_COUNTRIES:
+        return "arrival"
     if country in SCHENGEN_COUNTRIES:
         return "schengen"
     if country == "Cyprus":
@@ -271,6 +325,9 @@ def visa_short(country: str, lang: str) -> str:
         return _p(lang, "безвиз для граждан РК" + (f" до {days} дней" if days else ""),
                   "visa-free for Kazakhstan citizens" + (f" for up to {days} days" if days else ""),
                   "ҚР азаматтары үшін визасыз" + (f" ({days} күнге дейін)" if days else ""))
+    if kind == "arrival":
+        return _p(lang, "виза по прилёту (правила недавно менялись — менеджер уточнит)", "visa on arrival (the rules changed recently — a manager will confirm)",
+                  "виза келген кезде рәсімделеді (ереже жақында өзгерді — менеджер нақтылайды)")
     if kind == "schengen":
         return _p(lang, "нужна шенгенская виза", "a Schengen visa is required", "Шенген визасы қажет")
     if kind == "cyprus":
@@ -282,7 +339,22 @@ def _passport_months(country: str) -> int:
     return round(PASSPORT_MIN_VALIDITY_DAYS.get(country, 180) / 30)
 
 
-def visa_answer(country: str, lang: str) -> str:
+_CHILD_MARKS = ("ребён", "ребен", "дет", "малыш", "child", "kid", "baby", "toddler", "бала", "нәресте", "сәби")
+
+
+def visa_answer(country: str, lang: str, text: str = "") -> str:
+    """The visa / passport answer; when the guest travels with a child, the child's own-passport rule is added."""
+    base = _visa_core(country, lang)
+    if text and _has(text, _CHILD_MARKS):
+        base += " " + _p(
+            lang,
+            "Для ребёнка нужен собственный загранпаспорт (вписать его в паспорт родителя нельзя), срок действия — тот же.",
+            "A child needs their own passport (they cannot be added to a parent's passport), with the same validity requirement.",
+            "Балаға жеке шетелдік паспорт қажет (оны ата-ананың паспортына жазуға болмайды), жарамдылық мерзімі — сондай.")
+    return base
+
+
+def _visa_core(country: str, lang: str) -> str:
     if country in REGION_COUNTRIES:
         free = [c for c in country_set(country) if visa_kind(c) == "free"]
         names = ", ".join(_name(c, lang) for c in free)
@@ -309,6 +381,13 @@ def visa_answer(country: str, lang: str) -> str:
         return _p(lang, f"{name}: для граждан РК виза не нужна — безвиз{stay}. {passport} {note}",
                   f"{name}: Kazakhstan citizens do not need a visa — it is visa-free{stay}. {passport} {note}",
                   f"{name}: ҚР азаматтарына виза қажет емес — визасыз режим{stay}. {passport} {note}")
+    if kind == "arrival":
+        return _p(lang, f"{name}: для граждан РК виза оформляется по прилёту в аэропорту (виза по прилёту); правила недавно менялись для туристов, "
+                        f"поэтому менеджер проверит актуальные условия перед бронированием. {passport}",
+                  f"{name}: Kazakhstan citizens get a visa on arrival at the airport; the rules for tourists changed recently, "
+                  f"so a manager will check the current conditions before booking. {passport}",
+                  f"{name}: ҚР азаматтары үшін виза әуежайға келгенде рәсімделеді (виза келген кезде); туристерге арналған ереже жақында өзгерді, "
+                  f"сондықтан менеджер брондау алдында ағымдағы шарттарды тексереді. {passport}")
     if kind == "schengen":
         return _p(lang, f"{name}: нужна шенгенская виза — подавайте документы заранее (обычно за 1–2 месяца до поездки). {passport} {note}",
                   f"{name}: a Schengen visa is required — apply in advance (usually 1–2 months before the trip). {passport} {note}",
@@ -477,7 +556,7 @@ UNSUPPORTED_NAMES: dict[str, tuple[str, str]] = {
     "Kyrgyzstan": ("Кыргызстан", "Қырғызстан"), "Russia": ("Россия", "Ресей"), "Azerbaijan": ("Азербайджан", "Әзірбайжан"),
     "Armenia": ("Армения", "Армения"), "Brazil": ("Бразилия", "Бразилия"), "Portugal": ("Португалия", "Португалия"),
     "Switzerland": ("Швейцария", "Швейцария"), "Poland": ("Польша", "Польша"), "Netherlands": ("Нидерланды", "Нидерланды"),
-    "Chile": ("Чили", "Чили"), "Peru": ("Перу", "Перу"), "Australia": ("Австралия", "Аустралия"), "Canada": ("Канада", "Канада"),
+    "Chile": ("Чили", "Чили"), "Qatar": ("Катар", "Катар"), "Peru": ("Перу", "Перу"), "Australia": ("Австралия", "Аустралия"), "Canada": ("Канада", "Канада"),
 }
 _ANALOGS: dict[str, tuple[str, ...]] = {
     "China": ("Vietnam", "Thailand"), "Hainan": ("Vietnam", "Thailand"), "Taiwan": ("Vietnam", "Thailand"),
@@ -490,7 +569,7 @@ _ANALOGS: dict[str, tuple[str, ...]] = {
     "Kyrgyzstan": ("Georgia", "Turkey"), "Russia": ("Georgia", "Turkey"), "Azerbaijan": ("Georgia", "Turkey"),
     "Armenia": ("Georgia", "Turkey"), "Brazil": ("Argentina", "Maldives"), "Portugal": ("Spain", "Italy"),
     "Switzerland": ("Austria", "Germany"), "Poland": ("Czechia", "Germany"), "Netherlands": ("Germany", "France"),
-    "Chile": ("Argentina",), "Peru": ("Argentina",), "Australia": ("Indonesia", "Thailand"), "Canada": ("Austria", "Germany"),
+    "Chile": ("Argentina",), "Qatar": ("UAE", "Turkey"), "Peru": ("Argentina",), "Australia": ("Indonesia", "Thailand"), "Canada": ("Austria", "Germany"),
 }
 _DEFAULT_ANALOGS = ("Turkey", "UAE", "Thailand")
 
@@ -556,6 +635,29 @@ def availability_answer(country: str, city: Optional[str], ctx: TravelContext, m
     return " ".join(parts)
 
 
+def cheapest_answer(country: Optional[str], ctx: TravelContext, months: list[int], lang: str, today: date, probe: Optional[Probe]) -> Optional[str]:
+    """«Which country is the cheapest (in Europe)?»: the three cheapest destinations of the pool by a reference package price."""
+    pool = country_set(country) if country else tuple(SUPPORTED_COUNTRIES)
+    ref = _reference_ctx(ctx, months, today)
+    priced = sorted(((p, c) for c in pool if (p := _price_for(c, ref, probe)) is not None))
+    if not priced:
+        return None
+    top = priced[:3]
+    party = _party_phrase(lang, ref.adults or 2, ref.children)
+    nights = msg.nights_label(_lg(lang), ref.nights or 7)
+    where = _p(lang, " в Европе" if country in REGION_COUNTRIES else "", " in Europe" if country in REGION_COUNTRIES else "",
+               " Еуропада" if country in REGION_COUNTRIES else "")
+    items = "; ".join(f"{_name(c, lang)} — ~{_money(p)} ₸" for p, c in top)
+    return _p(
+        lang,
+        f"Самые доступные направления{where} по каталогу ({party}, {nights}, с перелётом {_origin_from(ctx, lang)}): {items}. "
+        f"Это индикативный расчёт — точную цену менеджер подтвердит после выбора отеля и дат.",
+        f"The most affordable destinations{where} in the catalogue ({party}, {nights}, flights {_origin_from(ctx, lang)} included): {items}. "
+        f"These are indicative prices — a manager confirms the exact price once the hotel and dates are chosen.",
+        f"Каталог бойынша{where} ең қолжетімді бағыттар ({party}, {nights}, ұшақ билетімен {_origin_from(ctx, lang)}): {items}. "
+        f"Бұл бағдарлық баға — нақты бағаны қонақүй мен күн таңдалғаннан кейін менеджер растайды.")
+
+
 def price_answer(country: str, city: Optional[str], ctx: TravelContext, months: list[int], lang: str, today: date,
                  probe: Optional[Probe]) -> str:
     name = _name(country, lang) + (f" ({_resort_label(city, lang)})" if city else "")
@@ -573,7 +675,7 @@ def price_answer(country: str, city: Optional[str], ctx: TravelContext, months: 
 
 
 def comparison_answer(countries: list[str], ctx: TravelContext, months: list[int], lang: str, today: date, catalog: Sequence[Hotel],
-                      probe: Optional[Probe]) -> str:
+                      probe: Optional[Probe], unsupported: Sequence[str] = ()) -> str:
     lg = _lg(lang)
     ref = _reference_ctx(ctx, months, today)
     lines: list[str] = []
@@ -601,6 +703,11 @@ def comparison_answer(countries: list[str], ctx: TravelContext, months: list[int
             if note:
                 bits.append(f"{_in_month(lang, months[0])}: {note}")
         lines.append(f"• {_name(c, lang)}: " + "; ".join(bits) + ".")
+    for u in unsupported[:2]:
+        alts = [_name(a, lang) for a in _ANALOGS.get(u, _DEFAULT_ANALOGS) if a in SUPPORTED_COUNTRIES]
+        lines.append(_p(lang, f"• {unsupported_label(u, lang)}: нет в онлайн-каталоге — ближайшие аналоги: {', '.join(alts)}; менеджер может посчитать отдельно.",
+                        f"• {unsupported_label(u, lang)}: not in the online catalogue — closest alternatives: {', '.join(alts)}; a manager can quote it separately.",
+                        f"• {unsupported_label(u, lang)}: онлайн-каталогта жоқ — ең жақын баламалар: {', '.join(alts)}; менеджер бөлек есептей алады."))
     head = _p(lang, "Сравню по каталогу и ориентировочным ценам:", "Here is a quick comparison from the catalogue and indicative prices:",
               "Каталог пен бағдарлық бағалар бойынша салыстырамын:")
     verdict = ""
@@ -619,18 +726,25 @@ def comparison_answer(countries: list[str], ctx: TravelContext, months: list[int
 def answer(
     qtype: str, *, country: Optional[str], city: Optional[str], unsupported: Optional[str], countries: list[str],
     ctx: TravelContext, months: list[int], lang: str, today: date, catalog: Sequence[Hotel], probe: Optional[Probe],
+    text: str = "", unsupported_names: Sequence[str] = (),
 ) -> Optional[tuple[str, list[str]]]:
     """Paragraph 1 of the reply and the analogue countries it suggested (non-empty only for an unsupported destination).
 
     None when there is no destination to talk about (the generic recommendation flow takes over)."""
-    if qtype == COMPARISON and len(countries) >= 2:
-        return comparison_answer(countries, ctx, months, lang, today, catalog, probe), []
+    if qtype in GENERAL_TYPES:
+        general = service_info.answer(qtype, text, lang, catalog, question=is_question(text))
+        return (general, []) if general else None
+    if qtype == COMPARISON and len(countries) + len(unsupported_names) >= 2 and countries:
+        return comparison_answer(countries, ctx, months, lang, today, catalog, probe, unsupported_names), []
     if country is None and unsupported:
         return unsupported_answer(unsupported, qtype, ctx, months, lang, today, probe)
+    if qtype == PRICE and _has(text, _CHEAPEST_MARKS) and (country is None or country in REGION_COUNTRIES):
+        cheap = cheapest_answer(country, ctx, months, lang, today, probe)
+        return (cheap, []) if cheap else None
     if country is None:
         return None
     if qtype == VISA:
-        return visa_answer(country, lang), []
+        return visa_answer(country, lang, text), []
     if qtype == FLIGHT:
         text = flight_answer(country, ctx, lang, today, catalog, city)
         return (text, []) if text else None

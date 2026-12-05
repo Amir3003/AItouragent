@@ -152,7 +152,8 @@ class PydanticCriticAndValidatorAgent:
             reply = "\n".join(issue_lines + [msg.render(
                 lang, "budget_mismatch", nights=context.nights, country=msg.COUNTRY_NAMES[lang][mismatch.country],
                 guests=context.total_guests, min=msg.money(mismatch.min_required_kzt), usd=msg.money(mismatch.min_required_usd),
-                hotel=mismatch.cheapest_hotel, budget=msg.money(mismatch.user_budget_kzt),
+                hotel=mismatch.cheapest_hotel,
+                budget=(f"{msg.money(context.budget_min_kzt)} – {msg.money(mismatch.user_budget_kzt)}" if context.budget_min_kzt else msg.money(mismatch.user_budget_kzt)),
             )])
             return self._response(state="BUDGET_MISMATCH", reply=reply, missing_fields=[], budget_mismatch=mismatch, **base)
 

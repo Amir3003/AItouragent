@@ -8,6 +8,8 @@ can never become Thailand and "side"/"male"/"cit" can never match inside words.
 
 from __future__ import annotations
 
+import difflib
+from functools import lru_cache
 import re
 from typing import Iterable, Optional
 
@@ -26,7 +28,7 @@ def _norm(alias: str) -> str:
 # country -> {"names": [aliases], "cities": {City: [aliases]}}
 _SUPPORTED: dict[str, dict] = {
     "Turkey": {
-        "names": ["turkey", "turkiye", "турция", "турции", "турцию", "турцией", "түркия", "түркияға"],
+        "names": ["turkey", "turkiye", "турция", "турции", "турцию", "турцией", "турцыя", "турцыю", "турцыи", "турчия", "турцея", "туркия", "түркия", "түркияға"],
         "cities": {
             "Antalya": ["antalya", "анталья", "анталье", "анталью", "анталии", "анталию", "антальи", "антальей", "анталия"],
             "Belek": ["belek", "белек", "белеке", "белека", "белеком"],
@@ -49,7 +51,7 @@ _SUPPORTED: dict[str, dict] = {
     },
     "Thailand": {
         "names": ["thailand", "thai", "таиланд", "таиланде", "таиланда", "таиланду", "таиландом", "тайский",
-                  "тайланд", "тайланде", "тайланда", "тайланду", "тайландом", "тайская"],
+                  "тай", "тае", "тайға", "тайда", "тайдан", "тайланд", "тайланде", "тайланда", "тайланду", "тайландом", "тайская"],
         "cities": {
             "Phuket": ["phuket", "пхукет", "пхукете", "пхукета", "пхукетом", "пхукетский"],
             "Pattaya": ["pattaya", "паттайя", "паттайе", "паттайю", "паттайи"],
@@ -64,14 +66,14 @@ _SUPPORTED: dict[str, dict] = {
         "cities": {},
     },
     "Egypt": {
-        "names": ["egypt", "египет", "египте", "египта", "египтом", "египетский", "египетские"],
+        "names": ["egypt", "egipt", "египет", "египте", "египта", "египтом", "египетский", "египетские"],
         "cities": {
             "Sharm El Sheikh": ["sharm", "sharm el sheikh", "шарм", "шарм эль шейх", "шарме", "шарма"],
             "Hurghada": ["hurghada", "хургада", "хургаде", "хургаду", "хургады", "хургадой"],
         },
     },
     "Vietnam": {
-        "names": ["vietnam", "вьетнам", "вьетнаме", "вьетнама", "вьетнамом", "вьетнамский"],
+        "names": ["vietnam", "viet nam", "вьет нам", "вьетнам", "вьетнаме", "вьетнама", "вьетнамом", "вьетнамский"],
         "cities": {
             "Da Nang": ["da nang", "danang", "дананг", "дананге", "дананга"],
             "Phu Quoc": ["phu quoc", "phuquoc", "фукуок", "фукуоке", "фукуока", "фукуоку", "фукуоком", "фукуокқа"],
@@ -272,6 +274,7 @@ for _canon, _aliases, _stems in [
     ("Netherlands", ["netherlands", "holland", "нидерланды", "нидерландах", "голландия", "голландии", "амстердам",
                      "amsterdam"], ["нидерланд", "голланди", "амстердам"]),
     ("Chile", ["chile", "чили"], []),
+    ("Qatar", ["qatar", "doha", "катар", "катаре", "доха", "дохе", "қатар", "доха қаласы"], ["катар", "қатар"]),
     ("Peru", ["peru", "перу"], []),
     ("Australia", ["australia", "австралия", "австралии", "австралию", "аустралия"], ["австрали", "аустрал"]),
     ("Canada", ["canada", "канада", "канаде", "канаду"], []),
@@ -341,6 +344,20 @@ def _stem_hit(token: str, table: dict) -> Optional[object]:
     return None
 
 
+@lru_cache(maxsize=4096)
+def _fuzzy_destination(token: str) -> Optional[tuple[str, Optional[str]]]:
+    """A one-letter typo of a destination name («thailnd», «maldivs», «egipt») — only for words of 6+ letters sharing the first letter."""
+    if len(token) < 6 or not token.isalpha() or token in _COMMON_WORDS:
+        return None
+    pool = [k for k in _DEST_EXACT if len(k) >= 6 and k[0] == token[0] and abs(len(k) - len(token)) <= 1 and k.isascii() == token.isascii()]
+    hit = difflib.get_close_matches(token, pool, n=1, cutoff=0.85)
+    return _DEST_EXACT[hit[0]] if hit else None
+
+
+# words that look like a destination name but are not one
+_COMMON_WORDS = frozenset({"trip", "tour", "tours", "hotel", "hotels", "italic", "spine", "grease", "greek", "turkey's", "island", "islands"})
+
+
 def find_destination(tokens: list[str]) -> tuple[Optional[str], Optional[str], Optional[str]]:
     """Return (supported_country, city, unsupported_name) for the first geographic hit."""
     for i, n, phrase in _phrases(tokens):
@@ -356,6 +373,10 @@ def find_destination(tokens: list[str]) -> tuple[Optional[str], Optional[str], O
             unsupported = _stem_hit(phrase, _UNSUPPORTED_STEMS)
             if unsupported:
                 return None, None, str(unsupported)
+    for tok in tokens:                                         # last resort: a typo of a destination name
+        fuzzy = _fuzzy_destination(tok)
+        if fuzzy:
+            return fuzzy[0], fuzzy[1], None
     return None, None, None
 
 

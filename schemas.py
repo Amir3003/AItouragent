@@ -37,6 +37,8 @@ CATALOG_DESTINATIONS = 22
 # Citizens of Kazakhstan: Argentina and Montenegro are visa-free (up to 30 days); the Schengen states and Cyprus need a visa.
 VISA_FREE_COUNTRIES: tuple[str, ...] = ("Turkey", "Egypt", "UAE", "Thailand", "Maldives", "Vietnam", "Georgia",
                                         "Sri Lanka", "Indonesia", "Argentina", "Montenegro")
+# Egypt: sources disagree and the rule changed recently, so we say «visa on arrival, a manager checks the current rule», not «visa-free».
+ARRIVAL_COUNTRIES: tuple[str, ...] = ("Egypt",)
 SCHENGEN_COUNTRIES: tuple[str, ...] = ("Spain", "Italy", "France", "Greece", "Czechia", "Hungary", "Germany", "Austria")
 
 

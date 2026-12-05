@@ -72,6 +72,7 @@ TEMPLATES = {
 SOFT = {"ru": "Если хотите", "kk": "Қаласаңыз", "en": "If you like"}
 VISA_WORDS = {
     "free": {"ru": "не нужна", "kk": "қажет емес", "en": "do not need a visa"},
+    "arrival": {"ru": "по прилёту", "kk": "келген кезде", "en": "on arrival"},
     "schengen": {"ru": "шенген", "kk": "Шенген", "en": "Schengen"},
     "cyprus": {"ru": "Pro-Visa", "kk": "Pro-Visa", "en": "Pro-Visa"},
 }
