@@ -536,7 +536,7 @@ def parse_message(
     elif unsupported:
         raw["destination_country"] = unsupported
     dep = geo.find_departure(tokens)
-    if dep:
+    if dep and not geo.is_country_phrase(dep):                  # hard guard: the name of a country is never a departure city, even after «from / из / dan»
         raw["departure_city"] = dep
 
     # explicit resets

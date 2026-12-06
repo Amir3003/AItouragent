@@ -223,7 +223,7 @@ def _mentions(tokens: list[str]) -> list[tuple[int, Optional[str], Optional[str]
     while i < len(tokens):
         step = 1
         phrase2 = " ".join(tokens[i:i + 2])
-        if i + 1 < len(tokens) and (phrase2 in geo._DEST_EXACT or phrase2 in geo._UNSUPPORTED):
+        if i + 1 < len(tokens) and (phrase2 in geo._DEST_EXACT or geo.unsupported_lookup(phrase2) is not None):
             hit = geo.find_destination(tokens[i:i + 2])
             step = 2
         else:
@@ -489,7 +489,7 @@ def sanitize(slots: ExtractedTravelSlots, sig: Signals, today: date) -> Extracte
     country, city, unsup = sig.resolved
     ext_country = slots.destination_country
     clear_destination = False
-    if sig.question == questions.COMPARISON and sig.countries:
+    if sig.question == questions.COMPARISON and (sig.countries or sig.unsupported_names):
         # «Мальдивы или Бали, что лучше?»: the guest is comparing, nothing is chosen. NO destination is saved (not even the first one named,
         # not an earlier pick) until a later message names one country explicitly.
         upd["destination_country"], upd["destination_city"] = None, None
@@ -1288,10 +1288,11 @@ def advise(
             q_answered = True
             if qtype == questions.COMPARISON:
                 adv.suggested = list(dict.fromkeys(sig.countries))[:3]
-    if (not q_answered and sig.interest and sig.resolved[2] and not sig.resolved[0] and not ctx.destination_country and not searching
+    if (not q_answered and (sig.interest or questions.is_reference_name(sig.resolved[2])) and sig.resolved[2] and not sig.resolved[0] and not searching
+            and (sig.interest is None or not ctx.destination_country)
             and not (set(adv.tags) & {"transfer", "meal", "sights", "accommodation"})):
         # «хочу на Хайнань»: a place we only advise on is never «принято» as a booking — say it is not in the catalogue, with the nearest analogues
-        text_u, analogs_u = questions.unsupported_answer(sig.resolved[2], qtype or "", ctx, list(sig.months) or ([ctx.travel_month] if ctx.travel_month else []), lang, today, probe)
+        text_u, analogs_u = questions.unsupported_answer(sig.resolved[2], qtype or "", ctx, list(sig.months) or ([ctx.travel_month] if ctx.travel_month else []), lang, today, probe, sig.text)
         adv.tags.append("question_availability")
         adv.before.insert(0, text_u)
         analogs = analogs_u

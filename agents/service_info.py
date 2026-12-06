@@ -210,13 +210,25 @@ def is_arithmetic(text: str) -> bool:
     return bool(_ARITH.search(text)) and not _ARITH_TRIP.search(text)
 
 
-def classify(text: str, *, n_countries: int = 0, question: bool = False) -> Optional[str]:
+# «20 catalog where?», «каталог?», «20 countries», «20 бағыт»: a short, crooked phrase with the catalogue word or the number of its countries and no
+# verbs or question words at all is still a request for the overview of the 20 countries
+_CATALOG_NUM = re.compile(r"\b20\s*(?:countries|country|destinations?|directions?|places|стран\w*|направлен\w*|бағыт\w*|ел\w*)(?![\w-])", re.I | re.U)
+_CATALOG_WORD = re.compile(r"(?<![\w-])(?:catalog(?:ue)?s?|каталог\w*)(?![\w-])", re.I | re.U)
+
+
+def classify(text: str, *, n_countries: int = 0, n_places: int = 0, question: bool = False) -> Optional[str]:
     """CATALOG / SITE / OFFTOPIC for a lower-cased message, or None. Order: catalogue, service, off-topic."""
     if not text:
         return None
     squashed = _FILLERS.sub("", text)
     if _has(squashed, _CATALOG_MARKS) and not _has(squashed, _ADVICE_QUALIFIERS):
         return CATALOG
+    named = n_countries + n_places                              # catalogue + reference countries the guest named
+    if named == 0 and not _has(squashed, _ADVICE_QUALIFIERS):
+        if _CATALOG_NUM.search(squashed):
+            return CATALOG
+        if _CATALOG_WORD.search(squashed) and len(squashed.split()) <= 6:
+            return CATALOG
     if _has(squashed, _REGION_NAMES) and _has(squashed, _REGION_ADVICE) and not _has(squashed, _ADVICE_QUALIFIERS):
         return CATALOG
     if re.search(r"\bhow (?:does|do|is) (?:this|the|your|it|that)\s*(?:\w+\s+){0,2}(?:work|works|organi[sz]ed)\b", text):
@@ -224,6 +236,8 @@ def classify(text: str, *, n_countries: int = 0, question: bool = False) -> Opti
     topics = site_topics(text, question=question)
     if topics:
         return SITE
+    if named == 0 and _CATALOG_WORD.search(squashed) and not _has(squashed, _ADVICE_QUALIFIERS):
+        return CATALOG
     if n_countries == 0 and (_has(text, _OFFTOPIC_MARKS) or is_arithmetic(text) or _WEATHER_ELSEWHERE.search(text)):
         return OFFTOPIC
     return None

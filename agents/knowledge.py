@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
+from agents.knowledge_advisory import ADVISORY_COUNTRIES, UNSAFE as UNSAFE_COUNTRIES  # noqa: F401  (the reference layer: 64 countries + the closed ones)
 from agents.knowledge_kk import KK_DESTS, KK_HUBS
 
 Months = tuple[int, ...]

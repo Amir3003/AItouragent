@@ -104,7 +104,8 @@ class IntentAndSlotExtractorAgent:
         if slots.destination_country:
             updates["destination_country"] = geo.resolve_country(slots.destination_country)
         if slots.departure_city:
-            updates["departure_city"] = geo.resolve_city(slots.departure_city)
+            # «from Japan to Italy»: the name of a country (catalogue or reference, any alias) is never a departure city, whatever the LLM wrote
+            updates["departure_city"] = None if geo.is_country_phrase(slots.departure_city) else geo.resolve_city(slots.departure_city)
         return slots.model_copy(update=updates) if updates else slots
 
     def _messages(

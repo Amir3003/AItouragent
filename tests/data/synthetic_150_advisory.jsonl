@@ -1,0 +1,150 @@
+{"id": "a001", "category": "01_country", "lang": "ru", "turns": ["У вас есть Япония?"], "assertions": [{"kind": "ref", "country": "Japan", "ask": "avail", "place": ""}]}
+{"id": "a002", "category": "01_country", "lang": "ru", "turns": ["Южная Корея — виза нужна?"], "assertions": [{"kind": "ref", "country": "South Korea", "ask": "visa", "place": ""}]}
+{"id": "a003", "category": "01_country", "lang": "kk", "turns": ["Қытай ұшу қанша уақыт?"], "assertions": [{"kind": "ref", "country": "China", "ask": "flight", "place": ""}]}
+{"id": "a004", "category": "01_country", "lang": "en", "turns": ["Malaysia: which season is best?"], "assertions": [{"kind": "ref", "country": "Malaysia", "ask": "season", "place": ""}]}
+{"id": "a005", "category": "01_country", "lang": "ru", "turns": ["Хочу в Сингапур"], "assertions": [{"kind": "ref", "country": "Singapore", "ask": "desire", "place": ""}]}
+{"id": "a006", "category": "01_country", "lang": "ru", "turns": ["Тур в Филиппины в сентябре, двое взрослых"], "assertions": [{"kind": "ref", "country": "Philippines", "ask": "booking", "place": ""}]}
+{"id": "a007", "category": "01_country", "lang": "kk", "turns": ["Сізде Үндістан бар ма?"], "assertions": [{"kind": "ref", "country": "India", "ask": "avail", "place": ""}]}
+{"id": "a008", "category": "01_country", "lang": "en", "turns": ["Do I need a visa for Cambodia?"], "assertions": [{"kind": "ref", "country": "Cambodia", "ask": "visa", "place": ""}]}
+{"id": "a009", "category": "01_country", "lang": "ru", "turns": ["Лаос: сколько часов лёта?"], "assertions": [{"kind": "ref", "country": "Laos", "ask": "flight", "place": ""}]}
+{"id": "a010", "category": "01_country", "lang": "ru", "turns": ["Непал: когда лучший сезон?"], "assertions": [{"kind": "ref", "country": "Nepal", "ask": "season", "place": ""}]}
+{"id": "a011", "category": "01_country", "lang": "kk", "turns": ["Моңғолия туралы айтып беріңізші"], "assertions": [{"kind": "ref", "country": "Mongolia", "ask": "desire", "place": ""}]}
+{"id": "a012", "category": "01_country", "lang": "en", "turns": ["Tour to Taiwan in September, two adults"], "assertions": [{"kind": "ref", "country": "Taiwan", "ask": "booking", "place": ""}]}
+{"id": "a013", "category": "01_country", "lang": "ru", "turns": ["А Австралия вы продаёте?"], "assertions": [{"kind": "ref", "country": "Australia", "ask": "avail", "place": ""}]}
+{"id": "a014", "category": "01_country", "lang": "ru", "turns": ["Какая виза нужна для поездки в Новую Зеландию?"], "assertions": [{"kind": "ref", "country": "New Zealand", "ask": "visa", "place": ""}]}
+{"id": "a015", "category": "01_country", "lang": "kk", "turns": ["Катар қанша сағат ұшады?"], "assertions": [{"kind": "ref", "country": "Qatar", "ask": "flight", "place": ""}]}
+{"id": "a016", "category": "01_country", "lang": "en", "turns": ["When is the best time to go to Oman?"], "assertions": [{"kind": "ref", "country": "Oman", "ask": "season", "place": ""}]}
+{"id": "a017", "category": "01_country", "lang": "ru", "turns": ["Хотим поехать в Бахрейн"], "assertions": [{"kind": "ref", "country": "Bahrain", "ask": "desire", "place": ""}]}
+{"id": "a018", "category": "01_country", "lang": "ru", "turns": ["Тур в Саудовскую Аравию в сентябре, двое взрослых"], "assertions": [{"kind": "ref", "country": "Saudi Arabia", "ask": "booking", "place": ""}]}
+{"id": "a019", "category": "01_country", "lang": "kk", "turns": ["Сізде Иордания бар ма?"], "assertions": [{"kind": "ref", "country": "Jordan", "ask": "avail", "place": ""}]}
+{"id": "a020", "category": "01_country", "lang": "en", "turns": ["Kuwait: visa needed?"], "assertions": [{"kind": "ref", "country": "Kuwait", "ask": "visa", "place": ""}]}
+{"id": "a021", "category": "01_country", "lang": "ru", "turns": ["Азербайджан: сколько лететь?"], "assertions": [{"kind": "ref", "country": "Azerbaijan", "ask": "flight", "place": ""}]}
+{"id": "a022", "category": "01_country", "lang": "ru", "turns": ["В какое время года лучше в Узбекистан?"], "assertions": [{"kind": "ref", "country": "Uzbekistan", "ask": "season", "place": ""}]}
+{"id": "a023", "category": "01_country", "lang": "kk", "turns": ["Біз Армения бағытын қарастырып жатырмыз"], "assertions": [{"kind": "ref", "country": "Armenia", "ask": "desire", "place": ""}]}
+{"id": "a024", "category": "01_country", "lang": "en", "turns": ["Kyrgyzstan for 7 nights in May, two adults"], "assertions": [{"kind": "ref", "country": "Kyrgyzstan", "ask": "booking", "place": ""}]}
+{"id": "a025", "category": "01_country", "lang": "ru", "turns": ["А Таджикистан вы продаёте?"], "assertions": [{"kind": "ref", "country": "Tajikistan", "ask": "avail", "place": ""}]}
+{"id": "a026", "category": "01_country", "lang": "ru", "turns": ["Великобритания — виза нужна?"], "assertions": [{"kind": "ref", "country": "UK", "ask": "visa", "place": ""}]}
+{"id": "a027", "category": "01_country", "lang": "kk", "turns": ["Швейцария ұшу қанша уақыт?"], "assertions": [{"kind": "ref", "country": "Switzerland", "ask": "flight", "place": ""}]}
+{"id": "a028", "category": "01_country", "lang": "en", "turns": ["What is the best season for Netherlands?"], "assertions": [{"kind": "ref", "country": "Netherlands", "ask": "season", "place": ""}]}
+{"id": "a029", "category": "01_country", "lang": "ru", "turns": ["Хочу в Португалию"], "assertions": [{"kind": "ref", "country": "Portugal", "ask": "desire", "place": ""}]}
+{"id": "a030", "category": "01_country", "lang": "ru", "turns": ["Тур в Бельгию в сентябре, двое взрослых"], "assertions": [{"kind": "ref", "country": "Belgium", "ask": "booking", "place": ""}]}
+{"id": "a031", "category": "01_country", "lang": "kk", "turns": ["Польша бағыты бар ма?"], "assertions": [{"kind": "ref", "country": "Poland", "ask": "avail", "place": ""}]}
+{"id": "a032", "category": "01_country", "lang": "en", "turns": ["Croatia: visa needed?"], "assertions": [{"kind": "ref", "country": "Croatia", "ask": "visa", "place": ""}]}
+{"id": "a033", "category": "01_country", "lang": "ru", "turns": ["Болгария: сколько лететь?"], "assertions": [{"kind": "ref", "country": "Bulgaria", "ask": "flight", "place": ""}]}
+{"id": "a034", "category": "01_country", "lang": "ru", "turns": ["В какое время года лучше в Албанию?"], "assertions": [{"kind": "ref", "country": "Albania", "ask": "season", "place": ""}]}
+{"id": "a035", "category": "01_country", "lang": "kk", "turns": ["Біз Сербия бағытын қарастырып жатырмыз"], "assertions": [{"kind": "ref", "country": "Serbia", "ask": "desire", "place": ""}]}
+{"id": "a036", "category": "01_country", "lang": "en", "turns": ["Bosnia and Herzegovina for 7 nights in May, two adults"], "assertions": [{"kind": "ref", "country": "Bosnia and Herzegovina", "ask": "booking", "place": ""}]}
+{"id": "a037", "category": "01_country", "lang": "ru", "turns": ["У вас есть Словения?"], "assertions": [{"kind": "ref", "country": "Slovenia", "ask": "avail", "place": ""}]}
+{"id": "a038", "category": "01_country", "lang": "ru", "turns": ["Словакия — виза нужна?"], "assertions": [{"kind": "ref", "country": "Slovakia", "ask": "visa", "place": ""}]}
+{"id": "a039", "category": "01_country", "lang": "kk", "turns": ["Румыния қанша сағат ұшады?"], "assertions": [{"kind": "ref", "country": "Romania", "ask": "flight", "place": ""}]}
+{"id": "a040", "category": "01_country", "lang": "en", "turns": ["What is the best season for Norway?"], "assertions": [{"kind": "ref", "country": "Norway", "ask": "season", "place": ""}]}
+{"id": "a041", "category": "01_country", "lang": "ru", "turns": ["Хочу в Швецию"], "assertions": [{"kind": "ref", "country": "Sweden", "ask": "desire", "place": ""}]}
+{"id": "a042", "category": "01_country", "lang": "ru", "turns": ["Хочу тур в Финляндию на 7 ночей в мае, нас двое"], "assertions": [{"kind": "ref", "country": "Finland", "ask": "booking", "place": ""}]}
+{"id": "a043", "category": "01_country", "lang": "kk", "turns": ["Дания бар ма?"], "assertions": [{"kind": "ref", "country": "Denmark", "ask": "avail", "place": ""}]}
+{"id": "a044", "category": "01_country", "lang": "en", "turns": ["Iceland: visa needed?"], "assertions": [{"kind": "ref", "country": "Iceland", "ask": "visa", "place": ""}]}
+{"id": "a045", "category": "01_country", "lang": "ru", "turns": ["Ирландия: сколько часов лёта?"], "assertions": [{"kind": "ref", "country": "Ireland", "ask": "flight", "place": ""}]}
+{"id": "a046", "category": "01_country", "lang": "ru", "turns": ["Мальта: когда лучший сезон?"], "assertions": [{"kind": "ref", "country": "Malta", "ask": "season", "place": ""}]}
+{"id": "a047", "category": "01_country", "lang": "kk", "turns": ["Маврикий бағытына барғым келеді"], "assertions": [{"kind": "ref", "country": "Mauritius", "ask": "desire", "place": ""}]}
+{"id": "a048", "category": "01_country", "lang": "en", "turns": ["Seychelles for 7 nights in May, two adults"], "assertions": [{"kind": "ref", "country": "Seychelles", "ask": "booking", "place": ""}]}
+{"id": "a049", "category": "01_country", "lang": "ru", "turns": ["А Танзания вы продаёте?"], "assertions": [{"kind": "ref", "country": "Tanzania", "ask": "avail", "place": ""}]}
+{"id": "a050", "category": "01_country", "lang": "ru", "turns": ["Какая виза нужна для поездки в Марокко?"], "assertions": [{"kind": "ref", "country": "Morocco", "ask": "visa", "place": ""}]}
+{"id": "a051", "category": "01_country", "lang": "kk", "turns": ["Тунис қанша сағат ұшады?"], "assertions": [{"kind": "ref", "country": "Tunisia", "ask": "flight", "place": ""}]}
+{"id": "a052", "category": "01_country", "lang": "en", "turns": ["South Africa: which season is best?"], "assertions": [{"kind": "ref", "country": "South Africa", "ask": "season", "place": ""}]}
+{"id": "a053", "category": "01_country", "lang": "ru", "turns": ["Думаем про Кению, подскажете?"], "assertions": [{"kind": "ref", "country": "Kenya", "ask": "desire", "place": ""}]}
+{"id": "a054", "category": "01_country", "lang": "ru", "turns": ["Намибия на 10 ночей в июле, нас трое"], "assertions": [{"kind": "ref", "country": "Namibia", "ask": "booking", "place": ""}]}
+{"id": "a055", "category": "01_country", "lang": "kk", "turns": ["Сізде АҚШ бар ма?"], "assertions": [{"kind": "ref", "country": "USA", "ask": "avail", "place": ""}]}
+{"id": "a056", "category": "01_country", "lang": "en", "turns": ["Is a visa required for Canada?"], "assertions": [{"kind": "ref", "country": "Canada", "ask": "visa", "place": ""}]}
+{"id": "a057", "category": "01_country", "lang": "ru", "turns": ["Мексика: сколько лететь?"], "assertions": [{"kind": "ref", "country": "Mexico", "ask": "flight", "place": ""}]}
+{"id": "a058", "category": "01_country", "lang": "ru", "turns": ["Бразилия: когда лучший сезон?"], "assertions": [{"kind": "ref", "country": "Brazil", "ask": "season", "place": ""}]}
+{"id": "a059", "category": "01_country", "lang": "kk", "turns": ["Куба бағытына барғым келеді"], "assertions": [{"kind": "ref", "country": "Cuba", "ask": "desire", "place": ""}]}
+{"id": "a060", "category": "01_country", "lang": "en", "turns": ["I want a tour to Dominican Republic for 10 nights in July for 3 people"], "assertions": [{"kind": "ref", "country": "Dominican Republic", "ask": "booking", "place": ""}]}
+{"id": "a061", "category": "01_country", "lang": "ru", "turns": ["У вас есть Перу?"], "assertions": [{"kind": "ref", "country": "Peru", "ask": "avail", "place": ""}]}
+{"id": "a062", "category": "01_country", "lang": "ru", "turns": ["Чили — виза нужна?"], "assertions": [{"kind": "ref", "country": "Chile", "ask": "visa", "place": ""}]}
+{"id": "a063", "category": "01_country", "lang": "kk", "turns": ["Колумбия: ұшақпен қанша сағат?"], "assertions": [{"kind": "ref", "country": "Colombia", "ask": "flight", "place": ""}]}
+{"id": "a064", "category": "01_country", "lang": "en", "turns": ["When is the best time to go to Costa Rica?"], "assertions": [{"kind": "ref", "country": "Costa Rica", "ask": "season", "place": ""}]}
+{"id": "a065", "category": "02_second_question", "lang": "ru", "turns": ["Южная Корея: когда лучший сезон?"], "assertions": [{"kind": "ref", "country": "South Korea", "ask": "season", "place": ""}]}
+{"id": "a066", "category": "02_second_question", "lang": "ru", "turns": ["Нужна ли виза в Сингапур?"], "assertions": [{"kind": "ref", "country": "Singapore", "ask": "visa", "place": ""}]}
+{"id": "a067", "category": "02_second_question", "lang": "ru", "turns": ["Тур в Камбоджу в сентябре, двое взрослых"], "assertions": [{"kind": "ref", "country": "Cambodia", "ask": "booking", "place": ""}]}
+{"id": "a068", "category": "02_second_question", "lang": "ru", "turns": ["Монголия: когда лучший сезон?"], "assertions": [{"kind": "ref", "country": "Mongolia", "ask": "season", "place": ""}]}
+{"id": "a069", "category": "02_second_question", "lang": "ru", "turns": ["Новая Зеландия — виза нужна?"], "assertions": [{"kind": "ref", "country": "New Zealand", "ask": "visa", "place": ""}]}
+{"id": "a070", "category": "02_second_question", "lang": "ru", "turns": ["Хочу тур в Бахрейн на 7 ночей в мае, нас двое"], "assertions": [{"kind": "ref", "country": "Bahrain", "ask": "booking", "place": ""}]}
+{"id": "a071", "category": "02_second_question", "lang": "ru", "turns": ["В какое время года лучше в Кувейт?"], "assertions": [{"kind": "ref", "country": "Kuwait", "ask": "season", "place": ""}]}
+{"id": "a072", "category": "02_second_question", "lang": "ru", "turns": ["Армения — виза нужна?"], "assertions": [{"kind": "ref", "country": "Armenia", "ask": "visa", "place": ""}]}
+{"id": "a073", "category": "02_second_question", "lang": "ru", "turns": ["Великобритания на 10 ночей в июле, нас трое"], "assertions": [{"kind": "ref", "country": "UK", "ask": "booking", "place": ""}]}
+{"id": "a074", "category": "02_second_question", "lang": "ru", "turns": ["В какое время года лучше в Португалию?"], "assertions": [{"kind": "ref", "country": "Portugal", "ask": "season", "place": ""}]}
+{"id": "a075", "category": "02_second_question", "lang": "ru", "turns": ["Какая виза нужна для поездки в Хорватию?"], "assertions": [{"kind": "ref", "country": "Croatia", "ask": "visa", "place": ""}]}
+{"id": "a076", "category": "02_second_question", "lang": "ru", "turns": ["Сербия на 10 ночей в июле, нас трое"], "assertions": [{"kind": "ref", "country": "Serbia", "ask": "booking", "place": ""}]}
+{"id": "a077", "category": "02_second_question", "lang": "kk", "turns": ["Словакия қашан барған дұрыс?"], "assertions": [{"kind": "ref", "country": "Slovakia", "ask": "season", "place": ""}]}
+{"id": "a078", "category": "02_second_question", "lang": "kk", "turns": ["Швеция: виза қажет пе?"], "assertions": [{"kind": "ref", "country": "Sweden", "ask": "visa", "place": ""}]}
+{"id": "a079", "category": "02_second_question", "lang": "kk", "turns": ["Исландия мамырда 7 түн, екеуміз"], "assertions": [{"kind": "ref", "country": "Iceland", "ask": "booking", "place": ""}]}
+{"id": "a080", "category": "02_second_question", "lang": "kk", "turns": ["Маврикий қашан барған дұрыс?"], "assertions": [{"kind": "ref", "country": "Mauritius", "ask": "season", "place": ""}]}
+{"id": "a081", "category": "02_second_question", "lang": "kk", "turns": ["Марокко үшін виза керек пе?"], "assertions": [{"kind": "ref", "country": "Morocco", "ask": "visa", "place": ""}]}
+{"id": "a082", "category": "02_second_question", "lang": "kk", "turns": ["Кения қыркүйекте тур керек, екі ересек"], "assertions": [{"kind": "ref", "country": "Kenya", "ask": "booking", "place": ""}]}
+{"id": "a083", "category": "02_second_question", "lang": "en", "turns": ["When is the best time to go to Canada?"], "assertions": [{"kind": "ref", "country": "Canada", "ask": "season", "place": ""}]}
+{"id": "a084", "category": "02_second_question", "lang": "en", "turns": ["Is a visa required for Cuba?"], "assertions": [{"kind": "ref", "country": "Cuba", "ask": "visa", "place": ""}]}
+{"id": "a085", "category": "02_second_question", "lang": "en", "turns": ["I want a tour to Chile for 10 nights in July for 3 people"], "assertions": [{"kind": "ref", "country": "Chile", "ask": "booking", "place": ""}]}
+{"id": "a086", "category": "02_second_question", "lang": "en", "turns": ["Japan for 7 nights in May, two adults"], "assertions": [{"kind": "ref", "country": "Japan", "ask": "booking", "place": ""}]}
+{"id": "a087", "category": "02_second_question", "lang": "en", "turns": ["How many hours to fly to Bulgaria?"], "assertions": [{"kind": "ref", "country": "Bulgaria", "ask": "flight", "place": ""}]}
+{"id": "a088", "category": "03_place", "lang": "ru", "turns": ["Занзибар: сколько лететь?"], "assertions": [{"kind": "ref", "country": "Tanzania", "ask": "flight", "place": "Занзибар"}]}
+{"id": "a089", "category": "03_place", "lang": "ru", "turns": ["Хотим поехать в Самарканд"], "assertions": [{"kind": "ref", "country": "Uzbekistan", "ask": "desire", "place": "Самарканд"}]}
+{"id": "a090", "category": "03_place", "lang": "ru", "turns": ["Пунта-Кана: когда лучший сезон?"], "assertions": [{"kind": "ref", "country": "Dominican Republic", "ask": "season", "place": "Пунта-Кана"}]}
+{"id": "a091", "category": "03_place", "lang": "ru", "turns": ["У вас есть Гоа?"], "assertions": [{"kind": "ref", "country": "India", "ask": "avail", "place": "Гоа"}]}
+{"id": "a092", "category": "03_place", "lang": "ru", "turns": ["Нужна ли виза в Дубровник?"], "assertions": [{"kind": "ref", "country": "Croatia", "ask": "visa", "place": "Дубровник"}]}
+{"id": "a093", "category": "03_place", "lang": "ru", "turns": ["Марракеш: когда лучший сезон?"], "assertions": [{"kind": "ref", "country": "Morocco", "ask": "season", "place": "Марракеш"}]}
+{"id": "a094", "category": "03_place", "lang": "kk", "turns": ["Сеул виза керек пе?"], "assertions": [{"kind": "ref", "country": "South Korea", "ask": "visa", "place": "Сеул"}]}
+{"id": "a095", "category": "03_place", "lang": "kk", "turns": ["Осака: ұшақпен қанша сағат?"], "assertions": [{"kind": "ref", "country": "Japan", "ask": "flight", "place": "Осака"}]}
+{"id": "a096", "category": "03_place", "lang": "kk", "turns": ["Доха қанша сағат ұшады?"], "assertions": [{"kind": "ref", "country": "Qatar", "ask": "flight", "place": "Доха"}]}
+{"id": "a097", "category": "03_place", "lang": "en", "turns": ["What is the best season for Issyk-Kul?"], "assertions": [{"kind": "ref", "country": "Kyrgyzstan", "ask": "season", "place": "Issyk-Kul"}]}
+{"id": "a098", "category": "04_catalog", "lang": "ru", "turns": ["20 каталог где?"], "assertions": [{"kind": "catalog"}]}
+{"id": "a099", "category": "04_catalog", "lang": "ru", "turns": ["каталог где"], "assertions": [{"kind": "catalog"}]}
+{"id": "a100", "category": "04_catalog", "lang": "ru", "turns": ["20 стран где"], "assertions": [{"kind": "catalog"}]}
+{"id": "a101", "category": "04_catalog", "lang": "kk", "turns": ["20 бағыт қайда"], "assertions": [{"kind": "catalog"}]}
+{"id": "a102", "category": "04_catalog", "lang": "kk", "turns": ["каталог қайда"], "assertions": [{"kind": "catalog"}]}
+{"id": "a103", "category": "04_catalog", "lang": "kk", "turns": ["20 ел қайда"], "assertions": [{"kind": "catalog"}]}
+{"id": "a104", "category": "04_catalog", "lang": "en", "turns": ["20 catalog where?"], "assertions": [{"kind": "catalog"}]}
+{"id": "a105", "category": "04_catalog", "lang": "en", "turns": ["catalog where"], "assertions": [{"kind": "catalog"}]}
+{"id": "a106", "category": "04_catalog", "lang": "en", "turns": ["20 countries where?"], "assertions": [{"kind": "catalog"}]}
+{"id": "a107", "category": "05_from_to", "lang": "en", "turns": ["can you give me info from japan to italy?"], "assertions": [{"kind": "pair", "a": "Japan", "b": "Italy"}]}
+{"id": "a108", "category": "05_from_to", "lang": "en", "turns": ["details from switzerland to georgia"], "assertions": [{"kind": "pair", "a": "Switzerland", "b": "Georgia"}]}
+{"id": "a109", "category": "05_from_to", "lang": "en", "turns": ["details from denmark to italy"], "assertions": [{"kind": "pair", "a": "Denmark", "b": "Italy"}]}
+{"id": "a110", "category": "05_from_to", "lang": "en", "turns": ["give me information from kyrgyzstan to spain please"], "assertions": [{"kind": "pair", "a": "Kyrgyzstan", "b": "Spain"}]}
+{"id": "a111", "category": "05_from_to", "lang": "en", "turns": ["tell me about malta and sri lanka"], "assertions": [{"kind": "pair", "a": "Malta", "b": "Sri Lanka"}]}
+{"id": "a112", "category": "05_from_to", "lang": "en", "turns": ["info brazil to montenegro"], "assertions": [{"kind": "pair", "a": "Brazil", "b": "Montenegro"}]}
+{"id": "a113", "category": "05_from_to", "lang": "ru", "turns": ["дай информацию из Танзанию в Вьетнам"], "assertions": [{"kind": "pair", "a": "Tanzania", "b": "Vietnam"}]}
+{"id": "a114", "category": "05_from_to", "lang": "ru", "turns": ["дай информацию из Южная Корея в Таиланд"], "assertions": [{"kind": "pair", "a": "South Korea", "b": "Thailand"}]}
+{"id": "a115", "category": "05_from_to", "lang": "ru", "turns": ["дай информацию из Словакию в Чехию"], "assertions": [{"kind": "pair", "a": "Slovakia", "b": "Czechia"}]}
+{"id": "a116", "category": "05_from_to", "lang": "ru", "turns": ["расскажи про Сербию и Турцию"], "assertions": [{"kind": "pair", "a": "Serbia", "b": "Turkey"}]}
+{"id": "a117", "category": "05_from_to", "lang": "ru", "turns": ["подскажи по Коста-Рику и Черногорию"], "assertions": [{"kind": "pair", "a": "Costa Rica", "b": "Montenegro"}]}
+{"id": "a118", "category": "05_from_to", "lang": "ru", "turns": ["из Камбоджу в Шри-Ланку"], "assertions": [{"kind": "pair", "a": "Cambodia", "b": "Sri Lanka"}]}
+{"id": "a119", "category": "05_from_to", "lang": "ru", "turns": ["дай информацию из Узбекистан в Таиланд"], "assertions": [{"kind": "pair", "a": "Uzbekistan", "b": "Thailand"}]}
+{"id": "a120", "category": "05_from_to", "lang": "ru", "turns": ["дай информацию из Японию в Таиланд"], "assertions": [{"kind": "pair", "a": "Japan", "b": "Thailand"}]}
+{"id": "a121", "category": "05_from_to", "lang": "ru", "turns": ["дай информацию из Португалия в Грузию"], "assertions": [{"kind": "pair", "a": "Portugal", "b": "Georgia"}]}
+{"id": "a122", "category": "05_from_to", "lang": "ru", "turns": ["подскажи по Намибию и Вьетнам"], "assertions": [{"kind": "pair", "a": "Namibia", "b": "Vietnam"}]}
+{"id": "a123", "category": "05_from_to", "lang": "kk", "turns": ["Финляндия және Грекия жайлы ақпарат бер"], "assertions": [{"kind": "pair", "a": "Finland", "b": "Greece"}]}
+{"id": "a124", "category": "05_from_to", "lang": "kk", "turns": ["Армения мен Черногория жайлы айтыңыз"], "assertions": [{"kind": "pair", "a": "Armenia", "b": "Montenegro"}]}
+{"id": "a125", "category": "05_from_to", "lang": "kk", "turns": ["Куба Черногория туралы ақпарат"], "assertions": [{"kind": "pair", "a": "Cuba", "b": "Montenegro"}]}
+{"id": "a126", "category": "05_from_to", "lang": "kk", "turns": ["Кения мен Франция жайлы айтыңыз"], "assertions": [{"kind": "pair", "a": "Kenya", "b": "France"}]}
+{"id": "a127", "category": "05_from_to", "lang": "kk", "turns": ["Қытай және Франция жайлы ақпарат бер"], "assertions": [{"kind": "pair", "a": "China", "b": "France"}]}
+{"id": "a128", "category": "06_unsafe", "lang": "ru", "turns": ["Афганистан есть?"], "assertions": [{"kind": "unsafe", "country": "Afghanistan"}]}
+{"id": "a129", "category": "06_unsafe", "lang": "ru", "turns": ["Южный Судан есть?"], "assertions": [{"kind": "unsafe", "country": "South Sudan"}]}
+{"id": "a130", "category": "06_unsafe", "lang": "ru", "turns": ["Хочу тур в Ирак"], "assertions": [{"kind": "unsafe", "country": "Iraq"}]}
+{"id": "a131", "category": "06_unsafe", "lang": "ru", "turns": ["Нужна ли виза в Северная Корея?"], "assertions": [{"kind": "unsafe", "country": "North Korea"}]}
+{"id": "a132", "category": "06_unsafe", "lang": "kk", "turns": ["Сирия виза керек пе?"], "assertions": [{"kind": "unsafe", "country": "Syria"}]}
+{"id": "a133", "category": "06_unsafe", "lang": "kk", "turns": ["Йемен виза керек пе?"], "assertions": [{"kind": "unsafe", "country": "Yemen"}]}
+{"id": "a134", "category": "06_unsafe", "lang": "kk", "turns": ["Сомали бар ма?"], "assertions": [{"kind": "unsafe", "country": "Somalia"}]}
+{"id": "a135", "category": "06_unsafe", "lang": "en", "turns": ["tours to Iran"], "assertions": [{"kind": "unsafe", "country": "Iran"}]}
+{"id": "a136", "category": "06_unsafe", "lang": "en", "turns": ["tours to Afghanistan"], "assertions": [{"kind": "unsafe", "country": "Afghanistan"}]}
+{"id": "a137", "category": "07_leave_for_analogue", "lang": "ru", "turns": ["Думаем про Малайзию, подскажете?", "Давайте Таиланд на 7 ночей в мае, нас двое"], "assertions": [{"kind": "ref", "country": "Malaysia", "ask": "desire", "place": ""}, {"kind": "book", "country": "Thailand"}]}
+{"id": "a138", "category": "07_leave_for_analogue", "lang": "ru", "turns": ["Хотим поехать в Лаос", "Давайте Вьетнам на 7 ночей в мае, нас двое"], "assertions": [{"kind": "ref", "country": "Laos", "ask": "desire", "place": ""}, {"kind": "book", "country": "Vietnam"}]}
+{"id": "a139", "category": "07_leave_for_analogue", "lang": "ru", "turns": ["Хочу в Новую Зеландию", "Давайте Австрию на 7 ночей в мае, нас двое"], "assertions": [{"kind": "ref", "country": "New Zealand", "ask": "desire", "place": ""}, {"kind": "book", "country": "Austria"}]}
+{"id": "a140", "category": "07_leave_for_analogue", "lang": "ru", "turns": ["Хотим поехать в Иорданию", "Давайте Египет на 7 ночей в мае, нас двое"], "assertions": [{"kind": "ref", "country": "Jordan", "ask": "desire", "place": ""}, {"kind": "book", "country": "Egypt"}]}
+{"id": "a141", "category": "07_leave_for_analogue", "lang": "ru", "turns": ["Хотим поехать в Кыргызстан", "Давайте Грузию на 7 ночей в мае, нас двое"], "assertions": [{"kind": "ref", "country": "Kyrgyzstan", "ask": "desire", "place": ""}, {"kind": "book", "country": "Georgia"}]}
+{"id": "a142", "category": "07_leave_for_analogue", "lang": "ru", "turns": ["Хотим поехать в Португалию", "Давайте Испанию на 7 ночей в мае, нас двое"], "assertions": [{"kind": "ref", "country": "Portugal", "ask": "desire", "place": ""}, {"kind": "book", "country": "Spain"}]}
+{"id": "a143", "category": "07_leave_for_analogue", "lang": "ru", "turns": ["Хотим поехать в Албанию", "Давайте Черногорию на 7 ночей в мае, нас двое"], "assertions": [{"kind": "ref", "country": "Albania", "ask": "desire", "place": ""}, {"kind": "book", "country": "Montenegro"}]}
+{"id": "a144", "category": "07_leave_for_analogue", "lang": "ru", "turns": ["Хочу в Румынию", "Давайте Венгрию на 7 ночей в мае, нас двое"], "assertions": [{"kind": "ref", "country": "Romania", "ask": "desire", "place": ""}, {"kind": "book", "country": "Hungary"}]}
+{"id": "a145", "category": "07_leave_for_analogue", "lang": "kk", "turns": ["Исландия туралы айтып беріңізші", "Австрия мамырда 7 түн, екеуміз"], "assertions": [{"kind": "ref", "country": "Iceland", "ask": "desire", "place": ""}, {"kind": "book", "country": "Austria"}]}
+{"id": "a146", "category": "07_leave_for_analogue", "lang": "kk", "turns": ["Танзания туралы айтып беріңізші", "Мысыр мамырда 7 түн, екеуміз"], "assertions": [{"kind": "ref", "country": "Tanzania", "ask": "desire", "place": ""}, {"kind": "book", "country": "Egypt"}]}
+{"id": "a147", "category": "07_leave_for_analogue", "lang": "kk", "turns": ["Біз Намибия бағытын қарастырып жатырмыз", "Мысыр мамырда 7 түн, екеуміз"], "assertions": [{"kind": "ref", "country": "Namibia", "ask": "desire", "place": ""}, {"kind": "book", "country": "Egypt"}]}
+{"id": "a148", "category": "07_leave_for_analogue", "lang": "kk", "turns": ["Біз Куба бағытын қарастырып жатырмыз", "Мальдив мамырда 7 түн, екеуміз"], "assertions": [{"kind": "ref", "country": "Cuba", "ask": "desire", "place": ""}, {"kind": "book", "country": "Maldives"}]}
+{"id": "a149", "category": "07_leave_for_analogue", "lang": "en", "turns": ["I want to go to Costa Rica", "let's do Maldives in May for 7 nights, two adults"], "assertions": [{"kind": "ref", "country": "Costa Rica", "ask": "desire", "place": ""}, {"kind": "book", "country": "Maldives"}]}
+{"id": "a150", "category": "07_leave_for_analogue", "lang": "en", "turns": ["I want to go to Singapore", "let's do Thailand in May for 7 nights, two adults"], "assertions": [{"kind": "ref", "country": "Singapore", "ask": "desire", "place": ""}, {"kind": "book", "country": "Thailand"}]}

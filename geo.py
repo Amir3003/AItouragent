@@ -284,6 +284,20 @@ for _canon, _aliases, _stems in [
     for _s in _stems:
         _UNSUPPORTED_STEMS[_s] = _canon
 
+# The advisory layer (64 more tourist countries) and the closed / unsafe ones: reference-only names. `setdefault` keeps what the table above says.
+from agents.knowledge_advisory import ADVISORY_COUNTRIES, UNSAFE  # noqa: E402  (pure data, no project imports)
+
+for _adv in ADVISORY_COUNTRIES.values():
+    for _a in _adv.aliases:
+        _UNSUPPORTED.setdefault(_norm(_a), _adv.key)
+    for _s in _adv.stems:
+        _UNSUPPORTED_STEMS.setdefault(_s, _adv.key)
+for _name, (_ru, _kk, _unsafe_aliases, _unsafe_stems, _an) in UNSAFE.items():
+    for _a in (_name.lower(), _ru.lower(), _kk.lower(), *_unsafe_aliases):
+        _UNSUPPORTED.setdefault(_norm(_a), _name)
+    for _s in _unsafe_stems:
+        _UNSUPPORTED_STEMS.setdefault(_s, _name)
+
 _DEST_EXACT: dict[str, tuple[str, Optional[str]]] = {}
 for _country, _spec in _SUPPORTED.items():
     for _a in _spec["names"]:
@@ -358,14 +372,36 @@ def _fuzzy_destination(token: str) -> Optional[tuple[str, Optional[str]]]:
 _COMMON_WORDS = frozenset({"trip", "tour", "tours", "hotel", "hotels", "italic", "spine", "grease", "greek", "turkey's", "island", "islands"})
 
 
+# Kazakh case endings: «Мароккоға», «Тунистен», «Перуда», «Сауд Арабиясына»: the name of a reference country keeps its alias once the ending is cut
+_KK_SUFFIXES = tuple(sorted({"ның", "нің", "дың", "дің", "тың", "тің", "нда", "нде", "дан", "ден", "тан", "тен", "нан", "нен", "ға", "ге", "қа", "ке", "на", "не",
+                             "да", "де", "та", "те", "мен", "бен", "пен", "ны", "ні", "ды", "ді", "ты", "ті", "ын", "ін"}, key=len, reverse=True))
+
+
+def unsupported_lookup(phrase: str) -> Optional[str]:
+    """The canonical name of a country we only describe, for an exact alias or an alias with a Kazakh case ending on its last word."""
+    hit = _UNSUPPORTED.get(phrase)
+    if hit is not None:
+        return hit
+    head, _, last = phrase.rpartition(" ")
+    if not last or not ("\u0400" <= last[0] <= "\u04ff" or last[0] in "әіңғүұқөһ"):
+        return None
+    for suf in _KK_SUFFIXES:
+        if last.endswith(suf) and len(last) - len(suf) >= 3:
+            hit = _UNSUPPORTED.get((head + " " if head else "") + last[:-len(suf)])
+            if hit is not None:
+                return hit
+    return None
+
+
 def find_destination(tokens: list[str]) -> tuple[Optional[str], Optional[str], Optional[str]]:
     """Return (supported_country, city, unsupported_name) for the first geographic hit."""
     for i, n, phrase in _phrases(tokens):
         if phrase in _DEST_EXACT:
             country, city = _DEST_EXACT[phrase]
             return country, city, None
-        if phrase in _UNSUPPORTED:
-            return None, None, _UNSUPPORTED[phrase]
+        hit = unsupported_lookup(phrase)
+        if hit is not None:
+            return None, None, hit
         if n == 1:
             stem = _stem_hit(phrase, _STEMS)
             if stem:
@@ -401,6 +437,25 @@ def find_departure(tokens: list[str]) -> Optional[str]:
     return None
 
 
+def is_country_phrase(value: str) -> bool:
+    """True when the text IS the name of a country or a region (catalogue or reference, any alias): such a name is a place to travel to, never a departure city."""
+    tokens = tokenize(value)
+    if not tokens or len(tokens) > 4:
+        return False
+    phrase = " ".join(tokens)
+    hit = _DEST_EXACT.get(phrase)
+    if hit is not None:
+        return hit[1] is None
+    if unsupported_lookup(phrase) is not None:
+        return True
+    for tok in tokens:                                          # «Japan», «из Японии», «Жапониядан»: inflected forms and the Kazakh suffixes
+        if _DEST_EXACT.get(tok, (None, "city"))[1] is None and tok in _DEST_EXACT:
+            return True
+        if tok in _UNSUPPORTED or _stem_hit(tok, _UNSUPPORTED_STEMS) or (_stem_hit(tok, _STEMS) and _stem_hit(tok, _STEMS)[1] is None):  # type: ignore[index]
+            return True
+    return False
+
+
 def resolve_country(value: str) -> Optional[str]:
     """Normalize an LLM/user supplied country string. Unknown names keep a clean title."""
     tokens = tokenize(value)
@@ -424,4 +479,8 @@ def resolve_city(value: str) -> Optional[str]:
     if phrase in _CITY_IATA:
         return _CITY_IATA[phrase]
     hit = find_departure(["из"] + tokens)
-    return hit or phrase.title()[:60]
+    if hit:
+        return hit
+    if is_country_phrase(value):
+        return None                                             # «from Japan to Italy»: a country is never where the guest flies from
+    return phrase.title()[:60]
