@@ -534,16 +534,18 @@ if (heroCta) {
 // ── results ──────────────────────────────────────────────────────────────────
 const resultsEl = $('results');
 
-// ── country backdrop behind the result cards ────────────────────────────────
+// ── country backdrop: one full-width photo at the TOP of the page (hero + chat), never behind the cards ──────
 // Real landscape photos are served locally (static/countries/<slug>.jpg); the vector landscape (.svg) is the offline fallback.
-// An image is applied only after it loaded, so a failure never shows a broken box, and the fade-out/fade-in swaps countries smoothly.
+// An image is applied only after it loaded, so a failure never shows a broken box. Two stacked layers cross-fade (0.45s) when the country changes.
 const COUNTRY_SLUGS = {
   Turkey: 'turkey', Egypt: 'egypt', UAE: 'uae', Thailand: 'thailand', Maldives: 'maldives', Vietnam: 'vietnam',
   Georgia: 'georgia', 'Sri Lanka': 'sri-lanka', Indonesia: 'indonesia', Spain: 'spain',
   Argentina: 'argentina', Italy: 'italy', France: 'france', Greece: 'greece', Czechia: 'czechia', Hungary: 'hungary',
   Cyprus: 'cyprus', Germany: 'germany', Austria: 'austria', Montenegro: 'montenegro', Europe: 'europe',
 };
+const HERO_IMAGE = '/static/hero-resort.jpg';
 let backdropCountry = null;
+let backdropShown = HERO_IMAGE;
 
 function loadBackdrop(slug, exts, onLoad, onFail) {
   const [ext, ...rest] = exts;
@@ -555,35 +557,31 @@ function loadBackdrop(slug, exts, onLoad, onFail) {
   probe.src = url;
 }
 
-// Desktop (>= 1024px): the landscape lives in two FIXED side strips (#country-side) that stay put while the cards scroll over
-// them; they fade in only once the results section is on screen (hero and chat stay clean) and fade out on reset.
-// Phones: a top banner behind the results heading (.results-band::before) - no fixed layer, no horizontal scroll.
+function showTopBackdrop(url) {
+  if (url === backdropShown) return;
+  const layers = Array.from(document.querySelectorAll('#country-top .ct'));
+  if (layers.length < 2) return;
+  const current = layers.find((el) => el.classList.contains('on')) || layers[0];
+  const next = layers.find((el) => el !== current);
+  backdropShown = url;
+  next.style.setProperty('--ct-image', `url("${url}")`);
+  next.classList.add('top', 'on');                       // the new photo fades in over the old one (which stays fully visible underneath)
+  setTimeout(() => {
+    if (backdropShown !== url) return;
+    current.classList.remove('on');
+    next.classList.remove('top');
+  }, reducedMotion.matches ? 0 : 480);
+}
+
 function setCountryBackdrop(country) {
-  const band = $('results-band');
-  const side = $('country-side');
-  const layers = [band, side].filter(Boolean);
   const slug = COUNTRY_SLUGS[country] || null;
   if (slug === backdropCountry) return;
   backdropCountry = slug;
-  if (!slug) { layers.forEach((el) => el.classList.remove('has-country')); return; }
+  if (!slug) { showTopBackdrop(HERO_IMAGE); return; }
   loadBackdrop(slug, ['jpg', 'svg'], (url) => {
     if (backdropCountry !== slug) return; // the selection changed while the image was loading
-    // soft cross-fade: dim the old landscape, swap it, bring the new one up
-    layers.forEach((el) => el.classList.remove('has-country'));
-    setTimeout(() => {
-      if (backdropCountry !== slug) return;
-      layers.forEach((el) => { el.style.setProperty('--country-image', `url("${url}")`); el.dataset.country = slug; el.classList.add('has-country'); });
-    }, band.dataset.country && band.dataset.country !== slug ? 320 : 0);
-  }, () => { if (backdropCountry === slug) layers.forEach((el) => el.classList.remove('has-country')); });
-}
-
-function initBackdropVisibility() {
-  const section = $('results-section');
-  const side = $('country-side');
-  if (!section || !side) return;
-  if (!('IntersectionObserver' in window)) { side.classList.add('in-view'); return; }
-  new IntersectionObserver(([entry]) => side.classList.toggle('in-view', entry.isIntersecting),
-    { rootMargin: '-18% 0px -8% 0px', threshold: 0 }).observe(section);
+    showTopBackdrop(url);
+  }, () => { if (backdropCountry === slug) showTopBackdrop(HERO_IMAGE); });
 }
 
 function renderEmpty(status) {
@@ -1244,7 +1242,6 @@ async function init() {
   renderEmpty('awaiting');
   renderStatus();
   initSplineHeroScene();
-  initBackdropVisibility();
 
   try {
     const meta = await apiFetch('/api/v1/meta');

@@ -154,19 +154,19 @@ def test_page_is_locked_to_the_light_color_scheme():
     css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
     root_block = css[css.index(":root {"):css.index("}", css.index(":root {"))]
     assert "color-scheme: only light;" in root_block
-    assert "html, body { color-scheme: only light; background-color: #f1f5f9; }" in css
+    assert "html, body { color-scheme: only light; background-color: #f8fafc; }" in css
 
 
-def test_hero_uses_the_self_hosted_resort_photo_under_the_dark_veil(client):
+def test_hero_uses_the_self_hosted_resort_photo_in_the_shared_top_backdrop(client):
     css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
-    hero = css[css.index(".hero-section {"):css.index("}", css.index(".hero-section {"))]
-    assert "linear-gradient(180deg, rgba(15, 23, 42, 0.50) 0%, rgba(15, 23, 42, 0.68) 100%)" in hero
-    assert "url('/static/hero-resort.jpg')" in hero
+    ct = css[css.index(".ct {"):css.index("}", css.index(".ct {"))]
+    assert "var(--ct-image, url('/static/hero-resort.jpg'))" in ct                 # the hero photo is the default of the top backdrop
+    assert "rgba(15, 23, 42, 0.58) 0%" in ct                                      # navy tint keeps the white hero text readable
     photo = client.get("/static/hero-resort.jpg")
     assert photo.status_code == 200 and photo.content[:3] == b"\xff\xd8\xff" and len(photo.content) > 50_000
     assert photo.headers["content-type"] == "image/jpeg"
-    assert "unsplash" not in hero                                    # no third-party hotlink for the hero
-    assert ".hero-section::after" in css and "#f1f5f9 100%" in css   # fades into the light interface
+    assert "unsplash" not in ct                                                   # no third-party hotlink for the hero
+    assert "rgba(248, 250, 252, 0.25) 0%, rgba(248, 250, 252, 0.65) 60%, #F8FAFC 100%" in ct   # fades into the page colour
 
 
 def test_lightbox_markup_logic_and_styles():

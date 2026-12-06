@@ -94,21 +94,16 @@ def test_hero_titles_and_subtitles_do_not_end_with_a_period():
     assert "Lanvek AI.<" not in html and "Lanvek AI.<br>" not in i18n
 
 
-def test_hero_fades_smoothly_into_the_chat_section():
+def test_hero_photo_fades_into_the_page_colour_under_the_chat_heading():
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    fade = css[css.index(".hero-section::after"):css.index(".hero-copy {")]
-    assert int(re.search(r"height:\s*(\d+)px", fade).group(1)) >= 240
-    assert fade.count("rgba(241, 245, 249") >= 6 and "#f1f5f9 100%" in fade   # eased multi-stop gradient to the page colour
-
-
-def test_hero_photo_extends_underneath_the_chat_heading():
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    hero = css[css.index(".hero-section {"):css.index(".hero-section::after")]
+    hero = css[css.index(".hero-section {"):css.index("}", css.index(".hero-section {"))]
     assert re.search(r"margin-bottom:\s*-\d{3}px", hero)                      # the hero box reaches into the chat section
-    fade = css[css.index(".hero-section::after"):css.index(".hero-copy {")]
-    assert int(re.search(r"height:\s*(\d+)px", fade).group(1)) >= 420          # long fade, dissolves inside the chat area
+    assert "url(" not in hero and "background" not in hero                    # the photo lives in the shared top backdrop
+    box = css[css.index(".country-top {"):css.index("}", css.index(".country-top {"))]
+    assert "height: min(100%, 900px)" in box and "z-index: -1" in box          # one fixed-proportion zone from the top of the page to the chat
+    layer = css[css.index(".ct {"):css.index("}", css.index(".ct {"))]
+    assert "#F8FAFC 100%" in layer                                            # fully solid page colour at the bottom edge: no seam
     assert re.search(r"\.ai-section \{[^}]*position: relative[^}]*z-index: 1", css)  # heading stays above the photo
-    assert "0.99" in fade                                                       # practically solid under the heading text
 
 
 # ── logo ─────────────────────────────────────────────────────────────────────
@@ -202,35 +197,33 @@ def test_every_supported_country_has_a_real_local_photo_and_a_vector_fallback(cl
         assert "http" not in re.sub(r'xmlns="[^"]+"', "", r.text)   # self-contained: no external requests
 
 
-def test_backdrop_uses_the_light_veil_and_loads_images_safely():
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    assert "rgba(241, 245, 249, 0.88)" not in css
-    mobile = css[css.index(".results-band::before"):css.index(".results-band.has-country::before")]
-    assert "--country-image" in mobile and "mask-image" in mobile
-    veils = [float(x) for x in re.findall(r"rgba\(248, 250, 252, (0\.\d+)\)", mobile)]
-    assert veils and all(0.72 <= v <= 0.86 for v in veils)             # light veil: the landscape stays visible
+def test_backdrop_loads_images_safely_and_crossfades():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "probe.onload" in js and "probe.onerror" in js and "setCountryBackdrop(null)" in js
     assert "['jpg', 'svg']" in js                                       # photo first, vector landscape as the fallback
-    html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert 'id="results-band"' in html and html.index('id="results-band"') < html.index('id="results-section"')
+    assert "showTopBackdrop(HERO_IMAGE)" in js                          # reset / failed image: back to the hero photo
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    assert "transition: opacity 0.45s ease" in css[css.index(".ct {"):css.index(".ct.on")]
 
 
-def test_desktop_side_landscapes_are_fixed_and_fade_with_the_results_section():
+def test_the_country_photo_is_a_full_width_top_backdrop_and_nothing_sits_behind_the_cards():
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
-    assert 'id="country-side"' in html and 'class="cs cs-left"' in html and 'class="cs cs-right"' in html
-    desktop = css[css.index("@media (min-width: 1024px)"):css.index("@media (prefers-reduced-motion: reduce) { .results-band::before")]
-    side = re.search(r"\.country-side \{[^}]*position: fixed[^}]*\}", desktop)
-    assert side and all(token in side.group(0) for token in ("top: 0", "bottom: 0", "z-index: 0", "pointer-events: none", "opacity: 0", "0.4s"))
-    assert ".country-side.has-country.in-view { opacity: 1; }" in desktop       # hidden over the hero/chat, shown over the cards
-    assert "scaleX(-1)" in desktop and "mask-composite: intersect" in desktop and "transparent 96%" in desktop   # mirrored, dissolves to the centre/bottom
-    assert re.search(r"main, \.site-footer \{ position: relative; z-index: 1; \}", desktop)   # content paints above the fixed layer
-    assert ".results-band::before { display: none; }" in desktop                 # no scrolling duplicate on desktop
-    assert ".country-side { display: none; }" in css                             # phones: top banner only, no fixed layer
-    assert "IntersectionObserver" in js and "'in-view'" in js and "results-section" in js
-    assert "overflow-x: clip" not in css or "results-band" not in css[css.index("overflow-x: clip") - 60:css.index("overflow-x: clip")]
+    # one layer pair, inside the stage that holds the hero and the chat, BEFORE the results band
+    assert 'id="country-top"' in html and 'class="ct ct-a on"' in html and 'class="ct ct-b"' in html
+    assert html.index('id="top-stage"') < html.index('id="country-top"') < html.index('class="hero-section"') < html.index('id="ai-chat-section"') < html.index('id="results-band"')
+    assert html.index('id="top-stage"') < html.index('id="ai-chat-section"') < html.index("</div>\n\n    <div class=\"results-band\"")
+    box = css[css.index(".country-top {"):css.index("}", css.index(".country-top {"))]
+    assert "top: 0" in box and "left: 0" in box and "width: 100%" in box and "pointer-events: none" in box
+    # the old side strips / results banner are gone, the cards sit on the plain page colour
+    for gone in ("country-side", ".cs-left", ".results-band::before", "--country-image"):
+        assert gone not in css and gone not in js and gone not in html
+    assert ".results-band { position: relative; background: #f8fafc; }" in css
+    assert "url(" not in css[css.index(".results-band {"):css.index("\n", css.index(".results-band {"))]
+    layer = css[css.index(".ct {"):css.index("}", css.index(".ct {"))]
+    assert "rgba(248, 250, 252, 0.25) 0%, rgba(248, 250, 252, 0.65) 60%, #F8FAFC 100%" in layer
+    assert "IntersectionObserver" not in js[js.index("function setCountryBackdrop"):js.index("function renderEmpty")]
 
 
 # ── collapsible example requests ─────────────────────────────────────────────

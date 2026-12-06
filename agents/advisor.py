@@ -96,6 +96,7 @@ class Signals:
     months: list[int] = field(default_factory=list)
     new_year: bool = False
     excluded: list[str] = field(default_factory=list)            # countries (catalog names)
+    picked: list[str] = field(default_factory=list)              # countries the guest chose with «нет, покажи Испанию» — never excluded, even if the LLM says so
     wishes: list[str] = field(default_factory=list)
     date_range: Optional[tuple[date, date]] = None               # "1–7 января" as a stay
     arrival_window: Optional[tuple[date, date]] = None           # "прилёт 11–12 апреля"
@@ -142,7 +143,15 @@ _THROUGH = {"через", "via", "арқылы", "транзитом", "тран
             "connection", "connections", "stopover", "ауысу", "ауысуы", "ауысумен", "ауысып", "ауыспалы", "ауысатын", "ауыстыру"}
 _TRANSFER_NOUNS = _THROUGH - {"через", "via", "арқылы"}
 _FILLER = {"в", "во", "на", "at", "in", "through", "or", "или", "и", "and", "либо", "а", "также", "with", "с", "со", "через"}
-_NEG_BEFORE = {"не", "без", "кроме", "исключая", "no", "not", "except", "without", "нет", "жоқ"}
+_NEG_BEFORE = {"не", "без", "кроме", "исключая", "no", "not", "except", "without", "нет", "жоқ",
+               "исключи", "исключите", "исключить", "убери", "уберите", "exclude", "skip", "excluding", "шығар", "алып"}
+# «нет, покажи Испанию» / «no, let's do Spain» / «жоқ, Испанияны көрсетші»: a leading yes/no word + a verb of choosing is a REPLY that picks the country
+_REPLY_WORDS = {"нет", "не", "жоқ", "no", "nope", "nah", "нет-нет"}
+_CHOICE_VERBS = ("покажи", "показать", "показывай", "посмотрим", "посмотреть", "давай", "лучше", "хочу", "хотим", "хотелось", "поехали", "поедем", "едем",
+                 "летим", "полетим", "посчитай", "посчитайте", "дай", "выбираю", "выберем", "берём", "берем", "предложи", "тоже", "также", "ещё", "еще",
+                 "show", "let's", "lets", "rather", "prefer", "want", "wanna", "instead", "also", "too", "how", "what", "give", "take", "go", "choose",
+                 "көрсет", "барайық", "барамыз", "барсақ", "қалаймын", "қаласақ", "жақсы", "керек")
+_NEG_SUFFIXES = ("сыз", "сіз", "сыз.", "siz")
 _NEG_AFTER_STEMS = ("холодн", "ветрен", "ветер", "cold", "windy", "исключ", "суық", "желді", "қаламай", "басқа")
 _NEG_AFTER_PAIRS = {("не", "хочу"), ("не", "надо"), ("не", "нужен"), ("не", "нужна"), ("не", "нужно"), ("не", "подходит"),
                     ("не", "интересует"), ("не", "рассматриваем"), ("не", "рассматриваю"), ("не", "хотим"),
@@ -287,15 +296,30 @@ def parse_signals(message: str, today: date, *, focus: bool = False) -> Signals:
             if i + 1 < len(ctoks) and (tok, ctoks[i + 1]) in _NEG_AFTER_PAIRS:
                 neg_at = i
                 break
+        reply_pick = ctoks[0] in _REPLY_WORDS and len(ctoks) > 1 and any(t.startswith(v) for t in ctoks[1:3] for v in _CHOICE_VERBS) \
+            and not (ctoks[0] == "не" and ctoks[1] in {"хочу", "хотим", "надо", "нужен", "нужна", "нужно", "хотелось"})
         for i, country, _city, _unsup in _mentions(ctoks):
             if not country:
                 continue
             before = ctoks[max(0, i - 3):i]
             near_before = ctoks[max(0, i - 2):i]
+            if reply_pick and i > 0 and not any(t in {"без", "кроме", "except", "without", "excluding"} for t in before):
+                if country not in sig.picked:
+                    sig.picked.append(country)
+                continue                                  # «нет покажи испанию также»: the guest PICKS Spain, it is not an exclusion
             if (neg_at is not None and i < neg_at) or any(t in _NEG_BEFORE for t in near_before) or (
                     "не" in before and "хочу" in before):
                 if country not in sig.excluded:
                     sig.excluded.append(country)
+        # «Испаниясыз», «Испаниясыз-ақ»: the Kazakh «-sız» suffix means «without»
+        for tok in ctoks:
+            for suf in _NEG_SUFFIXES:
+                if tok.endswith(suf) and len(tok) > len(suf) + 3:
+                    hit = geo.find_destination([tok[:-len(suf)]]) or (None, None, None)
+                    if not hit[0] and tok[:-len(suf)] + "я" in geo._DEST_EXACT:
+                        hit = geo.find_destination([tok[:-len(suf)] + "я"])
+                    if hit[0] and hit[0] not in sig.excluded:
+                        sig.excluded.append(hit[0])
 
     # «не, Дубай дорого, давай во Вьетнам», «Indonesia is too expensive, let's do Greece», «Индонезия емес, Грекияға барамыз»: the guest REPLACES a place —
     # every supported country named before the last one is dropped (the new one is always named last), unless this is a comparison.
@@ -562,7 +586,7 @@ def apply_signals(ctx: TravelContext, sig: Signals, *, ext_destination: Optional
         if data["budget_min_kzt"]:
             data["budget_min_kzt"] = min(data["budget_min_kzt"] * guests, 10**10)
         data["budget_per_person"] = False
-    excluded = [c for c in data["excluded_countries"] if not (ext_destination == c and c not in sig.excluded)]
+    excluded = [c for c in data["excluded_countries"] if not (ext_destination == c and c not in sig.excluded) and c not in sig.picked]
     data["excluded_countries"] = list(dict.fromkeys([*excluded, *sig.excluded]))[:12]
     if data["destination_country"] in data["excluded_countries"]:
         data["destination_country"] = None
