@@ -534,18 +534,18 @@ if (heroCta) {
 // ── results ──────────────────────────────────────────────────────────────────
 const resultsEl = $('results');
 
-// ── country backdrop: one full-width photo at the TOP of the page (hero + chat), never behind the cards ──────
+// ── country backdrop of the results: one full-width canvas behind the top half of #results-section (never in the hero) ──────
 // Real landscape photos are served locally (static/countries/<slug>.jpg); the vector landscape (.svg) is the offline fallback.
-// An image is applied only after it loaded, so a failure never shows a broken box. Two stacked layers cross-fade (0.45s) when the country changes.
+// An image is applied only after it loaded, so a failure never shows a broken box. Two stacked layers cross-fade (0.45s) when the country changes;
+// "New itinerary" (no country) fades the canvas out.
 const COUNTRY_SLUGS = {
   Turkey: 'turkey', Egypt: 'egypt', UAE: 'uae', Thailand: 'thailand', Maldives: 'maldives', Vietnam: 'vietnam',
   Georgia: 'georgia', 'Sri Lanka': 'sri-lanka', Indonesia: 'indonesia', Spain: 'spain',
   Argentina: 'argentina', Italy: 'italy', France: 'france', Greece: 'greece', Czechia: 'czechia', Hungary: 'hungary',
   Cyprus: 'cyprus', Germany: 'germany', Austria: 'austria', Montenegro: 'montenegro', Europe: 'europe',
 };
-const HERO_IMAGE = '/static/hero-resort.jpg';
 let backdropCountry = null;
-let backdropShown = HERO_IMAGE;
+let backdropShown = null;
 
 function loadBackdrop(slug, exts, onLoad, onFail) {
   const [ext, ...rest] = exts;
@@ -557,18 +557,19 @@ function loadBackdrop(slug, exts, onLoad, onFail) {
   probe.src = url;
 }
 
-function showTopBackdrop(url) {
+function showBackdrop(url) {
   if (url === backdropShown) return;
-  const layers = Array.from(document.querySelectorAll('#country-top .ct'));
+  const layers = Array.from(document.querySelectorAll('#country-bg .cb'));
   if (layers.length < 2) return;
-  const current = layers.find((el) => el.classList.contains('on')) || layers[0];
-  const next = layers.find((el) => el !== current);
   backdropShown = url;
-  next.style.setProperty('--ct-image', `url("${url}")`);
-  next.classList.add('top', 'on');                       // the new photo fades in over the old one (which stays fully visible underneath)
+  if (!url) { layers.forEach((el) => el.classList.remove('on', 'top')); return; }          // no country: the canvas fades out
+  const current = layers.find((el) => el.classList.contains('on'));
+  const next = layers.find((el) => el !== current) || layers[0];
+  next.style.setProperty('--cb-image', `url("${url}")`);
+  next.classList.add('top', 'on');                        // the new photo fades in over the old one (which stays fully visible underneath)
   setTimeout(() => {
     if (backdropShown !== url) return;
-    current.classList.remove('on');
+    if (current) current.classList.remove('on');
     next.classList.remove('top');
   }, reducedMotion.matches ? 0 : 480);
 }
@@ -577,11 +578,11 @@ function setCountryBackdrop(country) {
   const slug = COUNTRY_SLUGS[country] || null;
   if (slug === backdropCountry) return;
   backdropCountry = slug;
-  if (!slug) { showTopBackdrop(HERO_IMAGE); return; }
+  if (!slug) { showBackdrop(null); return; }
   loadBackdrop(slug, ['jpg', 'svg'], (url) => {
     if (backdropCountry !== slug) return; // the selection changed while the image was loading
-    showTopBackdrop(url);
-  }, () => { if (backdropCountry === slug) showTopBackdrop(HERO_IMAGE); });
+    showBackdrop(url);
+  }, () => { if (backdropCountry === slug) showBackdrop(null); });
 }
 
 function renderEmpty(status) {

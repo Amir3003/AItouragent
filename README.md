@@ -106,18 +106,18 @@ curl http://localhost:8000/health
 
 Фоны стран в `static/countries/*.jpg` — фотографии с [Unsplash](https://unsplash.com) (Unsplash License), уменьшены и сжаты для веба; одноимённые `*.svg` — векторные запасные варианты. Знак Lanvek AI — оригинальная работа (`static/favicon.svg`, исходник генерации в `tools/build_lanvek_brand.js`).
 
-Девять фонов стран заменены на яркие солнечные кадры с [Wikimedia Commons](https://commons.wikimedia.org) (кадрированы до 16:9, 1600×900, ~270 КБ; оригиналы не изменялись по смыслу, только обрезка и сжатие). Источники и лицензии:
+Девять фонов стран заменены (четыре из них — `spain`, `italy`, `czechia`, `georgia` — повторно, на более яркие и узнаваемые дневные кадры) на яркие солнечные кадры с [Wikimedia Commons](https://commons.wikimedia.org) (кадрированы до 16:9, 1600×900, ~270 КБ; оригиналы не изменялись по смыслу, только обрезка и сжатие). Источники и лицензии:
 
 | Файл | Кадр | Автор | Лицензия |
 |---|---|---|---|
 | `germany.jpg` | Замок Нойшванштайн, Бавария | cameralends | CC0 |
-| `spain.jpg` | Парк Гуэль, Барселона | Jorge Franganillo | CC BY 2.0 |
+| `spain.jpg` | Старый город Тосса-де-Мар, Коста-Брава | Txllxt TxllxT | CC BY-SA 4.0 |
 | `france.jpg` | Эйфелева башня с площади Трокадеро, Париж | NonOmnisMoriar | CC BY-SA 3.0 |
-| `italy.jpg` | Позитано, побережье Амальфи | Bernard Gagnon | CC BY 4.0 |
+| `italy.jpg` | Колизей, Рим | Dietmar Rabich | CC BY-SA 4.0 |
 | `greece.jpg` | Три купола Ии, Санторини | Giles Laurent | CC BY-SA 4.0 |
 | `cyprus.jpg` | Бухта Фиг-Три, Протарас (с воздуха) | dronepicr | CC BY 2.0 |
-| `czechia.jpg` | Карлов мост и Пражский Град на рассвете | Z3lvs | CC0 |
-| `georgia.jpg` | Церковь Гергети, Казбеги (с лёгкой цветокоррекцией) | Stefan Wisselink | CC BY 2.0 |
+| `czechia.jpg` | Пражский Град и Старый город днём | Diego Delso | CC BY-SA 4.0 |
+| `georgia.jpg` | Панорама Тбилиси: Мост Мира, Нарикала, Самеба (с лёгкой цветокоррекцией) | GeoO | CC BY-SA 4.0 |
 | `europe.jpg` | Доломитовые Альпы, Селва / Сасслонч | Wolfgang Moroder | CC BY-SA 3.0 |
 
 Фото `argentina`, `austria`, `egypt`, `hungary`, `indonesia`, `maldives`, `montenegro`, `sri-lanka`, `thailand`, `turkey`, `uae`, `vietnam` оставлены без изменений.
