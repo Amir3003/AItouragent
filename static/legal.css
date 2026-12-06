@@ -1,0 +1,55 @@
+/* Lanvek AI — public legal pages (/privacy, /terms). Light theme only, same palette and fonts as the main site. */
+:root {
+  color-scheme: only light;
+  --ink: #0f172a; --ink-2: #334155; --muted: #475569; --line: #e2e8f0; --line-strong: #cbd5e1;
+  --primary: #0369a1; --primary-dark: #075985; --primary-soft: #e0f2fe; --surface: #ffffff; --page: #f8fafc;
+}
+* { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { width: 0; height: 0; display: none; }
+html, body { margin: 0; color-scheme: only light; background: var(--page); color: var(--ink); }
+body { min-height: 100vh; display: flex; flex-direction: column; font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 1rem; line-height: 1.65; -webkit-font-smoothing: antialiased; }
+a { color: var(--primary); text-underline-offset: 3px; }
+a:hover { color: var(--primary-dark); }
+
+.lp-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  max-width: 1040px; width: 100%; margin: 0 auto; padding: 20px 24px;
+}
+.lp-brand { display: inline-flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 1.4rem; letter-spacing: -0.03em; }
+.lp-brand img { display: block; width: 40px; height: 40px; border-radius: 12px; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.18); }
+.lp-brand b { color: var(--primary); }
+.lp-langs { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-strong); }
+.lp-lang { min-width: 44px; padding: 6px 14px; border-radius: 999px; color: var(--ink); font-weight: 700; font-size: 0.82rem; text-align: center; text-decoration: none; }
+.lp-lang:hover { background: var(--primary-soft); color: var(--ink); }
+.lp-lang.active { background: var(--ink); color: #fff; }
+
+.lp-main { flex: 1; width: 100%; max-width: 1040px; margin: 0 auto; padding: 8px 24px 56px; }
+.lp-back { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 18px; padding: 8px 14px 8px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 0.9rem; text-decoration: none; }
+.lp-back:hover { background: var(--primary-soft); border-color: #7dd3fc; color: var(--ink); }
+
+.lp-doc { max-width: 760px; padding: 40px 44px 36px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); box-shadow: 0 10px 30px rgba(15, 23, 42, 0.07); }
+.lp-eyebrow { margin: 0 0 8px; color: #92400e; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.lp-doc h1 { margin: 0 0 6px; font-family: 'Space Grotesk', sans-serif; font-size: clamp(1.7rem, 4.4vw, 2.3rem); line-height: 1.15; letter-spacing: -0.03em; }
+.lp-updated { margin: 0 0 20px; color: var(--muted); font-size: 0.9rem; }
+.lp-lead { margin: 0 0 8px; color: var(--ink-2); }
+.lp-section h2 { margin: 28px 0 8px; font-family: 'Space Grotesk', sans-serif; font-size: 1.15rem; letter-spacing: -0.01em; }
+.lp-section p { margin: 0 0 10px; color: var(--ink-2); }
+.lp-section ul { margin: 0 0 10px; padding-left: 22px; color: var(--ink-2); }
+.lp-section li { margin: 0 0 6px; padding-left: 2px; }
+.lp-section li::marker { color: var(--primary); }
+.lp-contact { margin: 28px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 0.95rem; }
+.lp-other { max-width: 760px; margin-top: 18px; }
+.lp-other a { font-weight: 600; }
+
+.lp-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 22px 24px; border-top: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.7); color: var(--muted); font-size: 0.88rem; }
+.lp-footer-links { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.lp-footer a { color: var(--ink-2); font-weight: 600; text-decoration: none; }
+.lp-footer a:hover { color: var(--primary); text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .lp-header { padding: 16px; }
+  .lp-main { padding: 4px 16px 40px; }
+  .lp-lang { min-width: 0; padding-inline: 12px; }
+  .lp-doc { padding: 26px 20px 24px; border-radius: 20px; }
+  .lp-footer { padding: 20px 16px; }
+}

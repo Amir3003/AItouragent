@@ -230,7 +230,8 @@ def test_the_country_photo_is_a_fixed_full_width_canvas_behind_the_cards_and_the
     assert "--cb-image" in layer
     # the band's own edges dissolve into the page colour as well
     edge = css[css.index(".results-band::after {"):css.index("}", css.index(".results-band::after {"))]
-    assert "#F8FAFC 0%, rgba(248, 250, 252, 0) 100%" in edge and "z-index: -1" in edge
+    assert "linear-gradient(to bottom, #F8FAFC 0%" in edge and "linear-gradient(to top, #F8FAFC 0%, #F8FAFC 22%" in edge
+    assert "rgba(248, 250, 252, 0) 100%" in edge and "z-index: -1" in edge
     # the IntersectionObserver on #results-section drives the visibility; the hero is never touched
     assert "initBackdropVisibility();" in js
     vis = js[js.index("function initBackdropVisibility"):js.index("function renderEmpty")]

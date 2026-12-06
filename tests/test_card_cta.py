@@ -51,7 +51,7 @@ def test_no_system_emoji_or_native_select_in_card_and_modal_code():
 def test_modals_use_dynamic_viewport_and_touch_scrolling():
     overlay = re.search(r"\.overlay \{[^}]*\}", CSS).group(0)
     assert "100dvh" in overlay and "env(safe-area-inset-bottom)" in overlay
-    for selector in (".detail-drawer {", ".booking-modal, .legal-modal-card {"):
+    for selector in (".detail-drawer {", ".booking-modal {"):
         i = CSS.index(selector)
         rule = CSS[i:CSS.index("}", i)]
         assert "100dvh" in rule and "overflow-y: auto" in rule
@@ -69,7 +69,7 @@ def test_booking_inputs_use_16px_to_prevent_ios_zoom():
 
 def test_assets_were_cache_busted():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert "styles.css?v=20261206-3" in html and "app.js?v=20261206-3" in html
+    assert "styles.css?v=20261207-2" in html and "app.js?v=20261207-2" in html
 
 
 def test_header_has_a_subtle_beta_badge_next_to_the_brand():

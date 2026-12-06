@@ -66,9 +66,10 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 .pre-line { white-space: pre-line; overflow-wrap: anywhere; }
 .noscript-note { margin: 0; padding: 12px 16px; background: var(--danger); color: #fff; text-align: center; }
 
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 6px; }
-* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+/* No browser scrollbars anywhere (page, chat, modals, galleries): scrolling itself is untouched (wheel, trackpad, swipe, keyboard). */
+html, body { overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar, html::-webkit-scrollbar, body::-webkit-scrollbar { width: 0; height: 0; display: none; background: transparent; }
 
 /* ── Header ─────────────────────────────────────────────────────────────── */
 .site-header {
@@ -393,9 +394,8 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 .detail-footer small { display: block; color: var(--muted); }
 .detail-footer strong { font-family: 'Space Grotesk', sans-serif; font-size: 1.45rem; }
 
-.booking-modal, .legal-modal-card { position: relative; width: min(520px, 100%); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 32px; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-lg); }
-.legal-modal-card { width: min(680px, 100%); }
-.booking-modal .close-button, .legal-modal-card .close-button { position: absolute; top: 16px; right: 16px; }
+.booking-modal { position: relative; width: min(520px, 100%); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 32px; border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-lg); }
+.booking-modal .close-button { position: absolute; top: 16px; right: 16px; }
 .booking-modal h2 { margin: 6px 0 14px; font-size: 1.7rem; }
 .booking-summary { margin-bottom: 18px; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); font-size: 0.9rem; line-height: 1.7; color: var(--ink-2); }
 .booking-summary strong { color: var(--ink); }
@@ -409,8 +409,6 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 .booking-success { text-align: center; padding: 20px 6px; }
 .success-check { display: grid; place-items: center; width: 72px; height: 72px; margin: 0 auto 18px; border-radius: 50%; background: var(--green-soft); color: var(--green-ink); font-size: 2.2rem; }
 .booking-success-text { color: var(--ink-2); margin: 12px 0 22px; }
-.legal-content h4 { margin: 18px 0 6px; font-size: 1rem; }
-.legal-content p { margin: 0; color: var(--ink-2); line-height: 1.65; font-size: 0.94rem; }
 
 .toast { position: fixed; z-index: 10000; right: 16px; bottom: 16px; max-width: min(420px, calc(100vw - 32px)); padding: 13px 18px; border-radius: 14px; background: var(--ink); color: #fff; box-shadow: var(--shadow-lg); font-weight: 600; }
 
@@ -421,7 +419,7 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 .footer-brand b { color: var(--primary); }
 .footer-brand .brand-symbol { width: 32px; height: 32px; border-radius: 10px; box-shadow: none; }
 .footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; max-width: 100%; }
-.footer-link-btn { border: 0; background: none; color: var(--ink-2); font-weight: 600; padding: 4px; }
+.footer-link-btn { border: 0; background: none; color: var(--ink-2); font: inherit; font-weight: 600; padding: 4px; text-decoration: none; cursor: pointer; }
 .footer-link-btn:hover { color: var(--primary); text-decoration: underline; }
 .footer-sep { color: var(--line-strong); }
 .footer-copy { color: var(--muted); font-size: 0.88rem; }
@@ -460,7 +458,7 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
   .hotel-spec-grid { grid-template-columns: 1fr; }
   .room-option { grid-template-columns: 1fr; }
   .room-option-side { order: -1; }
-  .booking-modal, .legal-modal-card { padding: 22px 18px calc(22px + env(safe-area-inset-bottom)); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px - env(safe-area-inset-bottom)); }
+  .booking-modal { padding: 22px 18px calc(22px + env(safe-area-inset-bottom)); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px - env(safe-area-inset-bottom)); }
   .booking-modal #booking-submit { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -10px 18px rgba(255, 255, 255, 0.95), 0 8px 20px rgba(3, 105, 161, 0.28); }
   .card-actions { gap: 8px; }
   .footer-inner { padding: 22px 16px; }
@@ -511,10 +509,17 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 .cb.on { opacity: 1; }
 .cb.top { z-index: 1; }
 .results-band::after {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  content: ""; position: absolute; inset: -2px 0; z-index: -1; pointer-events: none;
   background:
-    linear-gradient(to bottom, #F8FAFC 0%, rgba(248, 250, 252, 0) 100%) top / 100% 240px no-repeat,
-    linear-gradient(to top, #F8FAFC 0%, rgba(248, 250, 252, 0) 100%) bottom / 100% 240px no-repeat;
+    linear-gradient(to bottom, #F8FAFC 0%, rgba(248, 250, 252, 0.82) 30%, rgba(248, 250, 252, 0.45) 62%, rgba(248, 250, 252, 0) 100%) top / 100% 240px no-repeat,
+    linear-gradient(to top, #F8FAFC 0%, #F8FAFC 22%, rgba(248, 250, 252, 0.9) 38%, rgba(248, 250, 252, 0.62) 58%, rgba(248, 250, 252, 0.3) 78%, rgba(248, 250, 252, 0) 100%) bottom / 100% 380px no-repeat;
+}
+@media (max-width: 640px) {
+  .results-band::after {
+    background:
+      linear-gradient(to bottom, #F8FAFC 0%, rgba(248, 250, 252, 0.82) 30%, rgba(248, 250, 252, 0.45) 62%, rgba(248, 250, 252, 0) 100%) top / 100% 200px no-repeat,
+      linear-gradient(to top, #F8FAFC 0%, #F8FAFC 22%, rgba(248, 250, 252, 0.9) 38%, rgba(248, 250, 252, 0.62) 58%, rgba(248, 250, 252, 0.3) 78%, rgba(248, 250, 252, 0) 100%) bottom / 100% 300px no-repeat;
+  }
 }
 @media (prefers-reduced-motion: reduce) { .country-bg, .cb { transition: none; } }
 

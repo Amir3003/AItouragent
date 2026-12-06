@@ -18,7 +18,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request, Res
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -27,6 +27,7 @@ import notifications
 from validators import phone_digits
 import crm_docs
 import pricing_engine as pe
+import site_pages
 from admin import build_admin_router, load_rates_into_engine, save_scan, sync_fx_rates
 from agents import advisor
 from agents import messages as msg
@@ -289,9 +290,31 @@ def create_app(
         return lock
 
     # ── pages & meta ─────────────────────────────────────────────────────────
-    @app.get("/", include_in_schema=False)
-    async def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+    base_url = (settings.base_url.strip() or site_pages.CANONICAL_HOST).rstrip("/")
+
+    @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+    async def index() -> HTMLResponse:
+        html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        page = site_pages.render_index(html, base_url, settings.google_site_verification)
+        return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+
+    def _legal(kind: str):
+        async def page(lang: Optional[str] = Query(default=None, max_length=8)) -> HTMLResponse:
+            chosen = site_pages.normalize_lang(lang) or site_pages.lc.DEFAULT_LANG
+            return HTMLResponse(site_pages.render_legal_page(kind, chosen, base_url), headers={"Cache-Control": "public, max-age=300"})
+        return page
+
+    app.add_api_route("/privacy", _legal("privacy"), methods=["GET", "HEAD"], include_in_schema=False)
+    app.add_api_route("/terms", _legal("terms"), methods=["GET", "HEAD"], include_in_schema=False)
+
+    @app.api_route("/robots.txt", methods=["GET", "HEAD"], include_in_schema=False)
+    async def robots() -> Response:
+        return Response(site_pages.robots_txt(base_url), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
+
+    @app.api_route("/sitemap.xml", methods=["GET", "HEAD"], include_in_schema=False)
+    async def sitemap() -> Response:
+        body = site_pages.sitemap_xml(base_url, site_pages.file_date(STATIC_DIR / "index.html"))
+        return Response(body, media_type="application/xml; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
 
     @app.get("/admin", include_in_schema=False)
     async def admin_page() -> FileResponse:

@@ -29,6 +29,10 @@ class Settings(BaseSettings):
 
     app_name: str = "Lanvek AI"
     environment: str = "development"
+    # Public origin used in canonical URLs, robots.txt and sitemap.xml (no trailing slash).
+    base_url: str = "https://lanvek.com"
+    # Google Search Console "HTML tag" token: rendered as <meta name="google-site-verification"> on the home page.
+    google_site_verification: str = ""
     database_url: str = "sqlite:///./altolite_ai.db"
     session_secret_key: str = SESSION_SECRET_PLACEHOLDER
 

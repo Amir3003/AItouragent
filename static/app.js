@@ -261,6 +261,7 @@ function applyStaticI18n() {
   document.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); }); // trusted dictionary only
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   document.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
+  document.querySelectorAll('[data-legal]').forEach((a) => { a.href = `/${a.dataset.legal}?lang=${state.lang}`; });   // the legal pages open in the chosen language
   document.querySelectorAll('.lang-btn').forEach((btn) => {
     const active = btn.dataset.lang.toLowerCase() === state.lang;
     btn.classList.toggle('active', active);
@@ -1241,9 +1242,6 @@ $('passport-form').addEventListener('submit', async (e) => {
   }
 });
 
-// legal modals
-$('open-privacy-btn').addEventListener('click', () => Modals.open($('privacy-modal')));
-$('open-terms-btn').addEventListener('click', () => Modals.open($('terms-modal')));
 
 // ── Spline hero (optional, lazy, silent fallback) ────────────────────────────
 function initSplineHeroScene() {
