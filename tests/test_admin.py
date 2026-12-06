@@ -28,7 +28,7 @@ def admin(client_factory):
 
 def make_lead(client, **over):
     body = dict(client_name="Aliya Nurova", phone="8 701 999 88 77", hotel_id="htl-011", nights=7, adults=2,
-                check_in=future().isoformat(), meal_plan="BB", has_valid_passports=True)
+                check_in=future().isoformat(), meal_plan="BB", has_valid_passports=True, privacy_consent=True)
     body.update(over)
     r = client.post("/api/leads", json=body)
     assert r.status_code == 200, r.text

@@ -228,7 +228,7 @@ def test_reprice_and_lead_use_the_same_live_hotel_price_as_the_card(client_facto
     body = dict(hotel_id="htl-011", nights=7, adults=2, check_in=card["check_in"], meal_plan=card["meal_plan"], room_id=card["room_id"])
     quote = client.post("/api/v1/reprice", json=body).json()["price"]
     assert quote["hotel_price_kzt"] == card["hotel_price_kzt"] and quote["total_price_kzt"] == card["total_price_kzt"]
-    lead = client.post("/api/leads", json={**body, "client_name": "Aliya Nurova", "phone": "+7 701 999 88 77"}).json()
+    lead = client.post("/api/leads", json={**body, "client_name": "Aliya Nurova", "phone": "+7 701 999 88 77", "privacy_consent": True}).json()
     assert lead["total_price_kzt"] == card["total_price_kzt"]
 
 

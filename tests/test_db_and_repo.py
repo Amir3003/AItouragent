@@ -54,7 +54,7 @@ def test_restart_keeps_leads_and_sessions(client_factory, tmp_path):
     first = client_factory()
     first.post("/api/agent/chat", json={"message": "Turkey for 7 nights", "lang": "en"})
     lead = first.post("/api/leads", json=dict(client_name="Test Guest", phone="+7 701 222 33 44", hotel_id="htl-001",
-                                              nights=7, adults=2, check_in=__import__("tests.conftest", fromlist=["future"]).future().isoformat()))
+                                              nights=7, adults=2, check_in=__import__("tests.conftest", fromlist=["future"]).future().isoformat(), privacy_consent=True))
     assert lead.status_code == 200
     first.__exit__(None, None, None)
     second = client_factory()                                         # same DB file, new process-like startup

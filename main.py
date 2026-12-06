@@ -567,6 +567,7 @@ def create_app(
                 "hotel_price_kzt": price.hotel_price_kzt, "meal_price_kzt": price.meal_price_kzt,
                 "flight_price_kzt": price.flight_price_kzt, "total_price_kzt": price.total_price_kzt,
                 "total_price_usd": price.total_price_usd, "comment": body.comment, "session_id": sid,
+                "consent_accepted_at": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(now)),     # body.privacy_consent is True here
                 "has_valid_passports": body.has_valid_passports, "passport_notes": body.passport_notes,
                 "lead_grade": compute_lead_grade(
                     body.has_valid_passports,

@@ -145,6 +145,7 @@ def test_submit_is_blocked_without_consent_and_the_error_is_shown():
     block = JS[JS.index("bookingForm.addEventListener('submit'"):JS.index("showBookingError('');\n  const label")]
     assert "$('booking-consent').checked" in block and "t('booking_consent_required')" in block and "return;" in block
     assert block.index("$('booking-consent').checked") > block.index("booking_invalid_phone")         # name/phone first, then consent
+    assert "privacy_consent: $('booking-consent').checked" in block                                   # the server gets the fact too
 
 
 def test_consent_row_is_light_and_has_no_emoji():

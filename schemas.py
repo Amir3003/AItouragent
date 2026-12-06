@@ -119,6 +119,10 @@ class ChatRequest(BaseModel):
     clean_text_fields = field_validator("message", mode="before")(_clean_text)
 
 
+PRIVACY_CONSENT_MESSAGE = ("Для отправки заявки необходимо согласие с Политикой конфиденциальности и обработкой персональных данных "
+                           "(privacy_consent: true). / Privacy Policy consent is required to submit a request.")
+
+
 class LeadCreateRequest(BaseModel):
     """Booking lead. Prices and hotel names are NEVER accepted from the client.
 
@@ -142,8 +146,17 @@ class LeadCreateRequest(BaseModel):
     has_valid_passports: Optional[bool] = None
     passport_notes: Optional[str] = Field(default=None, max_length=MAX_PASSPORT_NOTES)
     website: Optional[str] = None     # honeypot: invisible in the form; a bot that fills it is dropped silently
+    # Consent to the Privacy Policy (/privacy) and to the processing of personal data: required, and only `true` is accepted.
+    privacy_consent: bool = Field(default=False, validate_default=True, description="Must be true: the guest agreed to the Privacy Policy.")
 
     clean_text_fields = field_validator("client_name", "comment", "passport_notes", mode="before")(_clean_text)
+
+    @field_validator("privacy_consent", mode="before")
+    @classmethod
+    def _consent_given(cls, value: Any) -> bool:
+        if value is not True:          # missing, false, null, "yes", 1 ...: only a real JSON `true` counts
+            raise ValueError(PRIVACY_CONSENT_MESSAGE)
+        return value
 
     @field_validator("phone")
     @classmethod

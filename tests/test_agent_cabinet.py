@@ -41,7 +41,7 @@ def tourist(**over):
 
 def lead_body(**over):
     body = dict(client_name="Test Client", phone="7083252520", hotel_id="htl-011", nights=7, adults=2,
-                check_in=future().isoformat(), meal_plan="BB", has_valid_passports=True)
+                check_in=future().isoformat(), meal_plan="BB", has_valid_passports=True, privacy_consent=True)
     body.update(over)
     return body
 

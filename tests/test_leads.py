@@ -1,7 +1,9 @@
 """Audit CRIT-04 / CRIT-07: validated leads, server-side price, Telegram, masked logs."""
 
+import calendar
 import json
 import logging
+import time
 
 import httpx
 import pytest
@@ -15,7 +17,7 @@ HOTEL = next(h for h in build_catalog() if h.id == "htl-011")  # Atlantis The Ro
 
 def lead(**over):
     body = dict(client_name="Aliya Nurova", phone="+7 701 999 88 77", hotel_id=HOTEL.id, nights=7, adults=2,
-                check_in=future().isoformat(), meal_plan="BB")
+                check_in=future().isoformat(), meal_plan="BB", privacy_consent=True)
     body.update(over)
     return body
 
@@ -43,6 +45,25 @@ def test_valid_lead_is_stored_with_server_side_data(client):
     assert stored["total_price_kzt"] == q.total_price_kzt and stored["flight_price_kzt"] == q.flight_price_kzt
     assert stored["hotel_price_kzt"] + stored["meal_price_kzt"] + stored["flight_price_kzt"] == stored["total_price_kzt"]
     assert stored["notification_status"] == "pending_notification"          # no Telegram configured: no crash, still 200
+
+
+def test_lead_without_privacy_consent_is_rejected_and_nothing_is_stored(client):
+    missing = {k: v for k, v in lead().items() if k != "privacy_consent"}
+    for body in (missing, lead(privacy_consent=False), lead(privacy_consent="yes"), lead(privacy_consent=None)):
+        r = client.post("/api/leads", json=body)
+        assert r.status_code == 422, body.get("privacy_consent", "missing")
+        errors = r.json()["errors"]
+        assert errors[0]["field"] == "privacy_consent" and "Политикой конфиденциальности" in errors[0]["message"]    # a clear message
+    assert client.app.state.db.list_leads() == []                                                              # no row, no notification
+
+
+def test_lead_with_privacy_consent_is_accepted_and_the_consent_time_is_saved(client):
+    before = time.time()
+    r = client.post("/api/leads", json=lead(privacy_consent=True))
+    assert r.status_code == 200
+    stored = row(client, r.json()["lead_id"])
+    accepted = calendar.timegm(time.strptime(stored["consent_accepted_at"], "%Y-%m-%d %H:%M:%S"))   # UTC "YYYY-MM-DD HH:MM:SS"
+    assert before - 2 <= accepted <= time.time() + 2 and accepted == stored["created_ts"]
 
 
 def test_client_supplied_price_name_and_status_are_ignored(client):

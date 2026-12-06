@@ -142,6 +142,8 @@ LEAD_CRM_COLUMNS = (
     ("customer_address", "TEXT NULL"),
     ("tourists_json", "TEXT NOT NULL DEFAULT '[]'"),
     ("upload_token", "TEXT NULL"),
+    # consent to the Privacy Policy: UTC time ("YYYY-MM-DD HH:MM:SS") when the guest ticked the box; NULL on leads created before it existed
+    ("consent_accepted_at", "TEXT NULL"),
 )
 MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
 MAX_CHAT_CONTENT = 4000
@@ -542,10 +544,11 @@ class Database:
             "departure_city", "check_in", "check_out", "nights", "adults", "children", "children_ages",
             "meal_plan", "room_id", "room_name", "flight_info", "hotel_price_kzt", "meal_price_kzt",
             "flight_price_kzt", "total_price_kzt", "total_price_usd", "comment", "session_id",
-            "has_valid_passports", "passport_notes", "lead_grade", "upload_token",
+            "has_valid_passports", "passport_notes", "lead_grade", "upload_token", "consent_accepted_at",
         ]
         payload = {**values, "children_ages": json.dumps(values["children_ages"]),
-                   "upload_token": values.get("upload_token") or secrets.token_urlsafe(24)}
+                   "upload_token": values.get("upload_token") or secrets.token_urlsafe(24),
+                   "consent_accepted_at": values.get("consent_accepted_at")}
         with self.session() as conn:
             sql = f"INSERT INTO leads ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})"
             args = [payload.get(c) for c in columns]

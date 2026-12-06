@@ -449,7 +449,7 @@ def test_api_search_reprice_and_lead_show_one_live_price(client_factory):
     assert len(calls) == n_calls                                                              # re-quotes never hit the API again
     lead = client.post("/api/leads", json=dict(client_name="Test Guest", phone="+7 701 222 33 44", hotel_id=card["id"],
                                                nights=7, adults=2, check_in=iso, meal_plan=card["meal_plan"],
-                                               room_id=card["room_id"]))
+                                               room_id=card["room_id"], privacy_consent=True))
     assert lead.status_code == 200 and lead.json()["total_price_kzt"] == card["total_price_kzt"]
 
 
