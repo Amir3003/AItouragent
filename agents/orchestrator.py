@@ -178,6 +178,8 @@ class AltolitePipeline:
         ctx = self._month_to_date(ctx, sig, today)
         talked = bool(sig.question) or sig.info_question or sig.asks_meal or sig.asks_sights or bool(sig.unsupported_names) or service_info.classify(sig.text, n_countries=len(sig.countries), question=bool(sig.question)) is not None
         ctx, assumptions = self._assume_defaults(state, ctx, today, lang, asked_question=talked)
+        if not assumptions:
+            ctx, assumptions = self._assume_party(state, ctx, lang, message, asked_question=talked)
 
         blocking = ctx.blocking_missing_fields()
         searching = not blocking
@@ -289,6 +291,36 @@ class AltolitePipeline:
         text = (f"So we do not go round in circles, I assumed: {', '.join(said)}. Tell me if anything should be different and I will re-price."
                 if en else f"Бір жерде айналып қалмау үшін мына болжамдарды қабылдадым: {', '.join(said)}. Басқаша болса айтыңыз — қайта есептеймін."
                 if kk else f"Чтобы не ходить по кругу, я принял допущения: {', '.join(said)}. Скажите, если нужно иначе, — пересчитаю.")
+        return new_ctx, [text]
+
+    def _assume_party(self, state: SessionState, ctx: TravelContext, lang: Lang, message: str, asked_question: bool = False) -> tuple[TravelContext, list[str]]:
+        """A natural-language holiday wish (8+ words) that already names the period and some detail but not the party size / length
+        ("Италия на неделю в августе: море, …", "семейный отпуск в Турцию в июне с ребёнком 5 лет") is priced at once with the two most common answers, said out loud, instead of an interview.
+        Only on the very first clarification: once the guest has been asked, their answer (or the loop guard above) rules."""
+        blocking = set(ctx.blocking_missing_fields())
+        if (asked_question or state.clarify_rounds >= 1 or not blocking or not blocking <= {"adults", "nights"}
+                or not ctx.destination_country or ctx.check_in is None):
+            return ctx, []
+        details = sum(bool(x) for x in (ctx.nights, ctx.departure_city, ctx.wishes or ctx.preferences, ctx.meal_plan, ctx.children, ctx.budget_kzt))
+        if details < 1 or len(message.split()) < 8:     # "Турция в августе" / "Декабрь, ребёнок 8 лет, Египет" are short lists: ask, don't guess
+            return ctx, []
+        en = lang == "en"
+        kk = lang == "kk"
+        upd: dict = {}
+        said: list[str] = []
+        if ctx.nights is None:
+            upd["nights"] = 7
+            said.append("7 nights" if en else "7 түн" if kk else "7 ночей")
+        if ctx.adults is None:
+            upd["adults"] = 2
+            said.append("2 adults" if en else "2 ересек" if kk else "2 взрослых")
+        try:
+            new_ctx = TravelContext.model_validate({**ctx.model_dump(), **upd})
+        except Exception:
+            return ctx, []
+        text = (f"To show real options right away I assumed: {', '.join(said)}. Tell me if anything should be different and I will re-price."
+                if en else f"Нақты нұсқаларды бірден көрсету үшін мына болжамдарды қабылдадым: {', '.join(said)}. Басқаша болса айтыңыз — қайта есептеймін."
+                if kk else f"Чтобы сразу показать варианты, я принял допущения: {', '.join(said)}. Скажите, если нужно иначе, — пересчитаю.")
         return new_ctx, [text]
 
     def _flexibility(self, ctx: TravelContext, criteria: SearchCriteria, result, lang: Lang) -> list[str]:

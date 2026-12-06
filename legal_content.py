@@ -14,7 +14,8 @@ Block = Union[str, tuple]
 
 LANGS = ("ru", "kk", "en")
 DEFAULT_LANG = "ru"
-PRIVACY_EMAIL = "privacy@lanvek.com"
+PRIVACY_EMAIL = "privacy@lanvek-ai.com"
+SUPPORT_EMAIL = "support@lanvek-ai.com"
 UPDATED = date(2026, 12, 6)          # date of the current edition of both documents
 
 MONTHS = {
@@ -52,7 +53,7 @@ DOCS: dict[str, dict[str, dict]] = {"privacy": {}, "terms": {}}
 # ══════════════════════════════════════════════════════════════════════════════
 DOCS["privacy"]["ru"] = {
     "title": "Политика конфиденциальности",
-    "description": "Политика конфиденциальности сервиса Lanvek AI (lanvek.com): какие данные мы собираем, зачем, как храним и защищаем, права пользователя по законодательству Республики Казахстан.",
+    "description": "Политика конфиденциальности сервиса Lanvek AI (lanvek-ai.com): какие данные мы собираем, зачем, как храним и защищаем, права пользователя по законодательству Республики Казахстан.",
     "lead": "Настоящая Политика определяет порядок сбора, обработки, хранения и защиты персональных данных пользователей сервиса Lanvek AI, "
             "доступного по адресу {site} (далее — «Сервис»), в соответствии с Законом Республики Казахстан от 21 мая 2013 года № 94-V "
             "«О персональных данных и их защите» (далее — «Закон о персональных данных») и иными нормативными правовыми актами Республики Казахстан.",
@@ -159,7 +160,7 @@ DOCS["privacy"]["ru"] = {
 
 DOCS["privacy"]["kk"] = {
     "title": "Құпиялылық саясаты",
-    "description": "Lanvek AI (lanvek.com) сервисінің құпиялылық саясаты: қандай деректерді жинаймыз, не үшін, қалай сақтаймыз және қорғаймыз, Қазақстан Республикасының заңнамасы бойынша пайдаланушы құқықтары.",
+    "description": "Lanvek AI (lanvek-ai.com) сервисінің құпиялылық саясаты: қандай деректерді жинаймыз, не үшін, қалай сақтаймыз және қорғаймыз, Қазақстан Республикасының заңнамасы бойынша пайдаланушы құқықтары.",
     "lead": "Осы Саясат {site} мекенжайында қолжетімді Lanvek AI сервисі (бұдан әрі — «Сервис») пайдаланушыларының жеке деректерін жинау, өңдеу, сақтау және "
             "қорғау тәртібін Қазақстан Республикасының 2013 жылғы 21 мамырдағы № 94-V «Жеке деректер және оларды қорғау туралы» Заңына (бұдан әрі — "
             "«Жеке деректер туралы заң») және Қазақстан Республикасының өзге де нормативтік құқықтық актілеріне сәйкес айқындайды.",
@@ -258,7 +259,7 @@ DOCS["privacy"]["kk"] = {
 
 DOCS["privacy"]["en"] = {
     "title": "Privacy Policy",
-    "description": "Privacy Policy of Lanvek AI (lanvek.com): what personal data we collect, why, how we store and protect it, and your rights under the legislation of the Republic of Kazakhstan.",
+    "description": "Privacy Policy of Lanvek AI (lanvek-ai.com): what personal data we collect, why, how we store and protect it, and your rights under the legislation of the Republic of Kazakhstan.",
     "lead": "This Policy sets out how personal data of users of the Lanvek AI service available at {site} (the “Service”) is collected, processed, stored and protected, in accordance with the Law of the "
             "Republic of Kazakhstan No. 94-V of 21 May 2013 “On Personal Data and Their Protection” (the “Personal Data Law”) and other legislation of the Republic of Kazakhstan.",
     "sections": [
@@ -357,7 +358,7 @@ DOCS["privacy"]["en"] = {
 # ══════════════════════════════════════════════════════════════════════════════
 DOCS["terms"]["ru"] = {
     "title": "Пользовательское соглашение",
-    "description": "Пользовательское соглашение сервиса Lanvek AI (lanvek.com): статус сервиса, индикативный характер цен и рейсов, порядок оформления заявки, права на материалы и ответственность.",
+    "description": "Пользовательское соглашение сервиса Lanvek AI (lanvek-ai.com): статус сервиса, индикативный характер цен и рейсов, порядок оформления заявки, права на материалы и ответственность.",
     "lead": "Настоящее Пользовательское соглашение (далее — «Соглашение») регулирует использование сервиса Lanvek AI, доступного по адресу {site} (далее — «Сервис»), "
             "и составлено в соответствии с Гражданским кодексом Республики Казахстан и иным законодательством Республики Казахстан.",
     "sections": [
@@ -419,14 +420,14 @@ DOCS["terms"]["ru"] = {
         ("9. Изменение Соглашения", [
             "Мы вправе изменять Соглашение. Актуальная редакция публикуется по адресу {site}/terms, дата редакции указана вверху страницы. "
             "Продолжая пользоваться Сервисом после публикации изменений, вы принимаете новую редакцию.",
-            "Вопросы по персональным данным направляйте на {email}.",
+            "Вопросы по работе Сервиса направляйте на {support}, по персональным данным — на {email}.",
         ]),
     ],
 }
 
 DOCS["terms"]["kk"] = {
     "title": "Пайдаланушы келісімі",
-    "description": "Lanvek AI (lanvek.com) сервисінің пайдаланушы келісімі: сервис мәртебесі, бағалар мен рейстердің индикативті сипаты, өтінімді рәсімдеу тәртібі, материалдарға құқықтар және жауапкершілік.",
+    "description": "Lanvek AI (lanvek-ai.com) сервисінің пайдаланушы келісімі: сервис мәртебесі, бағалар мен рейстердің индикативті сипаты, өтінімді рәсімдеу тәртібі, материалдарға құқықтар және жауапкершілік.",
     "lead": "Осы Пайдаланушы келісімі (бұдан әрі — «Келісім») {site} мекенжайында қолжетімді Lanvek AI сервисін (бұдан әрі — «Сервис») пайдалануды реттейді және "
             "Қазақстан Республикасының Азаматтық кодексіне және Қазақстан Республикасының өзге де заңнамасына сәйкес жасалған.",
     "sections": [
@@ -483,14 +484,14 @@ DOCS["terms"]["kk"] = {
         ("9. Келісімді өзгерту", [
             "Біз Келісімді өзгертуге құқылымыз. Өзекті нұсқасы {site}/terms мекенжайында жарияланады, нұсқа күні беттің жоғарғы жағында көрсетіледі. Өзгерістер жарияланғаннан кейін Сервисті "
             "пайдалануды жалғастыру арқылы сіз жаңа нұсқаны қабылдайсыз.",
-            "Жеке деректерге қатысты сұрақтарды {email} мекенжайына жіберіңіз.",
+            "Сервис жұмысына қатысты сұрақтарды {support}, дербес деректерге қатысты сұрақтарды {email} мекенжайына жіберіңіз.",
         ]),
     ],
 }
 
 DOCS["terms"]["en"] = {
     "title": "Terms of Service",
-    "description": "Terms of Service of Lanvek AI (lanvek.com): the status of the service, the indicative nature of prices and flights, how a request works, rights to materials and liability.",
+    "description": "Terms of Service of Lanvek AI (lanvek-ai.com): the status of the service, the indicative nature of prices and flights, how a request works, rights to materials and liability.",
     "lead": "These Terms of Service (the “Terms”) govern the use of the Lanvek AI service available at {site} (the “Service”) and are drawn up in accordance with the Civil Code of the Republic of "
             "Kazakhstan and other legislation of the Republic of Kazakhstan.",
     "sections": [
@@ -545,7 +546,7 @@ DOCS["terms"]["en"] = {
         ("9. Changes to the Terms", [
             "We may change the Terms. The current edition is published at {site}/terms and its date is shown at the top of the page. By continuing to use the Service after changes are published you "
             "accept the new edition.",
-            "Send questions about personal data to {email}.",
+            "Send questions about the Service to {support} and questions about personal data to {email}.",
         ]),
     ],
 }

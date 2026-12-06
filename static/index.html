@@ -9,43 +9,43 @@
   <meta name="description" content="Lanvek AI selects travel packages from a natural-language request and shows an indicative package price; a manager confirms the final tariff.">
   <meta name="robots" content="index, follow">
   <!-- gsc-verification -->
-  <link rel="canonical" href="https://lanvek.com/">
+  <link rel="canonical" href="https://lanvek-ai.com/">
   <meta property="og:site_name" content="Lanvek AI">
   <meta property="og:title" content="Lanvek AI | Intelligent Travel Package Assistant">
   <meta property="og:description" content="Intelligent tour selection with indicative package pricing. A manager confirms the final tariff at booking.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://lanvek.com/">
-  <meta property="og:image" content="https://lanvek.com/static/hero-resort.jpg">
+  <meta property="og:url" content="https://lanvek-ai.com/">
+  <meta property="og:image" content="https://lanvek-ai.com/static/hero-resort.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Lanvek AI | Intelligent Travel Package Assistant">
   <meta name="twitter:description" content="Intelligent tour selection with indicative package pricing. A manager confirms the final tariff at booking.">
-  <meta name="twitter:image" content="https://lanvek.com/static/hero-resort.jpg">
+  <meta name="twitter:image" content="https://lanvek-ai.com/static/hero-resort.jpg">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@graph": [
       {
         "@type": "TravelAgency",
-        "@id": "https://lanvek.com/#organization",
+        "@id": "https://lanvek-ai.com/#organization",
         "name": "Lanvek AI",
-        "url": "https://lanvek.com/",
-        "logo": "https://lanvek.com/static/apple-touch-icon.png",
-        "image": "https://lanvek.com/static/hero-resort.jpg",
+        "url": "https://lanvek-ai.com/",
+        "logo": "https://lanvek-ai.com/static/apple-touch-icon.png",
+        "image": "https://lanvek-ai.com/static/hero-resort.jpg",
         "description": "AI assistant that selects travel packages from a natural-language request and shows an indicative package price; a manager confirms the final tariff.",
         "areaServed": "KZ",
         "availableLanguage": ["ru", "kk", "en"],
-        "email": "privacy@lanvek.com"
+        "email": "support@lanvek-ai.com"
       },
       {
         "@type": "WebApplication",
-        "@id": "https://lanvek.com/#app",
+        "@id": "https://lanvek-ai.com/#app",
         "name": "Lanvek AI",
-        "url": "https://lanvek.com/",
+        "url": "https://lanvek-ai.com/",
         "applicationCategory": "TravelApplication",
         "operatingSystem": "Any",
         "inLanguage": ["ru", "kk", "en"],
         "browserRequirements": "Requires JavaScript",
-        "publisher": { "@id": "https://lanvek.com/#organization" }
+        "publisher": { "@id": "https://lanvek-ai.com/#organization" }
       }
     ]
   }
@@ -58,7 +58,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20261207-2">
+  <link rel="stylesheet" href="/static/styles.css?v=20261207-5">
 </head>
 
 <body>
@@ -223,6 +223,10 @@
             <small id="booking-comment-hint" class="passport-hint small hidden" data-i18n="booking_comment_hint">Filled in from your chat with the assistant; you can edit it.</small>
           </label>
           <p id="booking-error" class="booking-error hidden" role="alert"></p>
+          <label class="consent" id="booking-consent-row">
+            <input id="booking-consent" name="consent" type="checkbox" required aria-describedby="booking-error">
+            <span data-i18n-html="booking_consent_html">By submitting, I agree to the <a href="/privacy" data-legal="privacy" target="_blank" rel="noopener">Privacy Policy</a> and personal data processing</span>
+          </label>
           <button id="booking-submit" class="primary-cta full" type="submit">
             <span data-i18n="booking_cta">Send request to a manager</span>
           </button>
@@ -292,7 +296,7 @@
   <script src="/static/ios-zoom.js?v=20261205-12"></script>
   <script src="/static/phone.js?v=20261205-12"></script>
   <script src="/static/i18n.js?v=20261205-12"></script>
-  <script src="/static/app.js?v=20261207-2"></script>
+  <script src="/static/app.js?v=20261207-5"></script>
 </body>
 
 </html>

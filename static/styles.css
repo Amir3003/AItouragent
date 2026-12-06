@@ -403,6 +403,12 @@ html, body { overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; 
 .booking-modal form { display: grid; gap: 14px; }
 .booking-modal label { display: grid; gap: 6px; font-size: 0.88rem; font-weight: 600; color: var(--ink-2); }
 .booking-modal input, .booking-modal textarea, .booking-modal select { padding: 13px 15px; border-radius: 12px; border: 1px solid var(--line-strong); background: #fff; color: var(--ink); font-size: 16px; }
+.booking-modal .consent { display: flex; align-items: flex-start; gap: 10px; margin: 2px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: #f8fafc; color: var(--ink-2); font-size: 0.86rem; font-weight: 500; line-height: 1.45; cursor: pointer; }
+.booking-modal .consent input { flex: none; width: 20px; height: 20px; min-width: 20px; margin: 1px 0 0; padding: 0; border: 0; border-radius: 0; background: transparent; accent-color: var(--primary); cursor: pointer; box-shadow: none; }
+.booking-modal .consent input:focus { box-shadow: none; border: 0; }
+.booking-modal .consent input:focus-visible { outline: 3px solid rgba(3, 105, 161, 0.35); outline-offset: 2px; }
+.booking-modal .consent a { color: var(--primary); font-weight: 600; text-underline-offset: 3px; }
+.booking-modal .consent.invalid { border-color: var(--danger); background: #fef2f2; }
 .booking-modal input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.12); }
 .booking-modal input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(3, 105, 161, 0.15); }
 .booking-error { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--danger-soft); color: var(--danger); font-size: 0.88rem; font-weight: 600; }

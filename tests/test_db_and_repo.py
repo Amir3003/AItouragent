@@ -149,7 +149,7 @@ def test_old_brand_is_gone_from_the_repository():
 def test_localstorage_keys_and_domain():
     js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
     html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-    assert "altolite_ai_lang" in js and "altolite_ai_session" in js and "lanvek.com" in html
+    assert "altolite_ai_lang" in js and "altolite_ai_session" in js and "lanvek-ai.com" in html
 
 
 def test_no_overpromising_claims_remain():

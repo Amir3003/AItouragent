@@ -422,7 +422,7 @@ function maybeRevealResultsOnce(pageYAtSend) {
 function renderPrompts() {
   const prompts = state.prompts[state.lang] || [];
   const quick = $('quick-prompts');
-  quick.replaceChildren(...prompts.slice(0, 4).map((text) => {
+  quick.replaceChildren(...prompts.slice(0, 5).map((text) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'prompt-chip';
@@ -960,6 +960,7 @@ function openBooking(h) {
   state.activeHotelId = h.id;
   renderBookingSummary();
   showBookingError('');
+  $('booking-consent-row').classList.remove('invalid');
   $('booking-form-view').classList.remove('hidden');
   $('booking-success').classList.add('hidden');
   $('passport-open').classList.add('hidden');
@@ -1002,6 +1003,11 @@ $('success-close').addEventListener('click', () => Modals.close(bookingModal));
 
 AltolitePhone.attach($('guest-phone'));   // +7 (7XX) XXX-XX-XX; 7083252520 / 87083252520 / +77083252520 all become the same number
 
+$('booking-consent').addEventListener('change', () => {
+  $('booking-consent-row').classList.remove('invalid');
+  if ($('booking-consent').checked && bookingError.textContent === t('booking_consent_required')) showBookingError('');
+});
+
 bookingForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const h = findHotel(state.activeHotelId);
@@ -1014,6 +1020,13 @@ bookingForm.addEventListener('submit', async (e) => {
     $('guest-phone').setAttribute('aria-invalid', 'true');
     showBookingError(t('booking_invalid_phone'));
     $('guest-phone').focus({ preventScroll: true });
+    return;
+  }
+  if (!$('booking-consent').checked) {                    // the consent to the Privacy Policy is mandatory (/privacy opens in a new tab)
+    $('booking-consent-row').classList.add('invalid');
+    showBookingError(t('booking_consent_required'));
+    $('booking-consent-row').scrollIntoView({ block: 'center', behavior: 'smooth' });   // clear of the sticky submit button on phones
+    $('booking-consent').focus({ preventScroll: true });
     return;
   }
   showBookingError('');

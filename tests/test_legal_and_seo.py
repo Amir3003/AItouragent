@@ -18,9 +18,9 @@ JS = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
 EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿⭐⬆⬇]")
 
 KEY_PHRASES = {
-    ("privacy", "ru"): ["персональных данных", "94-V", "privacy@lanvek.com"],
-    ("privacy", "kk"): ["деректер", "94-V", "privacy@lanvek.com"],
-    ("privacy", "en"): ["personal data", "94-V", "privacy@lanvek.com"],
+    ("privacy", "ru"): ["персональных данных", "94-V", "privacy@lanvek-ai.com"],
+    ("privacy", "kk"): ["деректер", "94-V", "privacy@lanvek-ai.com"],
+    ("privacy", "en"): ["personal data", "94-V", "privacy@lanvek-ai.com"],
     ("terms", "ru"): ["395", "Гражданск", "не является публичной офертой"],
     ("terms", "kk"): ["395", "Азаматтық", "оферта"],
     ("terms", "en"): ["395", "Civil Code", "public offer"],
@@ -36,12 +36,12 @@ def test_legal_pages_are_served_in_every_language(client, kind, lang):
     assert f'<html lang="{lang}">' in html
     for phrase in KEY_PHRASES[(kind, lang)]:
         assert phrase in html, phrase
-    assert "https://lanvek.com" in html and "{site}" not in html and "{email}" not in html
+    assert "https://lanvek-ai.com" in html and "{site}" not in html and "{email}" not in html
     assert not EMOJI.search(html)
     assert 'name="robots" content="index, follow"' in html
     # language switcher, back button, links to the sibling document and a canonical URL
     assert len(re.findall(r'class="lp-lang[ "]', html)) == 3 and 'data-home' in html and f'/{"terms" if kind == "privacy" else "privacy"}?lang={lang}' in html
-    expected = f"https://lanvek.com/{kind}" + ("" if lang == "ru" else f"?lang={lang}")
+    expected = f"https://lanvek-ai.com/{kind}" + ("" if lang == "ru" else f"?lang={lang}")
     assert f'<link rel="canonical" href="{expected}">' in html
     for code in ("ru", "kk", "en", "x-default"):
         assert f'hreflang="{code}"' in html
@@ -76,7 +76,7 @@ def test_robots_txt(client):
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
     lines = r.text.splitlines()
     for line in ("User-agent: *", "Allow: /", "Allow: /privacy", "Allow: /terms", "Disallow: /admin", "Disallow: /api/",
-                 "Sitemap: https://lanvek.com/sitemap.xml"):
+                 "Sitemap: https://lanvek-ai.com/sitemap.xml"):
         assert line in lines, line
     assert client.head("/robots.txt").status_code == 200
 
@@ -87,11 +87,11 @@ def test_sitemap_is_valid_xml_with_all_public_pages(client):
     ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
     root = ET.fromstring(r.content)
     urls = {u.find("s:loc", ns).text: u for u in root.findall("s:url", ns)}
-    assert set(urls) == {"https://lanvek.com/", "https://lanvek.com/privacy", "https://lanvek.com/terms"}
+    assert set(urls) == {"https://lanvek-ai.com/", "https://lanvek-ai.com/privacy", "https://lanvek-ai.com/terms"}
     for u in urls.values():
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", u.find("s:lastmod", ns).text)
         assert u.find("s:changefreq", ns).text and 0 < float(u.find("s:priority", ns).text) <= 1
-    assert urls["https://lanvek.com/"].find("s:priority", ns).text == "1.0"
+    assert urls["https://lanvek-ai.com/"].find("s:priority", ns).text == "1.0"
 
 
 def test_base_url_setting_drives_canonical_robots_sitemap(client_factory):
@@ -99,7 +99,7 @@ def test_base_url_setting_drives_canonical_robots_sitemap(client_factory):
     assert "Sitemap: https://staging.example.com/sitemap.xml" in c.get("/robots.txt").text
     assert "<loc>https://staging.example.com/</loc>" in c.get("/sitemap.xml").text
     home = c.get("/").text
-    assert '<link rel="canonical" href="https://staging.example.com/">' in home and "https://lanvek.com" not in home
+    assert '<link rel="canonical" href="https://staging.example.com/">' in home and "https://lanvek-ai.com" not in home
     assert 'href="https://staging.example.com/privacy?lang=en"' in c.get("/privacy?lang=en").text
 
 
@@ -121,8 +121,8 @@ def test_home_head_has_canonical_open_graph_and_json_ld(client):
     import json
     html = client.get("/").text
     head = html[html.index("<head>"):html.index("</head>")]
-    assert '<link rel="canonical" href="https://lanvek.com/">' in head
-    assert 'property="og:url" content="https://lanvek.com/"' in head and 'property="og:image"' in head
+    assert '<link rel="canonical" href="https://lanvek-ai.com/">' in head
+    assert 'property="og:url" content="https://lanvek-ai.com/"' in head and 'property="og:image"' in head
     assert 'name="description"' in head and 'property="og:title"' in head and "altolite" not in head.lower()
     m = re.search(r'<script type="application/ld\+json">(.*?)</script>', head, re.S)
     data = json.loads(m.group(1))
@@ -155,4 +155,23 @@ def test_background_fades_into_the_page_colour_before_the_footer():
 def test_legal_assets_are_light_and_scrollbar_free():
     css = (ROOT / "static" / "legal.css").read_text(encoding="utf-8")
     assert "color-scheme: only light" in css and "scrollbar-width: none" in css and not EMOJI.search(css)
-    assert "<select" not in site_pages.render_legal_page("privacy", "ru", "https://lanvek.com")
+    assert "<select" not in site_pages.render_legal_page("privacy", "ru", "https://lanvek-ai.com")
+
+
+def test_new_domain_and_mailboxes_everywhere():
+    for path in ("config.py", "legal_content.py", "site_pages.py", "static/index.html"):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        assert "lanvek.com" not in text.replace("lanvek-ai.com", ""), path
+    assert "https://lanvek-ai.com" in (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    assert lc.PRIVACY_EMAIL == "privacy@lanvek-ai.com" and lc.SUPPORT_EMAIL == "support@lanvek-ai.com"
+    from config import Settings
+    assert Settings(_env_file=None).base_url == "https://lanvek-ai.com"
+
+
+@pytest.mark.parametrize("lang", ["ru", "kk", "en"])
+def test_terms_show_the_support_mailbox_and_privacy_shows_the_privacy_one(client, lang):
+    terms = client.get(f"/terms?lang={lang}").text
+    privacy = client.get(f"/privacy?lang={lang}").text
+    assert "mailto:support@lanvek-ai.com" in terms and "mailto:privacy@lanvek-ai.com" in terms
+    assert "mailto:privacy@lanvek-ai.com" in privacy and "support@lanvek-ai.com" not in privacy
+    assert "{support}" not in terms and "lanvek.com" not in terms.replace("lanvek-ai.com", "")

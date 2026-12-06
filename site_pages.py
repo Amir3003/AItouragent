@@ -12,7 +12,7 @@ from urllib.parse import quote
 import legal_content as lc
 
 ASSET_VERSION = "20261207-1"          # cache-busting query of /static/legal.css and /static/legal.js
-CANONICAL_HOST = "https://lanvek.com"  # the literal in static/index.html that BASE_URL replaces
+CANONICAL_HOST = "https://lanvek-ai.com"  # the literal in static/index.html that BASE_URL replaces
 GSC_MARKER = "<!-- gsc-verification -->"
 ROBOTS_DISALLOW = ("/admin", "/api/")
 
@@ -37,7 +37,7 @@ def render_index(html: str, base_url: str, verification: str = "") -> str:
 
 # ── legal pages ──────────────────────────────────────────────────────────────
 def _fill(text: str, base: str) -> str:
-    return escape(text.replace("{site}", base).replace("{email}", lc.PRIVACY_EMAIL))
+    return escape(text.replace("{site}", base).replace("{email}", lc.PRIVACY_EMAIL).replace("{support}", lc.SUPPORT_EMAIL))
 
 
 def _blocks(blocks: list, base: str) -> str:
@@ -65,6 +65,8 @@ def render_legal_page(kind: str, lang: str, base_url: str) -> str:
         f'{current if code == lang else ""}>{code.upper()}</a>'
         for code in lc.LANGS
     )
+    mail = lambda addr: f'<a href="mailto:{addr}">{addr}</a>'  # noqa: E731
+    contact_links = mail(lc.PRIVACY_EMAIL) if kind == "privacy" else f"{mail(lc.SUPPORT_EMAIL)} · {mail(lc.PRIVACY_EMAIL)}"
     sections = "\n".join(
         f'<section class="lp-section" id="s{i}"><h2>{escape(heading)}</h2>\n{_blocks(blocks, base_url)}\n</section>'
         for i, (heading, blocks) in enumerate(doc["sections"], start=1)
@@ -111,7 +113,7 @@ def render_legal_page(kind: str, lang: str, base_url: str) -> str:
       <p class="lp-updated">{escape(ui['updated'])} {escape(lc.format_date(lc.UPDATED, lang))}</p>
       <p class="lp-lead">{_fill(doc['lead'], base_url)}</p>
 {sections}
-      <p class="lp-contact">{escape(ui['contact'])}: <a href="mailto:{lc.PRIVACY_EMAIL}">{lc.PRIVACY_EMAIL}</a></p>
+      <p class="lp-contact">{escape(ui['contact'])}: {contact_links}</p>
     </article>
     <nav class="lp-other" aria-label="{escape(ui['doc_nav'], quote=True)}">
       <a href="/{other_kind}?lang={lang}" data-legal="{other_kind}">{escape(ui['other'][kind])}</a>

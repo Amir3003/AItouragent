@@ -289,27 +289,31 @@ def country_list(lang: str) -> str:
     return ", ".join(COUNTRY_NAMES[lang][c] for c in SUPPORTED_COUNTRIES)
 
 
+EXAMPLE_PROMPTS: dict[str, list[str]] = {
+    "ru": [
+        "Сбежать к тёплому морю в мае без визы, вдвоём из Алматы до 1,8 млн ₸",
+        "Мальдивы или Бали для романтики вдвоём — что лучше выбрать?",
+        "Италия на неделю в августе: море, красивая архитектура и вкусная еда",
+        "Семейный отпуск в Турцию в июне с ребёнком 5 лет, All Inclusive",
+        "Хочу на Фукуок в ноябре на 10 ночей из Астаны, спокойный пляж",
+    ],
+    "kk": [
+        "Мамырда визасыз жылы теңізге екеуміз ұшқымыз келеді, бюджет 1,8 млн ₸",
+        "Мальдив немесе Бали — бал айына қайсысы жақсы?",
+        "Тамызда Италияға 7 түнге: теңіз бен әдемі қалаларды аралау",
+        "Маусымда 5 жасар баламен Түркияға All Inclusive демалыс",
+        "Қарашада Астанадан Фукуокқа 10 түнге тыныш жағажайға тур",
+    ],
+    "en": [
+        "Warm visa-free beach escape in May for two from Almaty, under $3,500",
+        "Maldives or Bali for a honeymoon — which resort fits better?",
+        "A week in Italy in August: sunny coast, great food and history",
+        "Family getaway to Turkey in June with a 5-year-old, All Inclusive",
+        "10 nights in Phu Quoc in November from Astana, quiet beach vibe",
+    ],
+}
+
+
 def seasonal_prompts(lang: str, today: date) -> list[str]:
-    """Quick-start suggestions that always point to upcoming dates."""
-    d1, d2, d3, d4 = (today + timedelta(days=n) for n in (35, 70, 105, 140))
-    L = lambda d: date_label(lang, d)  # noqa: E731
-    if lang == "ru":
-        return [
-            f"Соло-поездка в Дубай из Астаны с {L(d1)} на 5 ночей, бюджет $2 500",
-            f"Семейный отдых в Анталье из Астаны с {L(d2)} на 7 ночей: 2 взрослых, 1 ребёнок (6 лет), бюджет $3 500",
-            f"Отдых на Пхукете из Алматы с {L(d3)} на 8 ночей: 2 взрослых, бюджет 2 500 000 ₸",
-            f"Мальдивы из Алматы с {L(d4)} на 7 ночей, 2 взрослых, всё включено, бюджет $7 000",
-        ]
-    if lang == "kk":
-        return [
-            f"Астанадан Дубайға {L(d1)} бастап 5 түнге, 1 ересек, бюджет $2 500",
-            f"Астанадан Анталияға {L(d2)} бастап 7 түнге: 2 ересек, 1 бала (6 жас), бюджет $3 500",
-            f"Алматыдан Пхукетке {L(d3)} бастап 8 түнге: 2 ересек, бюджет 2 500 000 ₸",
-            f"Алматыдан Мальдивке {L(d4)} бастап 7 түнге, 2 ересек, бюджет $7 000",
-        ]
-    return [
-        f"Solo trip to Dubai from Astana departing {L(d1)} for 5 nights, 1 adult, $2,500 budget",
-        f"Family holiday in Antalya from Astana departing {L(d2)} for 7 nights: 2 adults, 1 child (age 6), $3,500 budget",
-        f"Phuket vacation from Almaty departing {L(d3)} for 8 nights: 2 adults, 2,500,000 KZT budget",
-        f"Maldives from Almaty departing {L(d4)} for 7 nights, 2 adults, all inclusive, $7,000 budget",
-    ]
+    """Clickable example requests: atmospheric scenarios (mood, visa-free, resort comparison, family AI, Europe)."""
+    return list(EXAMPLE_PROMPTS.get(lang, EXAMPLE_PROMPTS["en"]))
