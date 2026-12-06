@@ -200,8 +200,10 @@ class RouteAndBudgetOptimizerAgent:
             hotel = (pe.apply_live_hotel_rate(catalog_hotel, live.price_total_kzt, c.nights, stars=live.stars, rating=live.rating)
                      if live else catalog_hotel)
             plan: MealPlan = c.meal_plan or hotel.base_meal
+            # the guest's date moves to the nearest day the route really flies (Rome: Tue / Thu / Sat)
+            depart = pe.nearest_flight_date(c.check_in, c.origin, hotel.country, hotel.airport_code or None, today)
             quote = pe.price_package(
-                hotel, origin=c.origin, check_in=c.check_in, nights=c.nights, adults=c.adults,
+                hotel, origin=c.origin, check_in=depart, nights=c.nights, adults=c.adults,
                 children_ages=ages, meal_plan=plan, room_id=None, kzt_per_usd=self.kzt_per_usd,
                 fare_per_adult_kzt=fare if self._on_main_route(hotel) else None,
             )
@@ -351,12 +353,12 @@ class RouteAndBudgetOptimizerAgent:
                     fares.best, origin=c.origin, country=hotel.country, adults=c.adults, children_ages=ages,
                     kzt_per_usd=self.kzt_per_usd, airport=hotel.airport_code or None).model_dump())
             else:
-                flight = pe.build_flight(c.origin, hotel.country, c.check_in, check_out, c.adults, ages, self.kzt_per_usd,
+                flight = pe.build_flight(c.origin, hotel.country, quote.check_in, check_out, c.adults, ages, self.kzt_per_usd,
                                          airport=hotel.airport_code or None)
             rooms: list[RoomQuote] = []
             for room in hotel.rooms:
                 rq = pe.price_package(
-                    hotel, origin=c.origin, check_in=c.check_in, nights=c.nights, adults=c.adults,
+                    hotel, origin=c.origin, check_in=quote.check_in, nights=c.nights, adults=c.adults,
                     children_ages=ages, meal_plan=quote.meal_plan, room_id=room.id, kzt_per_usd=self.kzt_per_usd,
                     fare_per_adult_kzt=fare if self._on_main_route(hotel) else None,
                 )
@@ -400,6 +402,7 @@ class RouteAndBudgetOptimizerAgent:
                 base_meal=hotel.base_meal,
                 meal_totals=pe.meal_totals(hotel, quote),
                 flight=flight,
+                date_adjusted_from=c.check_in if quote.check_in != c.check_in else None,
                 flexible_dates=pe.flexible_dates(
                     hotel, quote, origin=c.origin, kzt_per_usd=self.kzt_per_usd, today=today,
                     selected_fare=fare, fare_by_date=fares.by_date if fares else None,

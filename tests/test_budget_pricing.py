@@ -100,8 +100,8 @@ def test_reprice_matches_card_prices(client):
     other_meal = "UAI" if card["meal_plan"] != "UAI" else "RO"
     changed = client.post("/api/v1/reprice", json={**body, "meal_plan": other_meal}).json()
     assert changed["price"]["total_price_kzt"] == card["meal_totals"][other_meal]
-    shifted = (future() + timedelta(days=1)).isoformat()
     flex = {f["check_in"]: f for f in card["flexible_dates"]}
+    shifted = next(f["check_in"] for f in card["flexible_dates"] if not f["is_selected"])     # a real departure day of the route
     moved = client.post("/api/v1/reprice", json={**body, "check_in": shifted}).json()
     assert moved["price"]["total_price_kzt"] == flex[shifted]["total_price_kzt"]
 

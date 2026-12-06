@@ -268,6 +268,52 @@ def _duration(minutes: int) -> str:
     return f"{minutes // 60}h {minutes % 60:02d}m"
 
 
+# ── flight schedule: the weekdays a route flies (data lives in providers/airports.py) ─────────────────────────────────────
+def flight_weekdays(origin: str, country: str, airport: Optional[str] = None) -> tuple[int, ...]:
+    """Weekdays (Mon=0) the route origin -> destination airport flies. Regional origins are shifted by a day or two."""
+    from providers.airports import DEFAULT_FLIGHT_WEEKDAYS, FLIGHT_WEEKDAYS, ORIGIN_DAY_SHIFT   # lazy: providers imports this module
+    iata = _route(origin, country, airport)[1]
+    shift = ORIGIN_DAY_SHIFT.get(origin, 0)
+    return tuple(sorted((d + shift) % 7 for d in FLIGHT_WEEKDAYS.get(iata, DEFAULT_FLIGHT_WEEKDAYS)))
+
+
+def is_flight_day(day: date, origin: str, country: str, airport: Optional[str] = None) -> bool:
+    return day.weekday() in flight_weekdays(origin, country, airport)
+
+
+def nearest_flight_date(requested: date, origin: str, country: str, airport: Optional[str] = None,
+                        today: Optional[date] = None) -> date:
+    """The requested day when the route flies on it, otherwise the nearest departure (a tie goes to the later day).
+    A day before `today` is never offered."""
+    days = flight_weekdays(origin, country, airport)
+    floor = today or date.min
+    for step in range(0, 8):
+        for cand in (requested + timedelta(days=step), requested - timedelta(days=step)):
+            if cand.weekday() in days and cand >= floor:
+                return cand
+    return requested
+
+
+def flight_dates_around(selected: date, origin: str, country: str, airport: Optional[str] = None,
+                        today: Optional[date] = None, count: int = 7) -> list[date]:
+    """`count` real departure days around `selected` (3 before and 3 after when possible, never earlier than `today`).
+    A selected day the route does not fly stays in the list, so the card still shows what the guest picked."""
+    days = flight_weekdays(origin, country, airport)
+    floor = today or date.min
+    pool = {selected + timedelta(days=d) for d in range(-56, 57)
+            if (selected + timedelta(days=d)).weekday() in days and selected + timedelta(days=d) >= floor}
+    pool.add(selected)
+    ordered = sorted(pool)
+    idx = ordered.index(selected)
+    start = max(0, min(idx - count // 2, len(ordered) - count))
+    return ordered[start:start + count]
+
+
+def _day_seed(origin: str, iata: str, day: date, variant: int, leg: str) -> int:
+    """Stable per-weekday seed: the same route flies a different time / number / carrier on different weekdays."""
+    return zlib.crc32(f"{origin}|{iata}|{leg}|{day.weekday()}|{variant}".encode())
+
+
 def build_flight(
     origin: str,
     country: str,
@@ -293,9 +339,16 @@ def build_flight(
         if origin == "Astana" and country in ("Turkey", "UAE"):
             airline, code, aircraft = "SCAT Airlines", "DV", "Boeing 737-800"
 
-    seed = zlib.crc32(f"{origin}|{country}".encode()) + variant
-    dep_t = OUTBOUND_SLOTS[seed % len(OUTBOUND_SLOTS)]
-    ret_t = INBOUND_SLOTS[seed % len(INBOUND_SLOTS)]
+    # the schedule differs by weekday: departure / arrival times, flight number, carrier and the layover length
+    from providers.airports import ALT_CARRIERS   # lazy: providers imports this module
+    seed = _day_seed(origin, iata, depart, variant, "out")
+    if variant == 0 and ALT_CARRIERS.get(iata) and seed % 3 == 0:
+        airline, code, aircraft = ALT_CARRIERS[iata][(seed >> 4) % len(ALT_CARRIERS[iata])]
+    stops = ROUTE_STOPS.get(iata, 0)
+    minutes += ((seed >> 8) % 5 - 2) * (25 if stops else 10)        # layover / routing differs from day to day
+    minutes = max(60, minutes)
+    dep_t = OUTBOUND_SLOTS[(seed >> 12) % len(OUTBOUND_SLOTS)]
+    ret_t = INBOUND_SLOTS[_day_seed(origin, iata, ret, variant, "back") % len(INBOUND_SLOTS)]
     shift = (tz - ORIGIN_TZ_HOURS) * 60
     price = flight_cost(origin, country, adults, ages, depart, fare_mult, airport=airport)
     number = 300 + seed % 600
@@ -316,7 +369,7 @@ def build_flight(
         return_departure_time=ret_t,
         return_arrival_time=_clock(_to_minutes(ret_t) + minutes - shift),
         duration=_duration(minutes),
-        stops=ROUTE_STOPS.get(iata, 0),
+        stops=stops,
         cabin_class=cabin,
         baggage=BAGGAGE,
         aircraft=aircraft,
@@ -422,21 +475,22 @@ def flexible_dates(
     selected_fare: Optional[int] = None,
     fare_by_date: Optional[dict[date, int]] = None,
 ) -> list[FlexDate]:
-    """±`spread` days around the selected check-in, priced by the same engine.
+    """Up to 2*`spread`+1 nearest REAL departure days of the route around the selected one, priced by the same engine.
 
-    With live data, `fare_by_date` holds the real per-adult fare of a neighbouring date; a date the provider
-    did not return is derived from the selected fare with the weekday curve, so the deltas stay consistent."""
+    The days come from the route's schedule (see `flight_weekdays`), so a route that flies Tue/Thu/Sat offers those
+    days and never a run of consecutive dates. With live data, `fare_by_date` holds the real per-adult fare of a
+    neighbouring date; a date the provider did not return is derived from the selected fare with the weekday curve,
+    so the deltas stay consistent."""
     out: list[FlexDate] = []
-    for offset in range(-spread, spread + 1):
-        start = selected.check_in + timedelta(days=offset)
-        if start < today:
-            continue
+    airport = hotel.airport_code or None
+    for start in flight_dates_around(selected.check_in, origin, hotel.country, airport, today, count=2 * spread + 1):
+        is_selected = start == selected.check_in
         fare: Optional[int] = None
-        if selected_fare is not None and offset != 0:
+        if selected_fare is not None and not is_selected:
             fare = (fare_by_date or {}).get(start)
             if fare is None:
                 fare = round(selected_fare * WEEKDAY_FACTOR[start.weekday()] / WEEKDAY_FACTOR[selected.check_in.weekday()])
-        quote = selected if offset == 0 else price_package(
+        quote = selected if is_selected else price_package(
             hotel,
             origin=origin,
             check_in=start,
@@ -451,10 +505,10 @@ def flexible_dates(
         out.append(FlexDate(
             check_in=start,
             check_out=quote.check_out,
-            offset_days=offset,
+            offset_days=(start - selected.check_in).days,
             total_price_kzt=quote.total_price_kzt,
             total_price_usd=quote.total_price_usd,
             delta_kzt=quote.total_price_kzt - selected.total_price_kzt,
-            is_selected=(offset == 0),
+            is_selected=is_selected,
         ))
     return out

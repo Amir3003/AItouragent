@@ -280,6 +280,7 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
   border: 1px solid var(--line-strong); background: #fff; color: var(--ink); border-radius: 12px; padding: 8px 12px; text-align: center; line-height: 1.25;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
+.cfd-note { color: var(--muted); font-size: 0.78rem; }
 .flex-date-pill strong { display: block; font-size: 0.82rem; }
 .flex-date-pill span { display: block; color: var(--muted); font-size: 0.76rem; }
 .flex-date-pill:hover, .meal-btn:hover { border-color: #7dd3fc; background: var(--primary-soft); }
@@ -491,21 +492,31 @@ body.modal-open { overflow: hidden; overscroll-behavior: none; }
 .reply-list li::before { content: ""; position: absolute; left: 2px; top: 0.62em; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
 .reply-list strong { color: var(--ink); font-weight: 700; }
 
-/* Country backdrop of the results: ONE full-width canvas (100% of the viewport, left / centre / right, no side strips) behind the top half of
-   #results-section, from the "Tailored packages" heading to about the middle of the card grid. Two layers cross-fade (0.45s) when the country changes;
-   "New itinerary" hides it. The veil keeps the cards readable and the canvas dissolves into the page colour #F8FAFC. */
-.results-band { position: relative; isolation: isolate; background: #f8fafc; }
-.country-bg { position: absolute; top: 0; left: 0; width: 100%; height: min(50%, 1300px); z-index: -1; pointer-events: none; overflow: hidden; }
+/* Country backdrop of the results: ONE full-width (100vw, no side strips) canvas that stays FIXED while the cards scroll over it. The band clips it
+   (clip-path), so it never paints over the hero or the chat; it sits below the content (z-index -1 inside the isolated band). An IntersectionObserver
+   fades it in (0.45s) once #results-section is on screen. Two layers cross-fade when the country changes; "New itinerary" hides it. The veil
+   dissolves the photo into the page colour #F8FAFC at the top and at the bottom of the screen; ::after does the same at the band's own edges. */
+.results-band { position: relative; isolation: isolate; background: #f8fafc; clip-path: inset(0); }
+.country-bg {
+  position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none;
+  opacity: 0; transition: opacity 0.45s ease;
+}
+.country-bg.in-view { opacity: 1; }
 .cb {
   position: absolute; inset: 0; opacity: 0; transition: opacity 0.45s ease; will-change: opacity;
   background:
-    linear-gradient(to bottom, rgba(248, 250, 252, 0.55) 0%, rgba(248, 250, 252, 0.78) 60%, #F8FAFC 100%),
+    linear-gradient(to bottom, #F8FAFC 0%, rgba(248, 250, 252, 0.72) 22%, rgba(248, 250, 252, 0.62) 50%, rgba(248, 250, 252, 0.72) 78%, #F8FAFC 100%),
     var(--cb-image, none) center / cover no-repeat;
 }
 .cb.on { opacity: 1; }
 .cb.top { z-index: 1; }
-@media (max-width: 640px) { .country-bg { height: min(50%, 1000px); } }
-@media (prefers-reduced-motion: reduce) { .cb { transition: none; } }
+.results-band::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(to bottom, #F8FAFC 0%, rgba(248, 250, 252, 0) 100%) top / 100% 240px no-repeat,
+    linear-gradient(to top, #F8FAFC 0%, rgba(248, 250, 252, 0) 100%) bottom / 100% 240px no-repeat;
+}
+@media (prefers-reduced-motion: reduce) { .country-bg, .cb { transition: none; } }
 
 /* Live hotel rate: badge under the flight line + a secondary external link (the primary CTA stays "request") */
 .hotel-rate-line { display: flex; margin: -4px 0 12px; }

@@ -205,7 +205,7 @@ def test_backdrop_loads_images_safely_and_crossfades():
     assert "transition: opacity 0.45s ease" in css[css.index(".cb {"):css.index(".cb.on")]
 
 
-def test_the_country_photo_is_a_full_width_canvas_inside_the_results_band_and_the_hero_stays_static():
+def test_the_country_photo_is_a_fixed_full_width_canvas_behind_the_cards_and_the_hero_stays_static():
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
@@ -215,18 +215,39 @@ def test_the_country_photo_is_a_full_width_canvas_inside_the_results_band_and_th
     assert 'class="cb"' in html and html.count('class="cb"') == 2
     hero_html = html[html.index('<section class="hero-section">'):html.index('id="ai-chat-section"')]
     assert "country" not in hero_html and "cb" not in hero_html
+    # FIXED to the viewport: 100vw x 100vh, never scrolls with the cards, below the content, hidden until the observer shows it
     box = css[css.index(".country-bg {"):css.index("}", css.index(".country-bg {"))]
-    assert "top: 0" in box and "left: 0" in box and "width: 100%" in box and "min(50%, 1300px)" in box and "z-index: -1" in box and "pointer-events: none" in box
-    assert ".results-band { position: relative; isolation: isolate; background: #f8fafc; }" in css
+    for needle in ("position: fixed", "inset: 0", "width: 100vw", "height: 100vh", "z-index: -1", "pointer-events: none", "opacity: 0",
+                   "transition: opacity 0.45s ease"):
+        assert needle in box, needle
+    assert ".country-bg.in-view { opacity: 1; }" in css
+    # the band clips the fixed canvas (it must not paint over the hero or the chat) and isolates the stacking context
+    band_rule = css[css.index(".results-band {"):css.index("}", css.index(".results-band {"))]
+    assert "isolation: isolate" in band_rule and "clip-path: inset(0)" in band_rule and "background: #f8fafc" in band_rule
     layer = css[css.index(".cb {"):css.index("}", css.index(".cb {"))]
-    assert "rgba(248, 250, 252, 0.55) 0%, rgba(248, 250, 252, 0.78) 60%, #F8FAFC 100%" in layer
+    assert ("linear-gradient(to bottom, #F8FAFC 0%, rgba(248, 250, 252, 0.72) 22%, rgba(248, 250, 252, 0.62) 50%, "
+            "rgba(248, 250, 252, 0.72) 78%, #F8FAFC 100%)") in layer
     assert "--cb-image" in layer
-    # the hero never changes with the country: the script only touches #country-bg
-    func = js[js.index("function showBackdrop"):js.index("function renderEmpty")]
+    # the band's own edges dissolve into the page colour as well
+    edge = css[css.index(".results-band::after {"):css.index("}", css.index(".results-band::after {"))]
+    assert "#F8FAFC 0%, rgba(248, 250, 252, 0) 100%" in edge and "z-index: -1" in edge
+    # the IntersectionObserver on #results-section drives the visibility; the hero is never touched
+    assert "initBackdropVisibility();" in js
+    vis = js[js.index("function initBackdropVisibility"):js.index("function renderEmpty")]
+    assert "IntersectionObserver" in vis and ".observe($('results-section'))" in vis and "'in-view'" in vis
+    assert "hero" not in vis.lower()
+    func = js[js.index("function showBackdrop"):js.index("function setCountryBackdrop")]
     assert "#country-bg .cb" in func and "hero" not in func.lower() and "country-top" not in func
     # the old top backdrop and side strips are gone
     for gone in ("country-top", ".ct ", "country-side", ".cs-left", "--ct-image", "--country-image", "top-stage"):
         assert gone not in css and gone not in js and gone not in html
+
+
+def test_claude_md_records_the_architecture_invariants():
+    text = (STATIC.parent / "CLAUDE.md").read_text(encoding="utf-8")
+    for needle in ("hero-resort.jpg", "position: fixed", "#F8FAFC", "only light", "Co-Authored-By", "srv-dc8jiguq1p3s738asg50",
+                   "20 стран", "110 отелей", "64"):
+        assert needle in text, needle
 
 
 # ── collapsible example requests ─────────────────────────────────────────────

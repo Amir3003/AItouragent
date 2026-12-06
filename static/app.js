@@ -65,6 +65,15 @@ const fmtNum = new Intl.NumberFormat('en-US');
 const kzt = (n) => `${fmtNum.format(Math.round(n)).replace(/,/g, ' ')} ₸`;
 const usd = (n) => `$${fmtNum.format(Math.round(n))}`;
 const shortDate = (iso) => { const p = String(iso || '').split('-'); return p.length === 3 ? `${p[2]}.${p[1]}` : String(iso || ''); };
+const WEEKDAY_SHORT = {
+  ru: ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'], en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  kk: ['Жс', 'Дс', 'Сс', 'Ср', 'Бс', 'Жм', 'Сн'],
+};
+const weekdayShort = (iso) => {
+  const p = String(iso || '').split('-').map(Number);
+  if (p.length !== 3 || p.some(Number.isNaN)) return '';
+  return (WEEKDAY_SHORT[state.lang] || WEEKDAY_SHORT.ru)[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()];
+};
 const fmtDuration = (d) => {
   const m = /^(\d+)h (\d+)m$/.exec(d || '');
   if (!m || state.lang === 'en') return d || '';
@@ -534,10 +543,11 @@ if (heroCta) {
 // ── results ──────────────────────────────────────────────────────────────────
 const resultsEl = $('results');
 
-// ── country backdrop of the results: one full-width canvas behind the top half of #results-section (never in the hero) ──────
+// ── country backdrop of the results: one full-width FIXED canvas behind the cards (never in the hero) ──────
 // Real landscape photos are served locally (static/countries/<slug>.jpg); the vector landscape (.svg) is the offline fallback.
 // An image is applied only after it loaded, so a failure never shows a broken box. Two stacked layers cross-fade (0.45s) when the country changes;
-// "New itinerary" (no country) fades the canvas out.
+// "New itinerary" (no country) fades the canvas out. It stays fixed while the cards scroll over it; an IntersectionObserver on #results-section
+// fades the whole canvas in only once the results are on screen (and out again at the hero / the chat).
 const COUNTRY_SLUGS = {
   Turkey: 'turkey', Egypt: 'egypt', UAE: 'uae', Thailand: 'thailand', Maldives: 'maldives', Vietnam: 'vietnam',
   Georgia: 'georgia', 'Sri Lanka': 'sri-lanka', Indonesia: 'indonesia', Spain: 'spain',
@@ -585,6 +595,14 @@ function setCountryBackdrop(country) {
   }, () => { if (backdropCountry === slug) showBackdrop(null); });
 }
 
+function initBackdropVisibility() {
+  const bg = $('country-bg');
+  if (!bg) return;
+  if (!('IntersectionObserver' in window)) { bg.classList.add('in-view'); return; }
+  new IntersectionObserver(([entry]) => bg.classList.toggle('in-view', entry.isIntersecting), { rootMargin: '0px 0px -12% 0px' })
+    .observe($('results-section'));
+}
+
 function renderEmpty(status) {
   setCountryBackdrop(null);
   const sub = status === 'budget' ? t('empty_budget') : status === 'incomplete' ? t('empty_incomplete') : t('empty_sub');
@@ -617,9 +635,16 @@ function flexPills(h, scope) {
   return (h.flexible_dates || []).map((fd) => `
     <button type="button" class="flex-date-pill${fd.is_selected ? ' active' : ''}" data-action="flex" data-scope="${scope}"
       data-hotel-id="${esc(h.id)}" data-check-in="${esc(fd.check_in)}">
-      <strong>${esc(shortDate(fd.check_in))}${fd.is_selected ? ` (${esc(t('selected'))})` : ''}</strong>
+      <strong>${esc(shortDate(fd.check_in))} (${esc(weekdayShort(fd.check_in))}${fd.is_selected ? ` · ${esc(t('selected'))}` : ''})</strong>
       <span>${esc(kzt(fd.total_price_kzt))}</span>
     </button>`).join('');
+}
+
+// the guest asked for a day the route does not fly: say which departure the card shows instead
+function dateNote(h) {
+  if (!h.date_adjusted_from) return '';
+  const day = (iso) => `${shortDate(iso)} (${weekdayShort(iso)})`;
+  return `<small class="cfd-note">${esc(t('date_adjusted', day(h.date_adjusted_from), day(h.check_in)))}</small>`;
 }
 
 function cardHtml(h, index) {
@@ -640,13 +665,14 @@ function cardHtml(h, index) {
       </div>
       <div class="hotel-flight-line">
         <span class="hfc-code">${esc(f.airline_code)}</span>
-        <span class="hfl-text"><b>${esc(f.departure_airport)}</b> – <b>${esc(f.arrival_airport)}</b> · ${esc(flightStops(f))}${f.duration ? ` · ${esc(fmtDuration(f.duration))}` : ''}</span>
+        <span class="hfl-text"><b>${esc(f.departure_airport)}</b> ${esc(f.departure_time)} – <b>${esc(f.arrival_airport)}</b> ${esc(f.arrival_time)} · ${esc(flightStops(f))}${f.duration ? ` · ${esc(fmtDuration(f.duration))}` : ''}</span>
         ${isLiveFlight(f) ? `<span class="hfc-badge hfc-badge-live">${esc(flightBadge(f))}</span>` : ''}
       </div>
       ${isLiveHotel(h) ? `<div class="hotel-rate-line"><span class="hfc-badge hfc-badge-live">${esc(hotelBadge(h))}</span></div>` : ''}
       <div class="card-flex-dates">
         <span class="cfd-label">${esc(t('flex_dates_label'))}</span>
         <div class="cfd-pills">${flexPills(h, 'card')}</div>
+        ${dateNote(h)}
       </div>
       <div class="meal-selector">
         <span class="meal-selector-label">${esc(t('meal_selector_label'))}</span>
@@ -698,6 +724,7 @@ function applyReprice(h, resp) {
     room_id: resp.price.room_id, hotel_price_kzt: resp.price.hotel_price_kzt, meal_price_kzt: resp.price.meal_price_kzt,
     flight_price_kzt: resp.price.flight_price_kzt, total_price_kzt: resp.price.total_price_kzt,
     total_price_usd: resp.price.total_price_usd, flight: resp.flight, flexible_dates: resp.flexible_dates,
+    date_adjusted_from: resp.date_adjusted_from || null,
     meal_totals: resp.meal_totals,
   });
   const byId = new Map(resp.rooms.map((r) => [r.id, r]));
@@ -810,7 +837,7 @@ function renderHotelModal() {
         </div>
         <div class="modal-flight-box">
           <div class="modal-flight-box-title"><span>${esc(t('modal_flight_title'))}</span><span class="hfc-badge${isLiveFlight(f) ? ' hfc-badge-live' : ''}">${esc(flightBadge(f))}</span></div>
-          <div class="mfb-row"><span>${esc(f.airline)} (${esc(f.airline_code)})${f.aircraft ? ` · ${esc(f.aircraft)}` : ''}</span><span class="mfb-accent">${f.duration ? `${esc(fmtDuration(f.duration))} (${esc(flightStops(f))})` : esc(flightStops(f))}</span></div>
+          <div class="mfb-row"><span>${esc(f.airline)} (${esc(f.airline_code)}) · ${esc(f.flight_number_outbound)}${f.aircraft ? ` · ${esc(f.aircraft)}` : ''}</span><span class="mfb-accent">${f.duration ? `${esc(fmtDuration(f.duration))} (${esc(flightStops(f))})` : esc(flightStops(f))}</span></div>
           <div class="mfb-sub">${esc(localCity(f.departure_city, state.lang))} (${esc(f.departure_airport)}) ${esc(f.departure_time)} – ${esc(localCity(f.arrival_city, state.lang))} (${esc(f.arrival_airport)}) ${esc(f.arrival_time)} · ${esc(f.departure_date)}</div>
           <div class="mfb-sub">${esc(t('return_flight'))}: ${esc(f.arrival_airport)} – ${esc(f.departure_airport)} · ${esc(f.return_date)} (${esc(f.return_departure_time)} – ${esc(f.return_arrival_time)})</div>
           ${f.baggage ? `<div class="mfb-sub">${esc(fmtBaggage(f.baggage))}</div>` : ''}
@@ -818,6 +845,7 @@ function renderHotelModal() {
         <div class="modal-flight-box">
           <div class="modal-flight-box-title"><span>${esc(t('modal_flex_title'))}</span><small>${esc(t('modal_flex_sub'))}</small></div>
           <div class="modal-flex-dates">${flexPills(h, 'modal')}</div>
+          ${dateNote(h)}
         </div>
         <p class="detail-summary">${esc(pickLang(h, 'summary'))}</p>
         <div class="info-box">
@@ -1242,6 +1270,7 @@ async function init() {
   applyStaticI18n();
   renderEmpty('awaiting');
   renderStatus();
+  initBackdropVisibility();
   initSplineHeroScene();
 
   try {

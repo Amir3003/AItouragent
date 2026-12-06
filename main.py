@@ -450,6 +450,13 @@ def create_app(
     async def reprice(body: RepriceRequest, request: Request) -> RepriceResponse:
         """Exact server-side re-quote after the user changes meal plan, room or date."""
         _enforce(request, "api", _client_ip(request))
+        # a date the route does not fly on moves to the nearest real departure day (the card says so)
+        asked = body.check_in
+        hotel0 = app.state.pipeline.optimizer.hotel_by_id(body.hotel_id)
+        if hotel0 is not None:
+            snapped = pe.nearest_flight_date(asked, body.departure_city, hotel0.country, hotel0.airport_code or None, today())
+            if snapped != asked:
+                body = body.model_copy(update={"check_in": snapped})
         fares = await _live_fares(body)
         live_rate = await _live_hotel_rate(body)
 
@@ -469,7 +476,8 @@ def create_app(
             flex = pe.flexible_dates(hotel, price, origin=body.departure_city, kzt_per_usd=usd_rate(), today=today(),
                                      selected_fare=fare, fare_by_date=fares.by_date if fares else None)
             return RepriceResponse(price=price, flight=flight, flexible_dates=flex, rooms=rooms,
-                                   meal_totals=pe.meal_totals(hotel, price))
+                                   meal_totals=pe.meal_totals(hotel, price),
+                                   date_adjusted_from=asked if price.check_in != asked else None)
 
         return await run_in_threadpool(work)
 

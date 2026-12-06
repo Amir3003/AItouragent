@@ -60,3 +60,42 @@ AIRLINE_NAMES: dict[str, str] = {
     "SQ": "Singapore Airlines", "UL": "SriLankan Airlines", "MS": "EgyptAir", "LH": "Lufthansa", "VY": "Vueling",
     "OS": "Austrian Airlines", "AF": "Air France", "LO": "LOT Polish Airlines", "OK": "Czech Airlines",
 }
+
+
+# ── flight schedule (indicative): the weekdays a route really flies, Monday = 0 ─────────────────────────────────────────
+# Charter-style resort routes (Turkey, UAE, Egypt) fly 4-6 days a week, European and Asian routes 2-3, so the "nearby
+# dates" of a card are the real departure days, not seven consecutive calendar days.
+FLIGHT_WEEKDAYS: dict[str, tuple[int, ...]] = {
+    # Turkey, UAE, Egypt: 4-6 flights a week
+    "AYT": (0, 2, 3, 4, 5, 6), "DLM": (1, 3, 5, 6), "BJV": (2, 4, 5, 6),
+    "DXB": (0, 1, 3, 4, 5, 6), "AUH": (1, 3, 5, 6), "SHJ": (0, 2, 4, 6),
+    "SSH": (0, 2, 4, 5, 6), "HRG": (1, 3, 5, 6),
+    # Georgia, Cyprus: 3-5
+    "TBS": (0, 2, 4, 5, 6), "BUS": (1, 3, 5, 6), "LCA": (0, 3, 6),
+    # Europe: 2-3 flights a week (Rome Tue/Thu/Sat, Rimini Wed/Sat)
+    "FCO": (1, 3, 5), "RMI": (2, 5), "BCN": (1, 3, 5), "CDG": (1, 3, 6), "NCE": (2, 5),
+    "HER": (2, 5, 6), "RHO": (3, 6), "PRG": (1, 4, 6), "BUD": (2, 5), "MUC": (1, 3, 5), "BER": (2, 6),
+    "VIE": (0, 3, 5), "TIV": (2, 5),
+    # Asia and the Indian Ocean: 2-3
+    "MLE": (2, 5, 6), "CMB": (1, 4, 6), "PQC": (3, 6), "DAD": (1, 4, 6), "CXR": (2, 5), "HKT": (1, 3, 5),
+    "BKK": (0, 2, 4, 6), "DPS": (1, 4, 6),
+    # Long-haul connections: 3
+    "EZE": (1, 4, 6), "IGR": (2, 5, 6),
+}
+DEFAULT_FLIGHT_WEEKDAYS: tuple[int, ...] = (1, 3, 5)
+# Regional cities do not fly on the same days as Astana: their schedule is shifted by a day or two.
+ORIGIN_DAY_SHIFT: dict[str, int] = {"Astana": 0, "Almaty": 0, "Shymkent": 1, "Aktau": 1, "Aktobe": 2, "Karaganda": 1}
+
+# Second carriers on a route: some days are flown by them (name, IATA code, aircraft). Stops and tariff are unchanged.
+ALT_CARRIERS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "AYT": (("Pegasus", "PC", "Airbus A320neo"), ("SCAT Airlines", "DV", "Boeing 737-800")),
+    "DLM": (("Pegasus", "PC", "Airbus A320neo"),), "BJV": (("Pegasus", "PC", "Airbus A320neo"),),
+    "DXB": (("Air Astana", "KC", "Airbus A321LR"), ("SCAT Airlines", "DV", "Boeing 737-800")),
+    "AUH": (("Air Arabia", "G9", "Airbus A320"),), "SHJ": (("Air Arabia", "G9", "Airbus A320"),),
+    "SSH": (("SCAT Airlines", "DV", "Boeing 737-800"),), "HRG": (("SCAT Airlines", "DV", "Boeing 737-800"),),
+    "FCO": (("Turkish Airlines", "TK", "Airbus A321neo"), ("Pegasus", "PC", "Airbus A321neo")),
+    "RMI": (("Pegasus", "PC", "Airbus A321neo"),), "BCN": (("Pegasus", "PC", "Airbus A321neo"),),
+    "PRG": (("Czech Airlines", "OK", "Airbus A220-300"),), "TBS": (("Azimuth", "A4", "Airbus A320"),),
+    "BUS": (("SCAT Airlines", "DV", "Boeing 737-800"),), "MLE": (("Flydubai", "FZ", "Boeing 737 MAX 8"),),
+    "HKT": (("Qatar Airways", "QR", "Boeing 787-9 Dreamliner"),),
+}

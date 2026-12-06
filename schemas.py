@@ -579,6 +579,8 @@ class HotelOption(PriceBreakdown):
     base_meal: MealPlan
     meal_totals: dict[str, int]
     flight: FlightInfo
+    # the date the guest asked for when it is not a flying day and the card shows the nearest departure instead
+    date_adjusted_from: Optional[date] = None
     flexible_dates: list[FlexDate]
     # Live hotel pricing (filled only when a live hotel source answered; otherwise the curated catalog price)
     hotel_price_source: Literal["live", "cached_live", "indicative"] = "indicative"
@@ -681,6 +683,7 @@ class RoomPrice(BaseModel):
 class RepriceResponse(BaseModel):
     price: PriceBreakdown
     flight: FlightInfo
+    date_adjusted_from: Optional[date] = None
     flexible_dates: list[FlexDate]
     rooms: list[RoomPrice]
     meal_totals: dict[str, int]
