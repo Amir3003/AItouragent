@@ -226,6 +226,37 @@ def _starts(token: str, prefixes: Sequence[str]) -> bool:
     return token.startswith(tuple(prefixes))
 
 
+_AGE_JOIN = {"и", "and", "және", "мен", "бен", "пен", "&"}
+_MAX_AGE_RUN = 6
+
+
+def child_age_runs(tokens: list[str]) -> list[tuple[list[int], list[int]]]:
+    """Several ages listed right after the child noun: «3 ребенка 3 5 и 7 лет» -> [3, 5, 7], «2 детей 2 и 6 лет» -> [2, 6].
+
+    The count stands BEFORE the noun and the ages AFTER it, so an age equal to the count («3 ребенка 3 …») is an age, not a second
+    count. A run counts only when it ends in an age unit (лет / years / жас) — a bare «3 ребенка 3 5 7» stays a question for the guest.
+    Returns (ages, token indexes) per run; a single age («ребенок 5 лет») is left to the ordinary scan."""
+    runs: list[tuple[list[int], list[int]]] = []
+    for j, tok in enumerate(tokens):
+        if not _starts(tok, _CHILD_UNITS):
+            continue
+        k, ages, idx = j + 1, [], []
+        while k < len(tokens):
+            t = tokens[k]
+            if t.isdigit() and len(t) <= 2:
+                ages.append(int(t))
+                idx.append(k)
+                k += 1
+            elif ages and t in _AGE_JOIN and k + 1 < len(tokens) and tokens[k + 1].isdigit() and len(tokens[k + 1]) <= 2:
+                k += 1
+            else:
+                break
+        if (2 <= len(ages) <= _MAX_AGE_RUN and k < len(tokens) and _starts(tokens[k], _AGE_UNITS)
+                and tokens[k] not in _NOT_AGE and all(a <= 17 for a in ages)):
+            runs.append((ages, idx + [k]))
+    return runs
+
+
 def _safe_date(y: int, m: int, d: int) -> Optional[date]:
     try:
         return date(y, m, d)
@@ -555,7 +586,12 @@ def parse_message(
 
     # children / ages
     ages: list[int] = []
+    for run_ages, run_idx in child_age_runs(tokens):
+        ages.extend(run_ages)                                   # «3 ребенка 3 5 и 7 лет»: the first 3 is the count, the rest are all ages
+        consumed.update(run_idx)
     for i, tok in enumerate(tokens[:-1]):
+        if i in consumed:
+            continue
         nxt = tokens[i + 1]
         value = _number_before_unit(tokens, i)
         if value is not None and value != 1 and nxt in ("ребёнок", "ребенок"):

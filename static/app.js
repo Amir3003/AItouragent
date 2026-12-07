@@ -472,8 +472,17 @@ async function sendMessage(raw) {
   renderStatus();
   let status = 'awaiting';
   try {
-    const data = await apiFetch('/api/agent/chat', { method: 'POST', body: { message: text.slice(0, 1000), lang: state.lang } });
+    const data = await apiFetch('/api/agent/chat', {
+      method: 'POST',
+      body: { message: text.slice(0, 1000), lang: state.lang, had_session: Boolean(store.get(SESSION_HINT_KEY)) },
+    });
     typing.remove();
+    if (data.meta && data.meta.session_expired) {
+      // The server dropped the old session (TTL): wipe our copy of it as well, then show the new question and answer.
+      clearConversationView();
+      addMessage('assistant', t('session_expired'));
+      addMessage('user', text);
+    }
     addMessage('assistant', data.reply || '');
     store.set(SESSION_HINT_KEY, '1');
     state.slots = data.slots;
@@ -513,12 +522,10 @@ document.addEventListener('click', (e) => {
   sendMessage(chip.dataset.prompt);
 });
 
-$('reset-session-button').addEventListener('click', async () => {
-  if (state.busy) return;
-  try { await apiFetch('/api/agent/reset', { method: 'POST', body: {} }); } catch (err) { toast(errorMessage(err)); return; }
+// Forget everything the page knows about the conversation: messages, cards, slots, country backdrop, session hint.
+function clearConversationView() {
   store.remove(SESSION_HINT_KEY);
   messagesEl.replaceChildren();
-  addMessage('assistant', t('session_reset_msg'));
   state.results = [];
   state.slots = null;
   state.leadComment = null;
@@ -526,6 +533,13 @@ $('reset-session-button').addEventListener('click', async () => {
   state.lastStatus = 'awaiting';
   renderEmpty('awaiting');
   renderStatus();
+}
+
+$('reset-session-button').addEventListener('click', async () => {
+  if (state.busy) return;
+  try { await apiFetch('/api/agent/reset', { method: 'POST', body: {} }); } catch (err) { toast(errorMessage(err)); return; }
+  clearConversationView();
+  addMessage('assistant', t('session_reset_msg'));
 });
 
 document.querySelectorAll('.lang-btn').forEach((btn) => {

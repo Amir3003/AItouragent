@@ -29,7 +29,7 @@ from agents import questions
 from agents import service_info
 from agents import sights
 from agents.knowledge_kk import CITY_FROM_KK, KK_IN_MONTH
-from agents.rule_parser import _NOT_A_DAY_AFTER, _WORDNUM, _roll_year, _safe_date, _starts, extract_budget_range, month_of
+from agents.rule_parser import _NOT_A_DAY_AFTER, _WORDNUM, _roll_year, _safe_date, _starts, child_age_runs, extract_budget_range, month_of
 from schemas import (
     DEPARTURE_CITIES,
     ExtractedTravelSlots,
@@ -449,8 +449,11 @@ def parse_signals(message: str, today: date, *, focus: bool = False) -> Signals:
     sig.month_only = bool(sig.months) and not explicit_day and not sig.new_year
 
     # children's ages "12 и 8 лет"
+    runs = child_age_runs(tokens)
     ages_match = _AGES_LIST.search(text)
-    if ages_match:
+    if runs:
+        sig.child_ages = runs[0][0]                       # «3 ребенка 3 5 и 7 лет» -> [3, 5, 7]: an age equal to the count is still an age
+    elif ages_match:
         found = [int(x) for x in re.findall(r"\d{1,2}", ages_match.group(0))]
         if all(0 <= a <= 17 for a in found):
             sig.child_ages = found

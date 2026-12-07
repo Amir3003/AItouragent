@@ -115,6 +115,9 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=1000)
     lang: Lang = "ru"
     history: list[ChatTurn] = Field(default_factory=list, max_length=10)
+    # True when the page remembers a running conversation. If the server no longer has it (TTL elapsed), the whole
+    # conversation is discarded and the answer carries `meta.session_expired`, so the page can wipe its own copy too.
+    had_session: bool = False
 
     clean_text_fields = field_validator("message", mode="before")(_clean_text)
 
@@ -623,6 +626,7 @@ class PipelineMeta(BaseModel):
     elapsed_ms: int = 0
     advisory: list[str] = Field(default_factory=list)     # consultant scenarios that shaped this reply
     lead_comment: Optional[str] = Field(default=None, max_length=500)   # the guest's chat clarifications, ready for the booking form
+    session_expired: bool = False         # the previous session ran out: this answer starts from a clean slate (slots, history, focus)
 
 
 class AltoliteItineraryResponse(BaseModel):

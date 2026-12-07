@@ -165,3 +165,30 @@ def test_numeric_reply_answers_pending_question():
 def test_garbage_input_never_raises():
     for text in ["", "   ", "\x00\x01", "💥" * 300, "SELECT * FROM leads;--", "{{7*7}}", "<script>alert(1)</script>"]:
         assert P(text).slots is not None
+
+
+# ── children's ages that coincide with the number of children ────────────────
+@pytest.mark.parametrize("text, children, ages", [
+    ("2 взр 3 ребенка 3 5 и 7 лет", 3, [3, 5, 7]),
+    ("2 взр 3 ребёнка 3, 5 и 7 лет", 3, [3, 5, 7]),
+    ("2 взрослых 3 детей 3 5 и 7 лет на 7 ночей", 3, [3, 5, 7]),
+    ("2 детей 2 и 6 лет", 2, [2, 6]),
+    ("2 взр 2 ребенка 5 и 7 лет", 2, [5, 7]),
+    ("2 adults 3 kids 3 5 and 7 years", 3, [3, 5, 7]),
+    ("2 ересек 3 бала 3 5 және 7 жас", 3, [3, 5, 7]),
+    ("2 взр 1 ребенок 3 года", 1, [3]),
+])
+def test_ages_after_the_child_noun_are_all_kept(text, children, ages):
+    from agents import advisor
+
+    slots = P(text).slots
+    assert (slots.children, slots.children_ages) == (children, ages)
+    sig = advisor.parse_signals(text, TODAY)
+    assert sig.child_ages in (None, ages)                 # the advisor's own scan must never contradict the parser
+
+
+def test_ages_run_does_not_swallow_nights_or_budget():
+    slots = P("2 взр 2 ребенка 4 и 9 лет на 7 ночей, бюджет 3 млн").slots
+    assert (slots.adults, slots.children, slots.children_ages, slots.nights, slots.budget_kzt) == (2, 2, [4, 9], 7, 3_000_000)
+    # a bare list without an age unit is not guessed: the consultant asks for the ages instead
+    assert not P("3 ребенка 3 5 7").slots.children_ages

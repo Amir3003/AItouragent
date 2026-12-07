@@ -381,17 +381,25 @@ def create_app(
         _enforce(request, "chat_session", sid)
         async with session_lock(sid):
             state = None if is_new else await run_in_threadpool(app.state.db.get_session, sid)
+            expired = state is None and body.had_session
+            if expired:
+                # The TTL ran out between two messages. Hard reset BEFORE the new message is parsed: nothing of the old
+                # conversation (slots, last_suggested_countries, history, the stored transcript key) may reach it.
+                if not is_new:
+                    await run_in_threadpool(app.state.db.delete_session, sid)
+                sid = SessionSigner.new_session_id()
             state = state or SessionState()
             try:
                 result, new_state = await app.state.pipeline.handle(
-                    state, body.message, lang=body.lang, client_history=body.history, today=today()
+                    state, body.message, lang=body.lang, client_history=() if expired else body.history, today=today()
                 )
             except Exception:
                 logger.exception("pipeline_failed")
                 critic: PydanticCriticAndValidatorAgent = app.state.pipeline.critic
                 result = critic.error_response(body.lang, state.context, PipelineMeta(fallback_reason="pipeline_error"), today())
                 new_state = state
-            if new_state is not state or is_new:
+            result.meta.session_expired = expired
+            if new_state is not state or is_new or expired:
                 await run_in_threadpool(app.state.db.save_session, sid, new_state, settings.session_ttl_hours * 3600)
         await run_in_threadpool(_log_chat, sid, body, result)
         attach_cookie(response, sid)
