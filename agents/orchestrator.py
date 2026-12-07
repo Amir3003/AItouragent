@@ -176,6 +176,7 @@ class AltolitePipeline:
         ctx = advisor.apply_signals(merged.context, sig, ext_destination=slots.destination_country, ext_check_in=slots.check_in, today=today,
                                 ext_budget=slots.budget_kzt)
         ctx = self._month_to_date(ctx, sig, today)
+        unchanged = ctx == state.context                  # the message added or changed no slot at all
         talked = bool(sig.question) or sig.info_question or sig.asks_meal or sig.asks_sights or bool(sig.unsupported_names) or service_info.classify(sig.text, n_countries=len(sig.countries), question=bool(sig.question)) is not None
         ctx, assumptions = self._assume_defaults(state, ctx, today, lang, asked_question=talked)
         if not assumptions:
@@ -187,6 +188,12 @@ class AltolitePipeline:
         pivot = advisor.pivot_note(state.context, ctx, sig, focus, lang)
         advice = advisor.advise(ctx, sig, lang, today, catalog=self.optimizer.catalog, probe=self._probe(today), searching=searching,
                                 focus=focus, pivot=pivot)
+        if (advice is None and searching and unchanged and not talked and not issues and len(sig.text.split()) <= 6
+                and not any(ch.isdigit() for ch in sig.text) and not _is_ack(message)
+                and not service_info.has_tour_wording(geo.tokenize(sig.text))):
+            # «скажи ракета»: no slot, no tour intent, no service question. The old tour is not silently re-priced as if it were an answer:
+            # the guest is told that nothing changed and is led back to the selection.
+            advice = advisor.Advice(before=[service_info.redirect_answer(lang)], tags=["off_topic_redirect"])
 
         result = None
         assumed = False

@@ -210,6 +210,58 @@ def is_arithmetic(text: str) -> bool:
     return bool(_ARITH.search(text)) and not _ARITH_TRIP.search(text)
 
 
+# ── «who made this» easter egg (RU / KK / EN) ────────────────────────────────
+PORTFOLIO_URL = "https://a-nagiyev.dev"
+_CREATOR_RX = re.compile(
+    r"(?<![\w-])(?:портфолио|portfolio)(?![\w-])"
+    r"|\bкто\s+(?:(?:тебя|вас|это|этот\s+(?:сервис|сайт|бот|проект)|сервис|сайт|бота?)\s+)?(?:созда\w*|сдела\w*|разраб\w*|придума\w*|написа\w*|автор\w*)"
+    r"|\bкто\s+(?:твой|ваш|этот)\s+(?:автор|разработчик|создатель)\w*|\bавтор\s+(?:сервиса|сайта|проекта|бота)\b"
+    r"|\bкім\s+(?:сені\s+|сізді\s+|мұны\s+)?(?:жаса\w*|әзірле\w*|құр\w*|жаз\w*|шығар\w*)|\b(?:автор|әзірлеуші|жасаушы)\w*\s+кім\w*"
+    r"|\bwho\s+(?:made|created|built|developed|designed|wrote|coded)\s+(?:you|this|it|the\s+(?:site|service|bot|app))\b"
+    r"|\bwho\s+(?:is|are)\s+(?:the\s+|your\s+)?(?:author|developer|creator|maker|builder)s?\b|\bwho\s+is\s+(?:your|the)\s+developer\b",
+    re.I | re.U)
+
+
+def is_creator_question(text: str) -> bool:
+    """«портфолио», «кто создал / разработчик / автор», «who made this», «кім жасады»: the hidden answer about the author."""
+    return bool(text) and bool(_CREATOR_RX.search(text))
+
+
+def creator_answer(lang: str) -> str:
+    return _p(
+        lang,
+        f"Lanvek AI разработал Амир Нагиев. Другие проекты и контакты автора можно посмотреть в портфолио: {PORTFOLIO_URL} — а если готовы подобрать тур, просто напишите направление или бюджет.",
+        f"Lanvek AI was created by Amir Nagiyev. You can check out his other projects and contacts in his portfolio: {PORTFOLIO_URL} — and whenever you're ready to plan a trip, just tell me your destination or budget.",
+        f"Lanvek AI сервисін Әмір Нагиев әзірледі. Автордың басқа жобалары мен байланыс деректерін портфолиодан көре аласыз: {PORTFOLIO_URL} — ал тур таңдауға дайын болсаңыз, бағытты немесе бюджетті жазыңыз.")
+
+
+# ── a phrase with no travel meaning at all («скажи ракета») ───────────────────
+# Words that make a short message part of the tour conversation (a refinement, a pick, a yes/no, a request to show more).
+_TOUR_WORD_STEMS = (
+    "покаж", "показ", "ещё", "еще", "вариант", "други", "подроб", "дальше", "дешев", "дорог", "лучш", "нрав", "подход", "оформ", "заявк", "брон", "возьм",
+    "выбер", "выбир", "этот", "этого", "эти", "втор", "перв", "трет", "послед", "фото", "номер", "отел", "питани", "пляж", "звезд", "звёзд", "бюджет", "цен",
+    "стоим", "рейс", "перел", "вылет", "виза", "визы", "менеджер", "сколько", "почем", "почём", "тур", "поеха", "полет", "полёт", "лет", "отпуск", "море",
+    "show", "more", "other", "option", "photo", "cheap", "expens", "better", "book", "request", "this", "first", "second", "third", "last", "hotel", "room",
+    "meal", "beach", "star", "price", "budget", "flight", "visa", "manager", "tour", "trip", "holiday", "vacation", "how",
+    "көрсет", "тағы", "басқа", "нұсқа", "арзан", "қымбат", "өтінім", "брондау", "осы", "бірінші", "екінші", "үшінші", "қонақүй", "нөмір", "тамақ", "жағажай",
+    "жұлдыз", "сурет", "баға", "бюджет", "рейс", "ұшақ", "виза", "менеджер", "қанша", "тур", "демалыс", "теңіз",
+)
+_TOUR_WORD_EXACT = frozenset({"да", "нет", "не", "ок", "давай", "ладно", "хорошо", "yes", "no", "ok", "sure", "go", "иә", "жоқ", "жарайды", "болады", "и", "а"})
+
+
+def has_tour_wording(tokens: Sequence[str]) -> bool:
+    return any(t in _TOUR_WORD_EXACT or t.startswith(_TOUR_WORD_STEMS) for t in tokens)
+
+
+def redirect_answer(lang: str) -> str:
+    """A message with no travel slot or intent and no service question: nothing in the search is changed, the guest is led back to the tour."""
+    return _p(
+        lang,
+        "Не совсем понял, как это связано с подбором тура, поэтому ничего не меняю в вашем запросе. Напишите направление, даты или бюджет — или скажите, что поправить в текущем расчёте.",
+        "I am not sure how that relates to picking a tour, so I am leaving your request as it is. Tell me a destination, dates or a budget — or what to change in the current calculation.",
+        "Бұл тур таңдауға қалай қатысты екенін толық түсінбедім, сондықтан сұранысыңызды өзгертпеймін. Бағытты, күндерді немесе бюджетті жазыңыз — не болмаса ағымдағы есепте нені түзету керегін айтыңыз.")
+
+
 # «20 catalog where?», «каталог?», «20 countries», «20 бағыт»: a short, crooked phrase with the catalogue word or the number of its countries and no
 # verbs or question words at all is still a request for the overview of the 20 countries
 _CATALOG_NUM = re.compile(r"\b20\s*(?:countries|country|destinations?|directions?|places|стран\w*|направлен\w*|бағыт\w*|ел\w*)(?![\w-])", re.I | re.U)
@@ -220,6 +272,8 @@ def classify(text: str, *, n_countries: int = 0, n_places: int = 0, question: bo
     """CATALOG / SITE / OFFTOPIC for a lower-cased message, or None. Order: catalogue, service, off-topic."""
     if not text:
         return None
+    if n_countries + n_places == 0 and is_creator_question(text):
+        return SITE
     squashed = _FILLERS.sub("", text)
     if _has(squashed, _CATALOG_MARKS) and not _has(squashed, _ADVICE_QUALIFIERS):
         return CATALOG
@@ -509,6 +563,9 @@ def _topic_text(topic: str, lang: str) -> str:
 
 def site_answer(text: str, lang: str, *, question: bool) -> str:
     topics = site_topics(text, question=question)
+    if is_creator_question(text):                             # the author's answer replaces the generic «about» text; other topics may follow it
+        rest = [t for t in topics if t not in ("about", "how")][:2]
+        return "\n\n".join([creator_answer(lang), *(_topic_text(t, lang) for t in rest)])
     if not topics:
         topics = ["about", "how"]
     elif topics == ["how"]:
