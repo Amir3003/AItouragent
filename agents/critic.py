@@ -177,6 +177,7 @@ class PydanticCriticAndValidatorAgent:
             msg.render(lang, "complete_dates", check_in=msg.date_label(lang, top.check_in),
                        check_out=msg.date_label(lang, top.check_out), nights=msg.nights_label(lang, top.nights)),
             msg.render(lang, "complete_party", party=msg.party_line(lang, top.adults, top.children)),
+            msg.meal_line(lang, context.meal_plan),
             msg.render(lang, "complete_price" if lowest != highest else "complete_price_single",
                        min=msg.money(lowest), max=msg.money(highest)),
             msg.render(lang, "complete_top", name=top.hotel_name, stars=top.stars, rating=top.rating,
@@ -209,8 +210,6 @@ class PydanticCriticAndValidatorAgent:
         if departure_assumed:
             city = (msg.CITY_FROM_RU if lang == "ru" else msg.CITY_NAMES[lang])[top.flight.departure_city]
             notes.append(msg.render(lang, "note_departure", city=city))
-        if context.meal_plan is None:
-            notes.append(msg.T[lang]["note_meal"])
         if "stars_min" in result.relaxed and context.stars_min:
             notes.append(msg.render(lang, "note_relaxed", stars=context.stars_min))
         if notes:

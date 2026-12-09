@@ -27,38 +27,6 @@
 
   const state = { leads: [], stats: null, status: 'all', grade: 'all', q: '', hotels: [], hotelQ: '', rates: null, loadedCatalog: false, operators: [], agency: null, openAgent: new Set(), docs: {}, openChat: new Set(), chats: {}, sessions: [], chatFilter: 'all', chatQ: '', loadedChats: false, openSess: new Set() };
 
-  // ── WhatsApp hand-off ─────────────────────────────────────────────────────
-  // The API hands out https://wa.me/<digits>?text=<encoded> (it opens the desktop app on a laptop). On a computer the manager
-  // chooses where the chat opens: WhatsApp Web in the browser (default) or the installed app; phones always use api.whatsapp.com.
-  const WA_KEY = 'lanvek_wa_mode';
-  const WA_RX = /^https:\/\/wa\.me\/(\d{5,15})(?:\?text=(.*))?$/;
-  const isMobileDevice = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  function waMode() { try { return localStorage.getItem(WA_KEY) === 'app' ? 'app' : 'web'; } catch (_) { return 'web'; } }
-  function setWaMode(mode) { try { localStorage.setItem(WA_KEY, mode); } catch (_) { /* private mode: the choice lasts until reload */ } waModeNow = mode; }
-  let waModeNow = waMode();
-  function waHref(serverUrl) {
-    const m = WA_RX.exec(String(serverUrl || ''));
-    if (!m) return serverUrl;
-    const tail = m[2] ? `&text=${m[2]}` : '';
-    if (isMobileDevice()) return `https://api.whatsapp.com/send?phone=${m[1]}${tail}`;
-    return waModeNow === 'app' ? serverUrl : `https://web.whatsapp.com/send?phone=${m[1]}${tail}`;
-  }
-  const waLink = (serverUrl) => `href="${esc(waHref(serverUrl))}" data-wa="${esc(serverUrl)}"`;
-  function applyWaLinks() { document.querySelectorAll('a[data-wa]').forEach((a) => { a.href = waHref(a.dataset.wa); }); }
-  function syncWaToggle() {
-    const box = $('#wa-mode');
-    if (!box) return;
-    box.hidden = isMobileDevice();
-    box.querySelectorAll('[data-wa-mode]').forEach((b) => { const on = b.dataset.waMode === waModeNow; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
-  }
-  $('#wa-mode').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-wa-mode]');
-    if (!b) return;
-    setWaMode(b.dataset.waMode === 'app' ? 'app' : 'web');
-    syncWaToggle(); applyWaLinks();
-  });
-  syncWaToggle();
-
   // ── API ──────────────────────────────────────────────────────────────────
   class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
   async function api(path, { method = 'GET', body } = {}) {
@@ -234,7 +202,8 @@
             <textarea maxlength="2000" data-note placeholder="Например: созвонились, ждём ответ по датам">${esc(l.manager_note || '')}</textarea></label>
         </div>
         <div class="lead-actions">
-          <a class="btn btn-wa grow" ${waLink(l.whatsapp_url)} target="_blank" rel="noopener noreferrer">${icon('i-wa')}<span>Открыть в WhatsApp</span></a>
+          <button class="btn btn-ghost grow" type="button" data-copy-phone>${icon('i-copy')}<span data-copy-label>Копировать номер</span></button>
+          <button class="btn btn-wa grow" type="button" data-copy-quote>${icon('i-file')}<span data-copy-label>Копировать текст заявки</span></button>
           <button class="btn btn-primary grow" type="button" data-save-note>Сохранить заметку</button>
           <button class="btn btn-danger" type="button" data-delete>${icon('i-trash')}<span>Удалить</span></button>
         </div>
@@ -391,9 +360,9 @@
           <h4>Договор и отправка</h4>
           <div class="agent-actions">
             <a class="btn btn-primary" href="/api/admin/leads/${l.id}/contract.docx" download data-contract>${icon('i-download')}<span>Скачать договор (.docx)</span></a>
-            <a class="btn btn-wa" ${waLink(l.contract_whatsapp_url)} target="_blank" rel="noopener noreferrer" data-contract-wa>${icon('i-wa')}<span>Отправить в WhatsApp</span></a>
+            <button class="btn btn-wa" type="button" data-copy-contract>${icon('i-copy')}<span data-copy-label>Копировать сообщение с договором</span></button>
           </div>
-          <p class="muted small">Договор № ${esc(l.contract_number || '—')}. «Отправить в WhatsApp» открывает чат с готовым текстом и скачивает файл договора: прикрепите его в чате.</p>
+          <p class="muted small">Договор № ${esc(l.contract_number || '—')}. «Копировать сообщение с договором» кладёт в буфер готовый текст: вставьте его в чат и прикрепите скачанный файл.</p>
         </div>
       </section>`;
   }
@@ -426,6 +395,14 @@
     ta.remove(); return ok;
   }
 
+  // The label turns into «Скопировано» for 1.5 s, then returns to what it was.
+  function flashCopied(btn) {
+    const label = $('[data-copy-label]', btn); if (!label) return;
+    if (btn.dataset.copied === '1') { clearTimeout(btn._copyTimer); } else { btn.dataset.copied = '1'; label.dataset.was = label.textContent; }
+    label.textContent = 'Скопировано'; btn.classList.add('copied');
+    btn._copyTimer = setTimeout(() => { label.textContent = label.dataset.was || label.textContent; btn.classList.remove('copied'); delete btn.dataset.copied; }, 1500);
+  }
+
   function replaceLead(card, lead, stats) {
     applyLeadUpdate(lead, stats);
     const wasOpen = state.openAgent.has(lead.id);
@@ -437,6 +414,13 @@
     const card = e.target.closest('.lead'); if (!card) return;
     const id = Number(card.dataset.id);
     const lead = state.leads.find((x) => x.id === id); if (!lead) return;
+
+    const copyBtn = e.target.closest('[data-copy-phone], [data-copy-quote], [data-copy-contract]');
+    if (copyBtn) {
+      const text = copyBtn.matches('[data-copy-phone]') ? lead.phone : copyBtn.matches('[data-copy-quote]') ? lead.quote_text : lead.contract_text;
+      if (await copyText(text || '')) flashCopied(copyBtn); else toast('Не удалось скопировать', true);
+      return;
+    }
 
     if (e.target.closest('[data-agent-toggle]')) {
       const open = !state.openAgent.has(id);
@@ -485,10 +469,6 @@
       const docId = Number(delDoc.closest('[data-doc]').dataset.doc);
       try { await api(`/api/admin/leads/${id}/documents/${docId}`, { method: 'DELETE' }); await loadDocs(id, card); toast('Файл удалён'); } catch (ex) { fail(ex); }
       return;
-    }
-    if (e.target.closest('[data-contract-wa]')) {            // the chat opens through the link; the contract file downloads alongside
-      const a = document.createElement('a'); a.href = `/api/admin/leads/${id}/contract.docx`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
-      toast('Договор скачан — прикрепите файл в чате WhatsApp');
     }
   });
 

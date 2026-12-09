@@ -106,6 +106,20 @@ def criteria_from_context(state: SessionState) -> tuple[SearchCriteria, bool]:
     ), assumed
 
 
+
+def _add_to_key_facts(reply: str, bullet: str, lang: str) -> str | None:
+    """Append `bullet` to the end of the key-facts list (the run of '• ' lines that starts with the destination line)."""
+    lines = reply.split("\n")
+    start = next((i for i, ln in enumerate(lines) if ln.startswith("• " + msg.T[lang]["complete_destination"].split("{")[0])), None)
+    if start is None:
+        return None
+    end = start
+    while end + 1 < len(lines) and lines[end + 1].startswith("• "):
+        end += 1
+    lines.insert(end + 1, bullet)
+    return "\n".join(lines)
+
+
 class AltolitePipeline:
     def __init__(
         self,
@@ -385,16 +399,21 @@ class AltolitePipeline:
         if response.state != "COMPLETE":
             return asked
         tail: list[str] = []
+        passport_line: str | None = None                  # the passport statement joins the key facts of the selection
         before = state.context.has_valid_passports
         if ctx.has_valid_passports is not None and before is None:
-            tail.append(msg.T[lang]["passport_yes" if ctx.has_valid_passports else "passport_no"])
+            passport_line = msg.T[lang]["passport_yes" if ctx.has_valid_passports else "passport_no"]
             asked = True
         if not asked and ctx.has_valid_passports is None and ctx.check_in is not None and ctx.nights:
             until = passport_min_valid_until(ctx.destination_country, ctx.check_in + timedelta(days=ctx.nights))
-            tail.append(msg.passport_hint(lang, until))
+            passport_line = msg.passport_hint(lang, until)
             asked = True
         tail.append(msg.T[lang]["closing_invite"])
-        response.reply = "\n\n".join([response.reply, *tail])[:4000]
+        reply = response.reply
+        if passport_line:
+            bullet = f"• {msg.T[lang]['passport_label']}: {passport_line}"
+            reply = _add_to_key_facts(reply, bullet, lang) or "\n\n".join([reply, bullet])
+        response.reply = "\n\n".join([reply, *tail])[:4000]
         response.meta = response.meta.model_copy(update={"lead_comment": advisor.lead_comment(ctx, lang)})
         return asked
 

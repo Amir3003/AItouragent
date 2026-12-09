@@ -89,6 +89,9 @@ T: dict[str, dict[str, str]] = {
         "complete_destination": "Направление: {country} ({departure})",
         "complete_dates": "Даты и длительность: {check_in} – {check_out} ({nights})",
         "complete_party": "Состав: {party}",
+        "complete_meal": "Питание: {meal}",
+        "complete_meal_base": "Питание: базовое для каждого отеля (его можно изменить в карточке)",
+        "passport_label": "Проверка паспортов",
         "complete_price": "Стоимость полного пакета: от {min} до {max} ₸ (перелёт + отель + питание)",
         "complete_price_single": "Стоимость полного пакета: {min} ₸ (перелёт + отель + питание)",
         "complete_top": "Главная рекомендация: {name} ({stars} зв., рейтинг {rating}) — {total} ₸",
@@ -135,6 +138,9 @@ T: dict[str, dict[str, str]] = {
         "complete_destination": "Destination: {country} ({departure})",
         "complete_dates": "Dates and length: {check_in} – {check_out} ({nights})",
         "complete_party": "Party: {party}",
+        "complete_meal": "Meals: {meal}",
+        "complete_meal_base": "Meals: each hotel's base plan (you can change it on the card)",
+        "passport_label": "Passport check",
         "complete_price": "Full package price: {min} to {max} KZT (flight + hotel + meals)",
         "complete_price_single": "Full package price: {min} KZT (flight + hotel + meals)",
         "complete_top": "Top pick: {name} ({stars}-star, rated {rating}) — {total} KZT",
@@ -181,6 +187,9 @@ T: dict[str, dict[str, str]] = {
         "complete_destination": "Бағыт: {country} ({departure})",
         "complete_dates": "Күндері мен ұзақтығы: {check_in} – {check_out} ({nights})",
         "complete_party": "Құрамы: {party}",
+        "complete_meal": "Тамақтану: {meal}",
+        "complete_meal_base": "Тамақтану: әр қонақ үйдің базалық тарифі (карточкада өзгертуге болады)",
+        "passport_label": "Төлқұжатты тексеру",
         "complete_price": "Толық пакет құны: {min} – {max} ₸ (ұшақ + қонақ үй + тамақ)",
         "complete_price_single": "Толық пакет құны: {min} ₸ (ұшақ + қонақ үй + тамақ)",
         "complete_top": "Басты ұсыныс: {name} ({stars} жұлдыз, рейтинг {rating}) — {total} ₸",
@@ -270,6 +279,20 @@ def departure_label(lang: str, city: str) -> str:
     if lang == "kk":
         return f"ұшу қаласы: {CITY_NAMES['kk'][city]}"
     return f"departing from {CITY_NAMES['en'][city]}"
+
+
+MEAL_NAMES: dict[str, dict[str, str]] = {
+    "ru": {"RO": "без питания", "BB": "завтраки", "HB": "полупансион", "FB": "полный пансион", "AI": "всё включено", "UAI": "ультра всё включено"},
+    "en": {"RO": "room only", "BB": "bed & breakfast", "HB": "half board", "FB": "full board", "AI": "all inclusive", "UAI": "ultra all inclusive"},
+    "kk": {"RO": "тамақсыз", "BB": "таңғы ас", "HB": "жартылай пансион", "FB": "толық пансион", "AI": "бәрі қосылған", "UAI": "ультра бәрі қосылған"},
+}
+
+
+def meal_line(lang: str, plan: str | None) -> str:
+    """The 'Meals' bullet of the structured reply: the guest's plan, or the hotel's base plan when none was asked for."""
+    if plan and plan in MEAL_NAMES[lang]:
+        return T[lang]["complete_meal"].format(meal=MEAL_NAMES[lang][plan])
+    return T[lang]["complete_meal_base"]
 
 
 def passport_hint(lang: str, until: date) -> str:

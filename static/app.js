@@ -300,6 +300,31 @@ const sendBtn = $('send-button');
 // Structured assistant text: "• Label: value" lines become a labelled list, blank lines separate paragraphs.
 // Built with createElement/textContent only, so server text can never inject markup.
 const BULLET_RE = /^[•·]\s+([^:]{1,60}):\s*(.*)$/;
+// The key facts of a selection (destination, dates, party, meals, price, top pick, passports) are shown as a small card with a vector icon per
+// row. The row is recognised by its label in any of the three languages; a list with fewer than two recognised rows keeps the plain dotted look.
+const FACT_ICONS = [
+  ['rs-route', /^(направлен|destination|бағыт)/i],
+  ['rs-calendar', /^(даты|dates|күндер)/i],
+  ['rs-users', /^(состав|party|құрам)/i],
+  ['rs-meal', /^(питани|meals?\b|тамақ)/i],
+  ['rs-price', /^(стоимост|full package|package price|толық пакет|құны)/i],
+  ['rs-star', /^(главная|top pick|басты)/i],
+  ['rs-shield', /^(проверка паспорт|passport|төлқұжат)/i],
+];
+const factIcon = (label) => { const hit = FACT_ICONS.find(([, rx]) => rx.test(label.trim())); return hit ? hit[0] : null; };
+
+function svgIcon(id) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'fact-icon');
+  svg.setAttribute('width', '15');
+  svg.setAttribute('height', '15');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#${id}`);
+  svg.appendChild(use);
+  return svg;
+}
 
 function renderReply(bubble, text) {
   bubble.classList.add('reply');
@@ -321,7 +346,12 @@ function renderReply(bubble, text) {
       const li = document.createElement('li');
       const label = document.createElement('strong');
       label.textContent = `${bullet[1]}:`;
-      li.append(label, document.createTextNode(` ${bullet[2]}`));
+      const value = document.createElement('span');
+      value.className = 'fact-value';
+      value.textContent = bullet[2];
+      const icon = factIcon(bullet[1]);
+      if (icon) li.dataset.icon = icon;
+      li.append(label, document.createTextNode(' '), value);
       list.appendChild(li);
       return;
     }
@@ -330,6 +360,18 @@ function renderReply(bubble, text) {
     p.textContent = line;
     if (first) p.classList.add('reply-lead-candidate');
     place(p);
+  });
+  // A list with two or more recognised key facts becomes the card: an icon in front of every row.
+  bubble.querySelectorAll('ul.reply-list').forEach((ul) => {
+    const rows = [...ul.children];
+    if (rows.filter((li) => li.dataset.icon).length < 2) return;
+    ul.classList.add('reply-facts');
+    rows.forEach((li) => {
+      const wrap = document.createElement('span');
+      wrap.className = 'fact-label';
+      wrap.append(svgIcon(li.dataset.icon || 'rs-star'), li.querySelector('strong'));
+      li.prepend(wrap);
+    });
   });
   // The sentence that introduces the bullet list is the lead: set it in bold.
   const lead = bubble.querySelector('p.reply-lead-candidate');

@@ -9,6 +9,7 @@ import hmac
 import json
 import logging
 import re
+from functools import lru_cache
 from datetime import date, datetime, timezone
 from typing import Any, Literal, Optional
 from urllib.parse import quote, urlsplit
@@ -142,6 +143,90 @@ def contract_whatsapp_url(lead: dict[str, Any]) -> str:
     return f"https://wa.me/{whatsapp_digits(lead.get('phone_digits') or '')}?text={quote(text, safe='')}"
 
 
+@lru_cache(maxsize=1)
+def _catalog_facts() -> dict[str, tuple[int, str]]:
+    """hotel_id -> (stars, 'Страна, курорт' in Russian) for the quote text; the catalogue is static, so it is built once."""
+    from agents import messages as msg
+    from catalog import RESORT_RU, build_catalog
+
+    out: dict[str, tuple[int, str]] = {}
+    for hotel in build_catalog():
+        country = msg.COUNTRY_NAMES["ru"].get(hotel.country, hotel.country)
+        resort = RESORT_RU.get(hotel.resort, hotel.resort)
+        out[hotel.id] = (hotel.stars, f"{country}, {resort}" if resort and resort != country else country)
+    return out
+
+
+_FLIGHT_RX = re.compile(
+    r"^(?P<airline>.+?)\s+(?P<number>[A-Z0-9]{2}-?\d{1,4})\s+(?P<dep>[A-Z]{3})->(?P<arr>[A-Z]{3})\s+"
+    r"(?P<date>\d{4}-\d{2}-\d{2})(?:\s+(?P<time>\d{1,2}:\d{2}))?"
+    r"(?:;\s*return\s+(?P<rdate>\d{4}-\d{2}-\d{2})(?:\s+(?P<rtime>\d{1,2}:\d{2}))?)?"
+)
+
+
+def _clean(*parts: Any) -> list[str]:
+    return [p for p in (str(x).strip() if x is not None else "" for x in parts) if p and p.lower() not in ("none", "undefined", "null")]
+
+
+def _stars_ru(n: int) -> str:
+    from agents.messages import _plural_ru
+    return f"{n} {_plural_ru(n, 'звезда', 'звезды', 'звёзд')}"
+
+
+def flight_lines(lead: dict[str, Any]) -> list[str]:
+    """'Вылет туда' / 'Обратно' lines from the stored flight_info; a line with nothing known is left out, never 'undefined'."""
+    raw = re.sub(r"\s*\[[^\]]*\]\s*$", "", str(lead.get("flight_info") or "")).strip()   # drop the internal "[cached search fare...]" note
+    if not raw:
+        return []
+    m = _FLIGHT_RX.match(raw)
+    if not m:
+        return [f"Перелёт: {raw}"]
+    out_parts = _clean(_ru_date(m["date"]), m["time"], f"{m['airline']} {m['number']}", f"{m['dep']} → {m['arr']}")
+    lines = ["Вылет туда: " + ", ".join(out_parts)]
+    if m["rdate"]:
+        back = _clean(_ru_date(m["rdate"]), m["rtime"], f"{m['airline']} {m['number']}", f"{m['arr']} → {m['dep']}")
+        lines.append("Обратно: " + ", ".join(back))
+    return lines
+
+
+def quote_text(lead: dict[str, Any]) -> str:
+    """The quote a manager pastes into a messenger: one labelled fact per line, no emoji. Empty facts are skipped."""
+    from agents import messages as msg
+    from agents.messages import CITY_NAMES
+
+    stars, where = _catalog_facts().get(str(lead.get("hotel_id") or ""), (0, ""))
+    hotel = ", ".join(_clean(lead.get("hotel_name"), _stars_ru(stars) if stars else ""))
+    city = CITY_NAMES["ru"].get(str(lead.get("departure_city") or ""), lead.get("departure_city"))
+    route = " — ".join(_clean(city, where or lead.get("destination")))
+    party = msg.party_line("ru", int(lead.get("adults") or 0), int(lead.get("children") or 0)) if lead.get("adults") else ""
+    ages = [str(a) for a in (lead.get("children_ages") or [])]
+    if party and ages:
+        party += f" (возраст детей: {', '.join(ages)})"
+    meal = MEAL_LABELS.get(lead.get("meal_plan", ""), ("", lead.get("meal_plan", "")))[1]
+    nights = int(lead.get("nights") or 0)
+    dates = ""
+    if lead.get("check_in") and lead.get("check_out"):
+        dates = f"{_ru_date(lead['check_in'])} — {_ru_date(lead['check_out'])}" + (f" ({msg.nights_label('ru', nights)})" if nights else "")
+    total = int(lead.get("total_price_kzt") or 0)
+    rows = [
+        ("Отель", hotel), ("Маршрут", route),
+        *[tuple(line.split(": ", 1)) for line in flight_lines(lead)],
+        ("Даты и длительность", dates),
+        ("Номер и состав", ", ".join(_clean(lead.get("room_name"), party))),
+        ("Питание", meal),
+        ("Стоимость пакета", f"{total:,}".replace(",", " ") + " ₸ (ориентировочный расчёт, уточняем наличие у туроператора)" if total else ""),
+    ]
+    name = str(lead.get("client_name") or "").strip()
+    body = [f"{label}: {value}" for label, value in rows if value]
+    return "\n".join([
+        f"Здравствуйте{', ' + name if name else ''}! Подборка по вашей заявке в Lanvek AI:",
+        "",
+        *body,
+        "",
+        "Подскажите, актуальны ли для вас эти даты и нужно ли проверить наличие мест и сроки загранпаспортов?",
+    ])
+
+
 def present_lead(lead: dict[str, Any], rate: int, operators: Optional[list[dict[str, str]]] = None,
                  documents_count: int = 0) -> dict[str, Any]:
     grade = lead.get("lead_grade") or "warm"
@@ -159,6 +244,8 @@ def present_lead(lead: dict[str, Any], rate: int, operators: Optional[list[dict[
         passport_warning=lead.get("has_valid_passports") is False,   # a passport valid for < 6 months after the return
         whatsapp_url=whatsapp_url(lead),
         contract_whatsapp_url=contract_whatsapp_url(lead),
+        contract_text=contract_whatsapp_text(lead),
+        quote_text=quote_text(lead),
         documents_count=documents_count,
         operator=crm_docs.operator_view(crm_docs.find_operator(operators or [], lead.get("tour_operator") or "")),
         passport_expiry_warnings=passport_expiry_warnings(lead),

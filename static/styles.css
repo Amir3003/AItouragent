@@ -495,6 +495,20 @@ html, body { overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; 
 .reply-list li { position: relative; padding-left: 18px; }
 .reply-list li::before { content: ""; position: absolute; left: 2px; top: 0.62em; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
 .reply-list strong { color: var(--ink); font-weight: 700; }
+/* Key facts of a selection: a light mini-card inside the bubble, vector icon + calm label on the left, contrasting value */
+.reply-list.reply-facts { margin-top: 10px; padding: 6px 14px; gap: 0; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; }
+.bubble.reply p + ul.reply-facts { margin-top: 10px; }
+.reply-facts li { display: grid; grid-template-columns: minmax(0, 11.5em) minmax(0, 1fr); align-items: baseline; gap: 4px 12px; padding: 9px 0; line-height: 1.45; }
+.reply-facts li + li { border-top: 1px solid #e2e8f0; }
+.reply-facts li::before { content: none; }
+.reply-facts .fact-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.reply-facts .fact-icon { flex: none; width: 15px; height: 15px; color: #0284c7; align-self: center; }
+.reply-facts li strong { color: #475569; font-weight: 500; font-size: 0.9rem; }
+.reply-facts .fact-value { color: #0f172a; font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .reply-facts li { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 8px 0; }
+  .reply-facts .fact-value { padding-left: 23px; }
+}
 
 /* Country backdrop of the results: ONE full-width (100vw, no side strips) canvas that stays FIXED while the cards scroll over it. The band clips it
    (clip-path), so it never paints over the hero or the chat; it sits below the content (z-index -1 inside the isolated band). An IntersectionObserver

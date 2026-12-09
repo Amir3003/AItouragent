@@ -32,13 +32,16 @@ def test_complete_reply_is_a_labelled_column_with_blank_lines(client):
     assert re.fullmatch(r"Подборка готова — нашли \d (вариант|варианта|вариантов) в рамках бюджета до 2" + NB + "000" + NB + "000 ₸:", paragraphs[0])
     bullets = paragraphs[1].split("\n")
     assert [b.split(":")[0] for b in bullets] == [
-        "• Направление", "• Даты и длительность", "• Состав", "• Стоимость полного пакета", "• Главная рекомендация",
+        "• Направление", "• Даты и длительность", "• Состав", "• Питание", "• Стоимость полного пакета", "• Главная рекомендация",
+        "• Проверка паспортов",
     ]
     assert bullets[0] == "• Направление: Вьетнам (вылет из Астаны)"
     assert "(6 ночей)" in bullets[1] and bullets[2] == "• Состав: 2 взрослых"
-    assert "(перелёт + отель + питание)" in bullets[3] and "₸" in bullets[4] and "зв., рейтинг" in bullets[4]
-    # the passport rule is a statement, and the reply closes with the invitation to pick a hotel, never with a question
-    assert any(p.startswith("Для вылета загранпаспорта должны действовать") for p in paragraphs)
+    assert bullets[3].startswith("• Питание: базовое для каждого отеля")                       # no plan asked for: the hotel's base plan
+    assert "(перелёт + отель + питание)" in bullets[4] and "₸" in bullets[5] and "зв., рейтинг" in bullets[5]
+    # the passport rule is a statement inside the key facts, and the reply closes with the invitation to pick a hotel, never with a question
+    assert bullets[6].startswith("• Проверка паспортов: Для вылета загранпаспорта должны действовать")
+    assert not any(p.startswith("Для вылета загранпаспорта") for p in paragraphs)
     assert paragraphs[-1].startswith("Выберите подходящий отель ниже и нажмите «Оставить заявку»") and "?" not in paragraphs[-1]
 
 
