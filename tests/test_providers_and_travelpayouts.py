@@ -443,7 +443,7 @@ def test_api_search_reprice_and_lead_show_one_live_price(client_factory):
     assert re_quote["price"]["total_price_kzt"] == card["total_price_kzt"]
     assert re_quote["flight"]["flight_price_kzt"] == 400_000 and re_quote["flight"]["price_source"] == "cached_live"
     flex = {f["check_in"]: f["total_price_kzt"] for f in card["flexible_dates"]}
-    moved = (future() + timedelta(days=2)).isoformat()
+    moved = next(f["check_in"] for f in card["flexible_dates"] if not f["is_selected"])        # a real departure day of the route, whatever today's weekday is
     shifted = client.post("/api/v1/reprice", json={**body, "check_in": moved}).json()
     assert shifted["price"]["total_price_kzt"] == flex[moved]
     assert len(calls) == n_calls                                                              # re-quotes never hit the API again

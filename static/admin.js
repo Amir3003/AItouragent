@@ -27,6 +27,38 @@
 
   const state = { leads: [], stats: null, status: 'all', grade: 'all', q: '', hotels: [], hotelQ: '', rates: null, loadedCatalog: false, operators: [], agency: null, openAgent: new Set(), docs: {}, openChat: new Set(), chats: {}, sessions: [], chatFilter: 'all', chatQ: '', loadedChats: false, openSess: new Set() };
 
+  // ── WhatsApp hand-off ─────────────────────────────────────────────────────
+  // The API hands out https://wa.me/<digits>?text=<encoded> (it opens the desktop app on a laptop). On a computer the manager
+  // chooses where the chat opens: WhatsApp Web in the browser (default) or the installed app; phones always use api.whatsapp.com.
+  const WA_KEY = 'lanvek_wa_mode';
+  const WA_RX = /^https:\/\/wa\.me\/(\d{5,15})(?:\?text=(.*))?$/;
+  const isMobileDevice = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function waMode() { try { return localStorage.getItem(WA_KEY) === 'app' ? 'app' : 'web'; } catch (_) { return 'web'; } }
+  function setWaMode(mode) { try { localStorage.setItem(WA_KEY, mode); } catch (_) { /* private mode: the choice lasts until reload */ } waModeNow = mode; }
+  let waModeNow = waMode();
+  function waHref(serverUrl) {
+    const m = WA_RX.exec(String(serverUrl || ''));
+    if (!m) return serverUrl;
+    const tail = m[2] ? `&text=${m[2]}` : '';
+    if (isMobileDevice()) return `https://api.whatsapp.com/send?phone=${m[1]}${tail}`;
+    return waModeNow === 'app' ? serverUrl : `https://web.whatsapp.com/send?phone=${m[1]}${tail}`;
+  }
+  const waLink = (serverUrl) => `href="${esc(waHref(serverUrl))}" data-wa="${esc(serverUrl)}"`;
+  function applyWaLinks() { document.querySelectorAll('a[data-wa]').forEach((a) => { a.href = waHref(a.dataset.wa); }); }
+  function syncWaToggle() {
+    const box = $('#wa-mode');
+    if (!box) return;
+    box.hidden = isMobileDevice();
+    box.querySelectorAll('[data-wa-mode]').forEach((b) => { const on = b.dataset.waMode === waModeNow; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+  }
+  $('#wa-mode').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-wa-mode]');
+    if (!b) return;
+    setWaMode(b.dataset.waMode === 'app' ? 'app' : 'web');
+    syncWaToggle(); applyWaLinks();
+  });
+  syncWaToggle();
+
   // ── API ──────────────────────────────────────────────────────────────────
   class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
   async function api(path, { method = 'GET', body } = {}) {
@@ -202,7 +234,7 @@
             <textarea maxlength="2000" data-note placeholder="Например: созвонились, ждём ответ по датам">${esc(l.manager_note || '')}</textarea></label>
         </div>
         <div class="lead-actions">
-          <a class="btn btn-wa grow" href="${esc(l.whatsapp_url)}" target="_blank" rel="noopener noreferrer">${icon('i-wa')}<span>Открыть в WhatsApp</span></a>
+          <a class="btn btn-wa grow" ${waLink(l.whatsapp_url)} target="_blank" rel="noopener noreferrer">${icon('i-wa')}<span>Открыть в WhatsApp</span></a>
           <button class="btn btn-primary grow" type="button" data-save-note>Сохранить заметку</button>
           <button class="btn btn-danger" type="button" data-delete>${icon('i-trash')}<span>Удалить</span></button>
         </div>
@@ -359,7 +391,7 @@
           <h4>Договор и отправка</h4>
           <div class="agent-actions">
             <a class="btn btn-primary" href="/api/admin/leads/${l.id}/contract.docx" download data-contract>${icon('i-download')}<span>Скачать договор (.docx)</span></a>
-            <a class="btn btn-wa" href="${esc(l.contract_whatsapp_url)}" target="_blank" rel="noopener noreferrer" data-contract-wa>${icon('i-wa')}<span>Отправить в WhatsApp</span></a>
+            <a class="btn btn-wa" ${waLink(l.contract_whatsapp_url)} target="_blank" rel="noopener noreferrer" data-contract-wa>${icon('i-wa')}<span>Отправить в WhatsApp</span></a>
           </div>
           <p class="muted small">Договор № ${esc(l.contract_number || '—')}. «Отправить в WhatsApp» открывает чат с готовым текстом и скачивает файл договора: прикрепите его в чате.</p>
         </div>

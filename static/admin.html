@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/admin.css?v=20261205-12">
+  <link rel="stylesheet" href="/static/admin.css?v=20261209-1">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -51,6 +51,11 @@
     <header class="topbar">
       <div class="topbar-inner">
         <a class="brand" href="/admin"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 48 48" focusable="false"><use href="#logo-mark"/></svg></span><span>Lanvek <b>AI</b></span><span class="brand-tag">CRM</span></a>
+        <div class="wa-mode" id="wa-mode" role="radiogroup" aria-label="Открытие WhatsApp на компьютере">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg><span class="wa-mode-label">WhatsApp:</span>
+          <button type="button" role="radio" aria-checked="true" class="wa-opt active" data-wa-mode="web">Браузер (Web)</button>
+          <button type="button" role="radio" aria-checked="false" class="wa-opt" data-wa-mode="app" tabindex="-1">Приложение</button>
+        </div>
         <div class="topbar-actions">
           <a class="btn btn-ghost" href="/" aria-label="На сайт"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-back"/></svg><span>На сайт</span></a>
           <button class="btn btn-ghost" type="button" id="logout-btn" aria-label="Выйти"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-logout"/></svg><span>Выйти</span></button>
@@ -189,8 +194,8 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <script src="/static/ios-zoom.js?v=20261205-12"></script>
-  <script src="/static/phone.js?v=20261205-12"></script>
-  <script src="/static/admin.js?v=20261205-12"></script>
+  <script src="/static/ios-zoom.js?v=20261209-1"></script>
+  <script src="/static/phone.js?v=20261209-1"></script>
+  <script src="/static/admin.js?v=20261209-1"></script>
 </body>
 </html>
