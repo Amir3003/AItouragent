@@ -409,8 +409,8 @@ def test_live_fare_is_priced_through_the_engine_for_the_whole_party():
         assert option.flight.provider == "travelpayouts" and option.flight.fetched_at is not None
         # neighbouring dates use the REAL per-date fares (±4 000 per day in the mock), not the weekday formula
         flex = {f.check_in: f for f in option.flexible_dates}
-        nxt = flex[c.check_in + timedelta(days=1)]
-        assert nxt.total_price_kzt - option.total_price_kzt == 11_000          # (204 000 - 200 000) x 2.75 persons
+        later = min(d for d in flex if d > c.check_in)                          # the next REAL departure day of the route, whatever today's weekday is
+        assert flex[later].total_price_kzt - option.total_price_kzt == 11_000 * (later - c.check_in).days     # (4 000 per day) x 2.75 persons
     # the second search is served from the cache
     again = run(opt.arun(c, today))
     assert again.options[0].flight.price_source == "cached_live"

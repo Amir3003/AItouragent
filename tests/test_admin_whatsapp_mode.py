@@ -41,8 +41,8 @@ def test_card_has_two_copy_buttons_with_svg_icons():
 
 def test_admin_assets_were_cache_busted():
     versions = set(re.findall(r"/static/(?:admin\.css|admin\.js|phone\.js|ios-zoom\.js)\?v=([\w-]+)", HTML))
-    assert versions == {"20261209-2"}
-    assert "styles.css?v=20261209-2" in INDEX and "app.js?v=20261209-2" in INDEX
+    assert versions == {"20261209-2"}                                    # the CRM assets did not change in this round
+    assert "styles.css?v=20261210-1" in INDEX and "app.js?v=20261210-1" in INDEX
 
 
 # ── the quote text ───────────────────────────────────────────────────────────

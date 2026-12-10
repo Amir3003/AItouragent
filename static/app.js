@@ -564,9 +564,11 @@ document.addEventListener('click', (e) => {
   sendMessage(chip.dataset.prompt);
 });
 
-// Forget everything the page knows about the conversation: messages, cards, slots, country backdrop, session hint.
+// Forget everything the page knows about the conversation: messages, cards, slots, country backdrop, session hint, last request (id + upload token).
 function clearConversationView() {
   store.remove(SESSION_HINT_KEY);
+  state.passportLead = null;
+  clearLastLead();                                    // the strip "fill in contract details" belongs to the conversation that is gone
   messagesEl.replaceChildren();
   state.results = [];
   state.slots = null;
@@ -1360,9 +1362,12 @@ async function init() {
         renderResults(session.hotels);
       }
       store.set(SESSION_HINT_KEY, '1');
-    } else if (store.get(SESSION_HINT_KEY)) {
-      store.remove(SESSION_HINT_KEY);                  // the old session expired on the server
-      addMessage('assistant', t('session_expired'));
+    } else {
+      clearLastLead();                                 // no conversation on the server (reset or expired): no strip from an old request either
+      if (store.get(SESSION_HINT_KEY)) {
+        store.remove(SESSION_HINT_KEY);                // the old session expired on the server
+        addMessage('assistant', t('session_expired'));
+      }
     }
   } catch (_) { /* start fresh */ }
   renderStatus();

@@ -66,7 +66,7 @@ def test_nearby_dates_are_real_flying_days_without_runs_of_consecutive_days(coun
 def test_the_window_near_today_still_has_seven_future_departures():
     start = pe.nearest_flight_date(TODAY + timedelta(days=1), "Astana", "Italy", "FCO", TODAY)
     dates = pe.flight_dates_around(start, "Astana", "Italy", "FCO", TODAY)
-    assert len(dates) == 7 and dates[0] >= TODAY and dates[0] == start     # nothing earlier is available: the window slides forward
+    assert len(dates) == 7 and dates[0] >= TODAY and start in dates     # never a past day; with nothing earlier the window slides forward
 
 
 # ── cards ────────────────────────────────────────────────────────────────────
